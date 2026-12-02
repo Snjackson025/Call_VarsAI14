@@ -3,6 +3,8 @@ package com.snjackson.callvars;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -10,8 +12,10 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -19,6 +23,8 @@ import android.view.WindowManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -28,53 +34,91 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.List;
 
-public class MainActivity extends Activity implements LiveConversation.Ui {
-    private static final int PICK_PHOTO = 1, MIC = 2;
+/** A FaceTime-style call with the AI: its face full screen, you in the corner, captions, and controls. */
+public class MainActivity extends Activity implements LiveConversation.Ui, LiveConversation.Avatar, Tools.CodeSink {
+    private static final int PICK_PHOTO = 1, PERMS = 2, CLIP_LISTEN = 3, CLIP_TALK = 4;
 
     private SharedPreferences prefs;
-    private FaceView face;
-    private TextView status, transcript;
-    private ScrollView transcriptScroll;
-    private Button startButton;
+    private FaceView photoFace;
+    private FaceVideoView videoFace;
+    private boolean useVideo;
+    private SelfView self;
+    private TextView nameLabel, status, caption, youSaid;
+    private LinearLayout typeRow;
+    private FrameLayout codePanel;
+    private TextView codeText, codeTitle;
+    private Button callButton;
     private final AiClient ai = new AiClient();
+    private Tools tools;
     private LiveConversation live;
+    private final StringBuilder transcript = new StringBuilder();
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().setStatusBarColor(Color.BLACK);
         prefs = getSharedPreferences("callvars", MODE_PRIVATE);
-        int pad = dp(12);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(232, 232, 236));
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
 
-        face = new FaceView(this);
-        root.addView(face, new LinearLayout.LayoutParams(-1, 0, 3f));
+        photoFace = new FaceView(this);
+        root.addView(photoFace, new FrameLayout.LayoutParams(-1, -1));
+        videoFace = new FaceVideoView(this);
+        root.addView(videoFace, new FrameLayout.LayoutParams(-1, -1));
 
-        status = new TextView(this);
-        status.setPadding(pad, dp(6), pad, 0);
-        status.setTextColor(Color.rgb(40, 40, 48));
-        status.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(status);
+        // Top bar: name and status.
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.VERTICAL);
+        top.setPadding(dp(18), dp(14), dp(18), dp(24));
+        top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xAA000000, 0x00000000}));
+        nameLabel = text(22, true);
+        status = text(14, false);
+        status.setAlpha(0.85f);
+        top.addView(nameLabel);
+        top.addView(status);
+        root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
-        transcript = new TextView(this);
-        transcript.setPadding(pad, dp(4), pad, dp(4));
-        transcript.setTextColor(Color.rgb(40, 40, 48));
-        transcriptScroll = new ScrollView(this);
-        transcriptScroll.addView(transcript);
-        root.addView(transcriptScroll, new LinearLayout.LayoutParams(-1, 0, 1.2f));
+        // You, in the corner.
+        self = new SelfView(this);
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(dp(104), dp(150), Gravity.TOP | Gravity.END);
+        sp.setMargins(0, dp(84), dp(14), 0);
+        root.addView(self, sp);
+        self.setElevation(dp(6));
 
-        LinearLayout typeRow = new LinearLayout(this);
-        typeRow.setPadding(pad, 0, pad, 0);
+        // Bottom: captions, typing row, controls.
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setGravity(Gravity.CENTER_HORIZONTAL);
+        bottom.setPadding(dp(16), dp(40), dp(16), dp(18));
+        bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[]{0xCC000000, 0x00000000}));
+
+        youSaid = text(14, false);
+        youSaid.setGravity(Gravity.CENTER);
+        youSaid.setAlpha(0.8f);
+        bottom.addView(youSaid);
+
+        caption = text(25, true);
+        caption.setGravity(Gravity.CENTER);
+        caption.setAllCaps(true);
+        caption.setShadowLayer(dp(4), 0, dp(1), Color.BLACK);
+        caption.setPadding(0, dp(6), 0, dp(14));
+        bottom.addView(caption);
+
+        typeRow = new LinearLayout(this);
+        typeRow.setVisibility(View.GONE);
         EditText input = new EditText(this);
-        input.setHint("Type a message, or: solve perimeter a=3 b=4");
+        input.setHint("Message " + prefs.getString("name", "Emma"));
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(0x99FFFFFF);
         input.setSingleLine(true);
         typeRow.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
-        Button send = new Button(this);
-        send.setText("Send");
+        Button send = pill("Send", 0xFF2D7FF9);
         send.setOnClickListener(v -> {
             String t = input.getText().toString().trim();
             if (t.isEmpty()) return;
@@ -82,34 +126,136 @@ public class MainActivity extends Activity implements LiveConversation.Ui {
             live.typed(t);
         });
         typeRow.addView(send);
-        root.addView(typeRow);
+        bottom.addView(typeRow, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout buttons = new LinearLayout(this);
-        buttons.setPadding(pad, 0, pad, pad);
-        buttons.setGravity(Gravity.CENTER);
-        startButton = button("Start", v -> toggle());
-        buttons.addView(startButton, new LinearLayout.LayoutParams(0, -2, 1f));
-        buttons.addView(button("Face photo", v -> pickPhoto()), new LinearLayout.LayoutParams(0, -2, 1f));
-        buttons.addView(button("Settings", v -> settings()), new LinearLayout.LayoutParams(0, -2, 1f));
-        root.addView(buttons);
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER);
+        controls.setPadding(0, dp(8), 0, 0);
+        controls.addView(round("Aa", 0x55FFFFFF, v -> typeRow.setVisibility(typeRow.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE)));
+        controls.addView(round("Face", 0x55FFFFFF, v -> faceMenu()));
+        callButton = round("Call", 0xFF34C759, v -> toggle());
+        controls.addView(callButton);
+        controls.addView(round("Log", 0x55FFFFFF, v -> showTranscript()));
+        controls.addView(round("Set", 0x55FFFFFF, v -> settings()));
+        bottom.addView(controls);
+        root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+        // Code panel, shown when the AI writes code.
+        codePanel = new FrameLayout(this);
+        codePanel.setVisibility(View.GONE);
+        codePanel.setBackgroundColor(0xF0101418);
+        LinearLayout cp = new LinearLayout(this);
+        cp.setOrientation(LinearLayout.VERTICAL);
+        cp.setPadding(dp(14), dp(14), dp(14), dp(14));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        codeTitle = text(16, true);
+        head.addView(codeTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button copy = pill("Copy", 0xFF2D7FF9);
+        copy.setOnClickListener(v -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("code", codeText.getText()));
+            status("Code copied");
+        });
+        head.addView(copy);
+        Button close = pill("Close", 0xFF555555);
+        close.setOnClickListener(v -> codePanel.setVisibility(View.GONE));
+        head.addView(close);
+        cp.addView(head);
+        codeText = new TextView(this);
+        codeText.setTypeface(Typeface.MONOSPACE);
+        codeText.setTextColor(0xFFE6EDF3);
+        codeText.setTextSize(12);
+        codeText.setTextIsSelectable(true);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.addView(codeText);
+        ScrollView vs = new ScrollView(this);
+        vs.addView(hs);
+        cp.addView(vs, new LinearLayout.LayoutParams(-1, 0, 1f));
+        codePanel.addView(cp);
+        FrameLayout.LayoutParams cpp = new FrameLayout.LayoutParams(-1, -1);
+        cpp.setMargins(dp(10), dp(80), dp(10), dp(200));
+        root.addView(codePanel, cpp);
+
         setContentView(root);
 
+        tools = new Tools(this, prefs, this);
+        ai.tools = tools;
+        ai.notice = name -> status(toolStatus(name));
         loadSettings();
-        File photo = new File(getFilesDir(), "face.jpg");
-        if (photo.exists()) face.setPhoto(decode(photo.getPath()));
-        live = new LiveConversation(this, face, this, ai, prefs.getString("name", "Emma"));
-        status("Tap Start to talk");
+        loadFace();
+        newConversation();
+        status("Tap Call to start");
     }
 
-    private Button button(String text, View.OnClickListener l) {
+    private void newConversation() {
+        String name = prefs.getString("name", "Emma");
+        nameLabel.setText(name);
+        live = new LiveConversation(this, this, this, ai, name);
+    }
+
+    private static String toolStatus(String tool) {
+        switch (tool) {
+            case "get_weather": return "Checking the weather...";
+            case "list_calendar_events": case "create_calendar_event": return "Looking at your calendar...";
+            case "list_emails": case "send_email": return "Checking your email...";
+            case "github": return "On GitHub...";
+            case "show_code": return "Writing code...";
+            case "call_vars_solve": return "Solving with Call_Vars...";
+            default: return "Working...";
+        }
+    }
+
+    // ---------- Small UI helpers ----------
+
+    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+
+    private TextView text(int sp, boolean bold) {
+        TextView t = new TextView(this);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(sp);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private Button pill(String label, int color) {
         Button b = new Button(this);
-        b.setText(text);
+        b.setText(label);
         b.setAllCaps(false);
-        b.setOnClickListener(l);
+        b.setTextColor(Color.WHITE);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(20));
+        b.setBackground(g);
+        b.setPadding(dp(14), 0, dp(14), 0);
         return b;
     }
 
-    private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+    private Button round(String label, int color, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(13);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        b.setBackground(g);
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(58), dp(58));
+        p.setMargins(dp(6), 0, dp(6), 0);
+        b.setLayoutParams(p);
+        return b;
+    }
+
+    private void setRoundColor(Button b, int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        b.setBackground(g);
+    }
+
+    // ---------- Settings ----------
 
     private void loadSettings() {
         ai.key = prefs.getString("key", "");
@@ -117,69 +263,18 @@ public class MainActivity extends Activity implements LiveConversation.Ui {
         ai.model = prefs.getString("model", "gpt-4o-mini");
     }
 
-    private void toggle() {
-        if (live.isRunning()) {
-            live.stop();
-            startButton.setText("Start");
-            return;
-        }
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC);
-            return;
-        }
-        live.setVoice(prefs.getString("voice", ""), prefs.getFloat("rate", 1.0f));
-        live.start();
-        startButton.setText("Stop");
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
-        if (code == MIC && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) toggle();
-        else if (code == MIC) status("Microphone permission is needed to talk");
-    }
-
-    private void pickPhoto() {
-        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-        i.setType("image/*");
-        startActivityForResult(Intent.createChooser(i, "Choose a face photo"), PICK_PHOTO);
-    }
-
-    @Override
-    protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request != PICK_PHOTO || result != RESULT_OK || data == null || data.getData() == null) return;
-        Uri uri = data.getData();
-        File out = new File(getFilesDir(), "face.jpg");
-        try (InputStream in = getContentResolver().openInputStream(uri); FileOutputStream o = new FileOutputStream(out)) {
-            byte[] buf = new byte[16384];
-            int n;
-            while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
-        } catch (Exception e) {
-            status("Couldn't open that photo");
-            return;
-        }
-        face.setPhoto(decode(out.getPath()));
-    }
-
-    private static Bitmap decode(String path) {
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(path, o);
-        int sample = 1;
-        while (Math.max(o.outWidth, o.outHeight) / sample > 2000) sample *= 2;
-        o = new BitmapFactory.Options();
-        o.inSampleSize = sample;
-        return BitmapFactory.decodeFile(path, o);
-    }
-
     private void settings() {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(20), dp(8), dp(20), 0);
         EditText name = field(form, "AI name", prefs.getString("name", "Emma"), false);
-        EditText key = field(form, "AI API key (OpenAI-compatible)", prefs.getString("key", ""), true);
+        EditText key = field(form, "AI API key (OpenAI-compatible, needed for skills)", prefs.getString("key", ""), true);
         EditText url = field(form, "Chat URL", prefs.getString("url", "https://api.openai.com/v1/chat/completions"), false);
         EditText model = field(form, "Model", prefs.getString("model", "gpt-4o-mini"), false);
+        EditText gh = field(form, "GitHub token (for GitHub skills)", prefs.getString("github_token", ""), true);
+        EditText mailUser = field(form, "Email address", prefs.getString("mail_user", ""), false);
+        EditText mailPass = field(form, "Email app password (Gmail: Google Account > Security > App passwords)", prefs.getString("mail_pass", ""), true);
+        EditText mailHost = field(form, "Email provider domain", prefs.getString("mail_host", "gmail.com"), false);
         EditText rate = field(form, "Speaking speed (1.0 = normal)", String.valueOf(prefs.getFloat("rate", 1.0f)), false);
         TextView vl = new TextView(this);
         vl.setText("Voice");
@@ -208,6 +303,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui {
                             .putString("key", key.getText().toString().trim())
                             .putString("url", url.getText().toString().trim())
                             .putString("model", model.getText().toString().trim())
+                            .putString("github_token", gh.getText().toString().trim())
+                            .putString("mail_user", mailUser.getText().toString().trim())
+                            .putString("mail_pass", mailPass.getText().toString().trim())
+                            .putString("mail_host", mailHost.getText().toString().trim().isEmpty() ? "gmail.com" : mailHost.getText().toString().trim())
                             .putFloat("rate", r)
                             .putString("voice", v)
                             .apply();
@@ -215,8 +314,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui {
                     live.setVoice(v, r);
                     if (renamed) {
                         live.shutdown();
-                        startButton.setText("Start");
-                        live = new LiveConversation(this, face, this, ai, newName);
+                        setRoundColor(callButton, 0xFF34C759);
+                        callButton.setText("Call");
+                        newConversation();
                     }
                 })
                 .setNegativeButton("Cancel", null)
@@ -235,12 +335,168 @@ public class MainActivity extends Activity implements LiveConversation.Ui {
         return e;
     }
 
+    // ---------- Call ----------
+
+    private void toggle() {
+        if (live.isRunning()) {
+            live.stop();
+            self.stop();
+            caption.setText("");
+            setRoundColor(callButton, 0xFF34C759);
+            callButton.setText("Call");
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            List<String> want = new ArrayList<>();
+            for (String p : new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA,
+                    Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.READ_CALENDAR,
+                    Manifest.permission.WRITE_CALENDAR})
+                if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) want.add(p);
+            requestPermissions(want.toArray(new String[0]), PERMS);
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) self.start();
+        live.setVoice(prefs.getString("voice", ""), prefs.getFloat("rate", 1.0f));
+        live.start();
+        setRoundColor(callButton, 0xFFFF3B30);
+        callButton.setText("End");
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code != PERMS) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) toggle();
+        else status("The microphone is needed to talk");
+    }
+
+    // ---------- Face ----------
+
+    private File clip(String name) { return new File(getFilesDir(), name); }
+
+    private void loadFace() {
+        useVideo = videoFace.load(clip("listen.mp4"), clip("talk.mp4"));
+        videoFace.setVisibility(useVideo ? View.VISIBLE : View.GONE);
+        photoFace.setVisibility(useVideo ? View.GONE : View.VISIBLE);
+        File photo = clip("face.jpg");
+        if (!useVideo && photo.exists()) photoFace.setPhoto(decode(photo.getPath()));
+    }
+
+    private void faceMenu() {
+        String[] items = {
+                "Record listening clip (10 sec: look at the camera, relaxed, nod a little, blink, mouth closed)",
+                "Record talking clip (10 sec: talk naturally to the camera about anything)",
+                "Use a photo instead",
+                "Remove video face"};
+        new AlertDialog.Builder(this).setTitle("Live face").setItems(items, (d, which) -> {
+            if (which == 0) recordClip(CLIP_LISTEN);
+            else if (which == 1) recordClip(CLIP_TALK);
+            else if (which == 2) {
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.setType("image/*");
+                startActivityForResult(Intent.createChooser(i, "Choose a face photo"), PICK_PHOTO);
+            } else {
+                clip("listen.mp4").delete();
+                clip("talk.mp4").delete();
+                loadFace();
+            }
+        }).show();
+    }
+
+    private void recordClip(int which) {
+        Intent capture = new Intent(MediaStore.ACTION_VIDEO_CAPTURE);
+        capture.putExtra(MediaStore.EXTRA_DURATION_LIMIT, 10);
+        capture.putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 1);
+        capture.putExtra("android.intent.extras.CAMERA_FACING", 1);
+        capture.putExtra("android.intent.extras.LENS_FACING_FRONT", 1);
+        capture.putExtra("android.intent.extra.USE_FRONT_CAMERA", true);
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+        pick.setType("video/*");
+        Intent chooser = Intent.createChooser(pick, which == CLIP_LISTEN ? "Listening clip" : "Talking clip");
+        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{capture});
+        try {
+            startActivityForResult(chooser, which);
+        } catch (Exception e) {
+            status("No camera app found");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        String target = request == PICK_PHOTO ? "face.jpg" : request == CLIP_LISTEN ? "listen.mp4" : request == CLIP_TALK ? "talk.mp4" : null;
+        if (target == null) return;
+        if (!copy(data.getData(), clip(target))) { status("Couldn't open that file"); return; }
+        if (request == PICK_PHOTO) {
+            clip("listen.mp4").delete();
+            clip("talk.mp4").delete();
+        }
+        loadFace();
+        if (request == CLIP_LISTEN && !clip("talk.mp4").exists()) status("Nice. Now record the talking clip from Face");
+        else status("Face updated");
+    }
+
+    private boolean copy(Uri uri, File out) {
+        try (InputStream in = getContentResolver().openInputStream(uri); FileOutputStream o = new FileOutputStream(out)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static Bitmap decode(String path) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(path, o);
+        int sample = 1;
+        while (Math.max(o.outWidth, o.outHeight) / sample > 2000) sample *= 2;
+        o = new BitmapFactory.Options();
+        o.inSampleSize = sample;
+        return BitmapFactory.decodeFile(path, o);
+    }
+
+    // ---------- Avatar (drives whichever face is showing) ----------
+
+    @Override public void setMood(int mood) {
+        photoFace.setMood(mood);
+        if (!live.isRunning()) return;
+        status(mood == FaceView.LISTENING ? "Listening" : mood == FaceView.THINKING ? "Thinking..."
+                : mood == FaceView.SPEAKING ? "Speaking" : "");
+    }
+
+    @Override public void nod() { photoFace.nod(); }
+
+    @Override public void setTalking(boolean talking) {
+        runOnUiThread(() -> {
+            photoFace.setTalking(talking);
+            if (useVideo) videoFace.setTalking(talking);
+        });
+    }
+
+    @Override public void setWord(String word) { photoFace.setWord(word); }
+
+    // ---------- Ui ----------
+
     @Override
     public void caption(String who, String text) {
         runOnUiThread(() -> {
-            transcript.append((transcript.length() > 0 ? "\n\n" : "") + who + ": " + text);
-            transcriptScroll.post(() -> transcriptScroll.fullScroll(View.FOCUS_DOWN));
+            transcript.append(transcript.length() > 0 ? "\n\n" : "").append(who).append(": ").append(text);
+            if ("You".equals(who)) {
+                youSaid.setText(text);
+                youSaid.removeCallbacks(clearYou);
+                youSaid.postDelayed(clearYou, 5000);
+            }
         });
+    }
+
+    private final Runnable clearYou = () -> youSaid.setText("");
+
+    @Override
+    public void liveCaption(String text) {
+        runOnUiThread(() -> caption.setText(text));
     }
 
     @Override
@@ -249,8 +505,41 @@ public class MainActivity extends Activity implements LiveConversation.Ui {
     }
 
     @Override
+    public void showCode(String filename, String language, String code) {
+        runOnUiThread(() -> {
+            codeTitle.setText(filename);
+            codeText.setText(code);
+            codePanel.setVisibility(View.VISIBLE);
+        });
+    }
+
+    private void showTranscript() {
+        TextView t = new TextView(this);
+        t.setPadding(dp(20), dp(10), dp(20), dp(10));
+        t.setTextIsSelectable(true);
+        t.setText(transcript.length() == 0 ? "Nothing yet." : transcript);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(t);
+        new AlertDialog.Builder(this).setTitle("Conversation").setView(sv).setPositiveButton("Close", null).show();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        self.stop();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (live != null && live.isRunning() && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+            self.start();
+    }
+
+    @Override
     protected void onDestroy() {
         live.shutdown();
+        videoFace.release();
         super.onDestroy();
     }
 }

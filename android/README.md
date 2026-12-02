@@ -1,13 +1,14 @@
 # Call_Vars AI14 for Android
 
-An Android version of Call_VarsAI14's live, Emma-style conversation:
+A FaceTime-style live call with an Emma-style AI:
 
-- talks with you face to face: listens while it talks, says "mm-hm" at your pauses, stops when you cut in
-- an animated face (pick any photo with **Face photo**): breathes, blinks, nods, lip-syncs
-- the Call_Vars equation engine (the same C++ code): say or type `solve perimeter a=3 b=4`
-- AI chat with any OpenAI-compatible service: add your key in **Settings**
+- **Live face**: record two 10-second clips of yourself in the app (Face > listening clip, talking clip). The app loops
+  them and switches to the talking clip while the AI speaks. Or use a photo, which breathes, blinks, nods and lip-syncs.
+- **Real conversation**: listens while it talks, says "mm-hm" at your pauses, stops when you cut in, bold live captions.
+- **Skills** (needs an AI key in Settings): writes code (shown on screen and saved), weather (Open-Meteo, your
+  location), your phone's calendars (synced Google Calendar included), email (IMAP/SMTP with an app password),
+  GitHub (personal access token), and the Call_Vars equation engine (same C++ code, via JNI).
+- It asks before sending email, adding events, filing issues or committing files.
 
-Without an AI key it takes turns using Android's speech recognizer; with a key it runs full duplex
-(Whisper speech-to-text, echo cancellation, barge-in). The VR engine stays Windows-only.
-
-Build: `gradle -p android assembleDebug` (Android SDK + NDK), or run the **Android APK** workflow on GitHub.
+Build: `gradle -p android assembleDebug`, or the **Android APK** workflow, which publishes `Call_VarsAI14.apk`
+at the `android-latest` release.

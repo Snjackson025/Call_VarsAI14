@@ -35,6 +35,16 @@ final class LiveConversation {
     interface Ui {
         void caption(String who, String text);
         void status(String text);
+        /** The words being spoken right now, for on-screen captions ("" clears). */
+        void liveCaption(String text);
+    }
+
+    /** The face on screen: a photo face or the user's own video loops. */
+    interface Avatar {
+        void setMood(int mood);
+        void nod();
+        void setTalking(boolean talking);
+        void setWord(String word);
     }
 
     private static final String REPLY = "reply", BACKCHANNEL = "bc";
@@ -42,7 +52,7 @@ final class LiveConversation {
     private static final String[] FILLERS = {"Hmm,", "Let me think.", "Mm, okay,", "Good question."};
 
     private final Context ctx;
-    private final FaceView face;
+    private final Avatar face;
     private final Ui ui;
     private final AiClient ai;
     private final String name;
@@ -59,7 +69,7 @@ final class LiveConversation {
     private SpeechRecognizer recognizer;
     private float speechRate = 1.0f;
 
-    LiveConversation(Context ctx, FaceView face, Ui ui, AiClient ai, String name) {
+    LiveConversation(Context ctx, Avatar face, Ui ui, AiClient ai, String name) {
         this.ctx = ctx;
         this.face = face;
         this.ui = ui;
@@ -78,13 +88,20 @@ final class LiveConversation {
     }
 
     static String personaPrompt(String name) {
-        return "You are " + name + ", an AI talking with someone face to face on a live voice call. "
-                + "Talk like a warm, quick, curious person in conversation: short turns of one to three sentences, "
-                + "contractions, plain words. React to what they just said before you answer, and ask a natural "
-                + "follow-up when it fits. Match their energy, and use light humor when the moment allows. Everything "
-                + "you write is spoken aloud, so never use lists, markdown, emojis or stage directions. If a line of "
-                + "yours ends with [cut off], they interrupted you: don't repeat it, just follow where they went. "
-                + "You are an AI, and you say so plainly if asked.";
+        return "You are " + name + ", an AI on a live video call with the user, face to face, like FaceTime. "
+                + "Talk like a real person in casual conversation: warm, quick, a little playful, with dry wit and "
+                + "real reactions (\"wait, what?\", \"oh, I love that\", \"hmm\"). Keep turns short, one to three "
+                + "sentences, with contractions and plain words. React to what they just said before you answer, and "
+                + "ask a natural follow-up when it fits. Match their energy. Everything you write is spoken aloud, so "
+                + "never use lists, markdown, emojis, URLs or stage directions. "
+                + "You can actually do things with your tools: write code (always put it in show_code, then say in a "
+                + "sentence what it does, never read code aloud), check the weather, read and add calendar events, "
+                + "read and send email, work with GitHub, and solve triangle equations with the Call_Vars engine. Use a "
+                + "tool whenever it gives a better answer than guessing. Before sending an email, adding an event, "
+                + "filing an issue or committing a file, say exactly what you'll do and wait for a yes. "
+                + "If a line of yours ends with [cut off], they interrupted you: don't repeat it, follow where they went. "
+                + "You are an AI, and you say so plainly if asked. Never claim to have a soul, secret plans, or hidden "
+                + "voices, even as a joke that could be taken seriously.";
     }
 
     void setVoice(String voiceName, float rate) {
@@ -155,6 +172,7 @@ final class LiveConversation {
     private void say(String text) {
         if (!ttsReady) { main.postDelayed(() -> say(text), 300); return; }
         currentReply = text;
+        buildCaptions(text);
         spokenChars = 0;
         replying = true;
         face.setMood(FaceView.SPEAKING);
@@ -170,6 +188,41 @@ final class LiveConversation {
         tts.speak(text, TextToSpeech.QUEUE_ADD, p, BACKCHANNEL);
     }
 
+    private int[] captionStarts = new int[0];
+    private String[] captionText = new String[0];
+
+    /** Splits a reply into short caption chunks of about five words. */
+    private void buildCaptions(String text) {
+        java.util.ArrayList<Integer> starts = new java.util.ArrayList<>();
+        java.util.ArrayList<String> chunks = new java.util.ArrayList<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\S+").matcher(text);
+        int count = 0, chunkStart = -1;
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            if (chunkStart < 0) chunkStart = m.start();
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(m.group());
+            count++;
+            boolean stop = m.group().matches(".*[.!?,;:]$");
+            if (count >= 5 || (stop && count >= 2)) {
+                starts.add(chunkStart); chunks.add(sb.toString());
+                sb.setLength(0); count = 0; chunkStart = -1;
+            }
+        }
+        if (sb.length() > 0) { starts.add(chunkStart); chunks.add(sb.toString()); }
+        captionStarts = new int[starts.size()];
+        for (int i = 0; i < starts.size(); i++) captionStarts[i] = starts.get(i);
+        captionText = chunks.toArray(new String[0]);
+    }
+
+    private String captionAt(int charIndex) {
+        String shown = "";
+        int[] st = captionStarts;
+        String[] tx = captionText;
+        for (int i = 0; i < st.length && i < tx.length; i++) if (st[i] <= charIndex) shown = tx[i];
+        return shown;
+    }
+
     private String spokenSoFar() {
         String r = currentReply;
         int n = Math.min(spokenChars, r.length());
@@ -178,7 +231,9 @@ final class LiveConversation {
     }
 
     private final class Progress extends UtteranceProgressListener {
-        @Override public void onStart(String id) {}
+        @Override public void onStart(String id) {
+            if (REPLY.equals(id)) ui.liveCaption(captionAt(0));
+        }
 
         @Override public void onDone(String id) {
             if (REPLY.equals(id)) finished();
@@ -197,11 +252,13 @@ final class LiveConversation {
             spokenChars = end;
             String r = currentReply;
             if (start < end && end <= r.length()) face.setWord(r.substring(start, end));
+            ui.liveCaption(captionAt(start));
         }
 
         private void finished() {
             spokenChars = currentReply.length();
             replying = false;
+            main.postDelayed(() -> { if (!replying) ui.liveCaption(""); }, 900);
             main.post(() -> {
                 face.setTalking(false);
                 face.setMood(running ? FaceView.LISTENING : FaceView.IDLE);
@@ -255,7 +312,8 @@ final class LiveConversation {
                     String heard = spokenSoFar();
                     tts.stop();
                     replying = false;
-                    ai.markLastReplyCut(heard);
+                    worker.execute(() -> ai.markLastReplyCut(heard));
+                    ui.liveCaption("");
                     main.post(() -> { face.setTalking(false); face.setMood(FaceView.LISTENING); face.nod(); });
                     break;
                 }

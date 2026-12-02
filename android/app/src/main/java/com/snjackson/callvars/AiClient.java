@@ -27,21 +27,51 @@ final class AiClient {
 
     synchronized void reset() { history.clear(); }
 
+    Tools tools;
+
+    interface ToolNotice { void using(String toolName); }
+    ToolNotice notice;
+
     synchronized String ask(String userText) throws Exception {
+        int mark = history.size();
         history.add(msg("user", userText));
-        JSONArray messages = new JSONArray();
-        messages.put(msg("system", systemPrompt));
-        int from = Math.max(0, history.size() - 30);
-        for (int i = from; i < history.size(); i++) messages.put(history.get(i));
-        JSONObject body = new JSONObject().put("model", model).put("messages", messages);
         try {
-            String response = post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8));
-            String reply = new JSONObject(response).getJSONArray("choices").getJSONObject(0)
-                    .getJSONObject("message").getString("content").trim();
+            for (int round = 0; round < 6; round++) {
+                JSONArray messages = new JSONArray();
+                String now = new java.text.SimpleDateFormat("EEEE, MMMM d, yyyy, h:mm a z", java.util.Locale.US)
+                        .format(new java.util.Date());
+                messages.put(msg("system", systemPrompt + " Right now it is " + now + "."));
+                int from = Math.max(0, history.size() - 40);
+                while (from > 0 && from < history.size() && !"user".equals(history.get(from).optString("role"))) from--;
+                for (int i = from; i < history.size(); i++) messages.put(history.get(i));
+                JSONObject body = new JSONObject().put("model", model).put("messages", messages);
+                if (tools != null) body.put("tools", tools.schema());
+                String response = post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8));
+                JSONObject message = new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+                JSONArray calls = message.optJSONArray("tool_calls");
+                if (calls != null && calls.length() > 0 && tools != null) {
+                    JSONObject keep = new JSONObject().put("role", "assistant").put("tool_calls", calls);
+                    keep.put("content", message.isNull("content") ? JSONObject.NULL : message.optString("content"));
+                    history.add(keep);
+                    for (int i = 0; i < calls.length(); i++) {
+                        JSONObject call = calls.getJSONObject(i);
+                        JSONObject f = call.getJSONObject("function");
+                        if (notice != null) notice.using(f.optString("name"));
+                        String result = tools.run(f.optString("name"), f.optString("arguments", "{}"));
+                        history.add(new JSONObject().put("role", "tool").put("tool_call_id", call.getString("id")).put("content", result));
+                    }
+                    continue;
+                }
+                String reply = message.isNull("content") ? "" : message.optString("content", "").trim();
+                if (reply.isEmpty()) reply = "Done.";
+                history.add(msg("assistant", reply));
+                return reply;
+            }
+            String reply = "That took more steps than I expected. Want me to try again?";
             history.add(msg("assistant", reply));
             return reply;
         } catch (Exception e) {
-            history.remove(history.size() - 1);
+            while (history.size() > mark) history.remove(history.size() - 1);
             throw e;
         }
     }
