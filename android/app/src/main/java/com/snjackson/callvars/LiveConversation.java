@@ -82,6 +82,9 @@ final class LiveConversation {
         this.ai = ai;
         this.name = name;
         ai.setSystemPrompt(personaPrompt(name));
+        String engine = null;
+        try { ctx.getPackageManager().getPackageInfo("com.google.android.tts", 0); engine = "com.google.android.tts"; }
+        catch (Exception ignored) { }
         tts = new TextToSpeech(ctx, status -> {
             if (status != TextToSpeech.SUCCESS) { ui.status("Text-to-speech isn't available"); return; }
             tts.setLanguage(Locale.getDefault());
@@ -90,7 +93,8 @@ final class LiveConversation {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
             tts.setOnUtteranceProgressListener(new Progress());
             ttsReady = true;
-        });
+            if (pendingVoice != null) setVoice(pendingVoice, speechRate);
+        }, engine);
     }
 
     static String personaPrompt(String name) {
@@ -111,26 +115,97 @@ final class LiveConversation {
                 + "voices, even as a joke that could be taken seriously.";
     }
 
+    // ---- Voices ----
+    static final String AI_PREFIX = "AI voice · ";
+    private static final String[][] AI_VOICES = {
+            {"onyx", "Onyx (male, deep)"}, {"echo", "Echo (male)"}, {"ash", "Ash (male)"},
+            {"ballad", "Ballad (male, warm)"}, {"verse", "Verse (male)"}, {"fable", "Fable (male, British)"},
+            {"nova", "Nova (female)"}, {"shimmer", "Shimmer (female)"}, {"coral", "Coral (female)"}, {"sage", "Sage (female)"}};
+    private static final String[] MALE_CODES = {"-iol-", "-iom-", "-tpd-", "-gbb-", "-gbd-", "-rjs-", "-aub-", "-aud-", "-ene-", "-end-"};
+    private static final String[] FEMALE_CODES = {"-sfg-", "-iob-", "-iog-", "-tpc-", "-tpf-", "-gba-", "-gbc-", "-gbg-", "-fis-", "-aua-", "-auc-", "-ena-", "-enc-"};
+    private volatile String aiVoice = "";
+    private String pendingVoice;
+    private android.media.MediaPlayer player;
+    private final Runnable captionTick = new Runnable() {
+        @Override public void run() {
+            android.media.MediaPlayer mp = player;
+            if (mp == null || !replying) return;
+            try {
+                int dur = Math.max(1, mp.getDuration());
+                int chars = (int) ((long) currentReply.length() * mp.getCurrentPosition() / dur);
+                spokenChars = chars;
+                ui.liveCaption(captionAt(chars));
+            } catch (Exception ignored) { }
+            main.postDelayed(this, 150);
+        }
+    };
+
+    private static String gender(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        for (String c : MALE_CODES) if (n.contains(c)) return "Male";
+        for (String c : FEMALE_CODES) if (n.contains(c)) return "Female";
+        if (n.contains("male") && !n.contains("female")) return "Male";
+        if (n.contains("female")) return "Female";
+        return "Voice";
+    }
+
+    private boolean speaking() {
+        android.media.MediaPlayer mp = player;
+        boolean p = false;
+        try { p = mp != null && mp.isPlaying(); } catch (Exception ignored) { }
+        return p || (tts != null && tts.isSpeaking());
+    }
+
+    private void stopSpeaking() {
+        if (tts != null) tts.stop();
+        android.media.MediaPlayer mp = player;
+        player = null;
+        main.removeCallbacks(captionTick);
+        if (mp != null) try { mp.stop(); mp.release(); } catch (Exception ignored) { }
+    }
+
     void setVoice(String voiceName, float rate) {
         speechRate = rate;
-        if (!ttsReady) return;
+        if (voiceName != null && voiceName.startsWith(AI_PREFIX)) {
+            String label = voiceName.substring(AI_PREFIX.length());
+            aiVoice = "";
+            for (String[] v : AI_VOICES) if (label.equals(v[1])) aiVoice = v[0];
+            if (ttsReady) tts.setSpeechRate(rate);
+            return;
+        }
+        aiVoice = "";
+        if (!ttsReady) { pendingVoice = voiceName; return; }
         tts.setSpeechRate(rate);
         if (voiceName == null || voiceName.isEmpty()) return;
+        int dot = voiceName.indexOf(" · ");
+        if (dot >= 0) voiceName = voiceName.substring(dot + 3);
         try {
             for (Voice v : tts.getVoices()) if (v.getName().equals(voiceName)) { tts.setVoice(v); break; }
         } catch (Exception ignored) {
         }
     }
 
+    /** Voice choices: natural AI voices first (need an AI key), then the phone's, men first, labeled. */
     ArrayList<String> voiceNames() {
         ArrayList<String> out = new ArrayList<>();
+        for (String[] v : AI_VOICES) out.add(AI_PREFIX + v[1]);
+        ArrayList<String> male = new ArrayList<>(), female = new ArrayList<>(), other = new ArrayList<>();
         try {
-            for (Voice v : tts.getVoices())
-                if (!v.isNetworkConnectionRequired() || v.getLocale().getLanguage().equals(Locale.getDefault().getLanguage()))
-                    if (v.getLocale().getLanguage().equals(Locale.getDefault().getLanguage())) out.add(v.getName());
+            for (Voice v : tts.getVoices()) {
+                if (!v.getLocale().getLanguage().equals(Locale.getDefault().getLanguage())) continue;
+                if (v.getFeatures() != null && v.getFeatures().contains("notInstalled")) continue;
+                String g = gender(v.getName());
+                String label = g + " · " + v.getName();
+                (g.equals("Male") ? male : g.equals("Female") ? female : other).add(label);
+            }
         } catch (Exception ignored) {
         }
-        java.util.Collections.sort(out);
+        java.util.Collections.sort(male);
+        java.util.Collections.sort(female);
+        java.util.Collections.sort(other);
+        out.addAll(male);
+        out.addAll(female);
+        out.addAll(other);
         return out;
     }
 
@@ -138,6 +213,13 @@ final class LiveConversation {
 
     /** Says a sample line, for trying voices in Settings. */
     void preview(String text) {
+        if (!aiVoice.isEmpty() && ai.configured()) {
+            currentReply = text;
+            buildCaptions(text);
+            replying = true;
+            sayWithAi(text);
+            return;
+        }
         if (!ttsReady) return;
         Bundle p = new Bundle();
         p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
@@ -158,7 +240,7 @@ final class LiveConversation {
     void stop() {
         running = false;
         generation.incrementAndGet();
-        if (tts != null) tts.stop();
+        stopSpeaking();
         if (recognizer != null) { recognizer.destroy(); recognizer = null; }
         if (audioThread != null) { audioThread.interrupt(); audioThread = null; }
         AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
@@ -178,7 +260,7 @@ final class LiveConversation {
     /** A typed message: answered the same way as a spoken one. */
     void typed(String text) {
         int gen = generation.incrementAndGet();
-        if (tts != null) tts.stop();
+        stopSpeaking();
         worker.execute(() -> answer(text, gen));
     }
 
@@ -192,13 +274,64 @@ final class LiveConversation {
         replying = true;
         face.setMood(FaceView.SPEAKING);
         face.setTalking(true);
+        if (!aiVoice.isEmpty() && ai.configured()) { sayWithAi(text); return; }
+        speakTts(text);
+    }
+
+    private void speakTts(String text) {
         Bundle p = new Bundle();
         p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, REPLY);
     }
 
+    /** Speaks with a natural AI voice; falls back to the phone voice if it fails. */
+    private void sayWithAi(String text) {
+        int gen = generation.get();
+        String voice = aiVoice;
+        new Thread(() -> {
+            try {
+                byte[] mp3 = ai.speech(text, voice);
+                java.io.File f = java.io.File.createTempFile("say", ".mp3", ctx.getCacheDir());
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(mp3); }
+                main.post(() -> {
+                    if (gen != generation.get() || !replying) { f.delete(); return; }
+                    try {
+                        stopSpeaking();
+                        android.media.MediaPlayer mp = new android.media.MediaPlayer();
+                        mp.setAudioAttributes(new AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                        mp.setDataSource(f.getAbsolutePath());
+                        mp.setVolume(volume, volume);
+                        try { mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(Math.max(0.5f, Math.min(2f, speechRate)))); } catch (Exception ignored) { }
+                        mp.setOnCompletionListener(m -> {
+                            f.delete();
+                            if (player == m) { player = null; m.release(); }
+                            main.removeCallbacks(captionTick);
+                            spokenChars = currentReply.length();
+                            replying = false;
+                            face.setTalking(false);
+                            face.setMood(running ? FaceView.LISTENING : FaceView.IDLE);
+                            main.postDelayed(() -> { if (!replying) ui.liveCaption(""); }, 900);
+                            if (running && !ai.configured()) listenOnce();
+                        });
+                        mp.prepare();
+                        player = mp;
+                        mp.start();
+                        main.post(captionTick);
+                    } catch (Exception e) {
+                        f.delete();
+                        speakTts(text);
+                    }
+                });
+            } catch (Exception e) {
+                main.post(() -> { if (gen == generation.get() && replying) speakTts(text); });
+            }
+        }).start();
+    }
+
     private void backchannel(String text) {
-        if (!backchannels || !ttsReady || tts.isSpeaking()) return;
+        if (!backchannels || !ttsReady || speaking()) return;
         Bundle p = new Bundle();
         p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.55f * volume);
         tts.speak(text, TextToSpeech.QUEUE_ADD, p, BACKCHANNEL);
@@ -318,7 +451,7 @@ final class LiveConversation {
         while (running && !Thread.currentThread().isInterrupted()) {
             int n = rec.read(frame, 0, frame.length);
             if (n <= 0) continue;
-            if (!replying && (System.currentTimeMillis() < echoUntil || (tts != null && tts.isSpeaking())))
+            if (!replying && (System.currentTimeMillis() < echoUntil || speaking()))
                 java.util.Arrays.fill(frame, 0, n, (short) 0);   // her own little sounds, not you
             int e = turns.feed(frame, n, replying);
             switch (e) {
@@ -328,7 +461,7 @@ final class LiveConversation {
                 case TurnTaker.BARGE_IN: {
                     generation.incrementAndGet();
                     String heard = spokenSoFar();
-                    tts.stop();
+                    main.post(LiveConversation.this::stopSpeaking);
                     replying = false;
                     worker.execute(() -> ai.markLastReplyCut(heard));
                     ui.liveCaption("");

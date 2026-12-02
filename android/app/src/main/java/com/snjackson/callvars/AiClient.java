@@ -141,6 +141,33 @@ final class AiClient {
         return new JSONObject(response).optString("text", "").trim();
     }
 
+    /** Natural AI speech (OpenAI-compatible /audio/speech). Returns mp3 bytes. */
+    byte[] speech(String text, String voice) throws Exception {
+        String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/audio/speech") : chatUrl;
+        JSONObject body = new JSONObject().put("model", "gpt-4o-mini-tts").put("voice", voice)
+                .put("input", text).put("response_format", "mp3")
+                .put("instructions", "Speak casually and warmly, like a friend on a video call.");
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(60000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Authorization", "Bearer " + key.trim());
+        try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (in != null) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+        }
+        if (code >= 400) throw new Exception("HTTP " + code);
+        return out.toByteArray();
+    }
+
     private String post(String url, String contentType, byte[] body) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);

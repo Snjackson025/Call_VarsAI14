@@ -470,7 +470,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         // Persona and voice
-        header(form, "Her");
+        header(form, "Voice and name");
         EditText name = field(form, "Name", prefs.getString("name", "Emma"), false);
         TextView vl = new TextView(this);
         vl.setText("Voice");
@@ -478,21 +478,22 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         form.addView(vl);
         Spinner voice = new Spinner(this);
         ArrayList<String> voices = live.voiceNames();
-        voices.add(0, "(default)");
+        voices.add(0, "(phone default)");
         voice.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, voices));
         int sel = voices.indexOf(prefs.getString("voice", ""));
         if (sel > 0) voice.setSelection(sel);
         form.addView(voice);
+        note(form, "AI voices sound most natural and need your AI key. Male voices are listed first.");
         int[] rate = {Math.round(prefs.getFloat("rate", 1.0f) * 10)};
         slider(form, "Speaking speed", 15, rate[0] - 5, v -> String.format(java.util.Locale.US, "%.1fx", (v + 5) / 10f), v -> rate[0] = v + 5);
         android.widget.Switch bc = toggleRow(form, "Little reactions while you talk (mm-hm, yeah)", prefs.getBoolean("backchannels", true));
-        Button test = pill("Test her voice", 0xFF34C759);
+        Button test = pill("Test the voice", 0xFF34C759);
         form.addView(test);
 
         // Volume
         header(form, "Volume");
         int[] vol = {prefs.getInt("volume", 100)};
-        slider(form, "Her voice", 100, vol[0], v -> v + "%", v -> vol[0] = v);
+        slider(form, "Voice volume", 100, vol[0], v -> v + "%", v -> vol[0] = v);
         android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
         int callMax = am.getStreamMaxVolume(android.media.AudioManager.STREAM_VOICE_CALL);
         slider(form, "Call volume (phone)", callMax, am.getStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL),
@@ -550,7 +551,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         form.addView(appSettings);
 
         // Agency
-        header(form, "What she can do on her own");
+        header(form, "What the AI can do on its own");
         note(form, "Off means she tells you what she'll do and waits for your yes.");
         android.widget.Switch runCode = toggleRow(form, "Write and run code in her workspace", prefs.getBoolean("allow_run_code", true));
         android.widget.Switch autoCal = toggleRow(form, "Add calendar events without asking", prefs.getBoolean("auto_calendar", false));
@@ -571,13 +572,13 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         EditText mailHost = field(form, "Email provider domain", prefs.getString("mail_host", "gmail.com"), false);
 
         // Files
-        header(form, "Her workspace");
+        header(form, "Workspace");
         TextView files = note(form, "");
         Runnable countFiles = () -> {
             int[] n = {0};
             long[] bytes = {0};
             countTree(tools.workspace(), n, bytes);
-            files.setText(n[0] + " files, " + (bytes[0] / 1024) + " KB: code she wrote and media you shared.");
+            files.setText(n[0] + " files, " + (bytes[0] / 1024) + " KB: code it wrote and media you shared.");
         };
         countFiles.run();
         LinearLayout fileButtons = new LinearLayout(this);
@@ -585,7 +586,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         seeFiles.setOnClickListener(v -> showCode("Workspace", "", tools.run("list_files", "{}")));
         fileButtons.addView(seeFiles);
         Button clear = pill("Clear workspace", 0xFFFF3B30);
-        clear.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("Delete everything in her workspace?")
+        clear.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("Delete everything in the workspace?")
                 .setPositiveButton("Delete", (d2, w2) -> { deleteTree(tools.workspace()); countFiles.run(); })
                 .setNegativeButton("Keep", null).show());
         fileButtons.addView(clear);
