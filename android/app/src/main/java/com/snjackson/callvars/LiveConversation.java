@@ -1,0 +1,353 @@
+package com.snjackson.callvars;
+
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.media.audiofx.AcousticEchoCanceler;
+import android.media.audiofx.NoiseSuppressor;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
+
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Emma-style live conversation. With an AI key it runs full duplex: it keeps
+ * listening while it talks, backchannels at your pauses, and stops when you
+ * talk over it. Without a key it takes turns using Android's speech recognizer.
+ */
+final class LiveConversation {
+    interface Ui {
+        void caption(String who, String text);
+        void status(String text);
+    }
+
+    private static final String REPLY = "reply", BACKCHANNEL = "bc";
+    private static final String[] BACKCHANNELS = {"mm-hm", "yeah", "right", "mhm", "okay", "oh"};
+    private static final String[] FILLERS = {"Hmm,", "Let me think.", "Mm, okay,", "Good question."};
+
+    private final Context ctx;
+    private final FaceView face;
+    private final Ui ui;
+    private final AiClient ai;
+    private final String name;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final AtomicInteger generation = new AtomicInteger();
+    private final Random rnd = new Random();
+    private TextToSpeech tts;
+    private volatile boolean ttsReady, running, replying;
+    private volatile String currentReply = "";
+    private volatile int spokenChars;
+    private String carryOver = "";
+    private Thread audioThread;
+    private SpeechRecognizer recognizer;
+    private float speechRate = 1.0f;
+
+    LiveConversation(Context ctx, FaceView face, Ui ui, AiClient ai, String name) {
+        this.ctx = ctx;
+        this.face = face;
+        this.ui = ui;
+        this.ai = ai;
+        this.name = name;
+        ai.setSystemPrompt(personaPrompt(name));
+        tts = new TextToSpeech(ctx, status -> {
+            if (status != TextToSpeech.SUCCESS) { ui.status("Text-to-speech isn't available"); return; }
+            tts.setLanguage(Locale.getDefault());
+            tts.setAudioAttributes(new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            tts.setOnUtteranceProgressListener(new Progress());
+            ttsReady = true;
+        });
+    }
+
+    static String personaPrompt(String name) {
+        return "You are " + name + ", an AI talking with someone face to face on a live voice call. "
+                + "Talk like a warm, quick, curious person in conversation: short turns of one to three sentences, "
+                + "contractions, plain words. React to what they just said before you answer, and ask a natural "
+                + "follow-up when it fits. Match their energy, and use light humor when the moment allows. Everything "
+                + "you write is spoken aloud, so never use lists, markdown, emojis or stage directions. If a line of "
+                + "yours ends with [cut off], they interrupted you: don't repeat it, just follow where they went. "
+                + "You are an AI, and you say so plainly if asked.";
+    }
+
+    void setVoice(String voiceName, float rate) {
+        speechRate = rate;
+        if (!ttsReady) return;
+        tts.setSpeechRate(rate);
+        if (voiceName == null || voiceName.isEmpty()) return;
+        try {
+            for (Voice v : tts.getVoices()) if (v.getName().equals(voiceName)) { tts.setVoice(v); break; }
+        } catch (Exception ignored) {
+        }
+    }
+
+    ArrayList<String> voiceNames() {
+        ArrayList<String> out = new ArrayList<>();
+        try {
+            for (Voice v : tts.getVoices())
+                if (!v.isNetworkConnectionRequired() || v.getLocale().getLanguage().equals(Locale.getDefault().getLanguage()))
+                    if (v.getLocale().getLanguage().equals(Locale.getDefault().getLanguage())) out.add(v.getName());
+        } catch (Exception ignored) {
+        }
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    boolean isRunning() { return running; }
+
+    void start() {
+        if (running) return;
+        running = true;
+        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        am.setSpeakerphoneOn(!am.isWiredHeadsetOn());
+        say("Hey, I'm " + name + ". What's on your mind?");
+        if (ai.configured()) startFullDuplex();
+        else { ui.status("Turn-taking mode (add an AI key in Settings for full duplex)"); main.postDelayed(this::listenOnce, 2500); }
+    }
+
+    void stop() {
+        running = false;
+        generation.incrementAndGet();
+        if (tts != null) tts.stop();
+        if (recognizer != null) { recognizer.destroy(); recognizer = null; }
+        if (audioThread != null) { audioThread.interrupt(); audioThread = null; }
+        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        am.setMode(AudioManager.MODE_NORMAL);
+        am.setSpeakerphoneOn(false);
+        face.setTalking(false);
+        face.setMood(FaceView.IDLE);
+        ui.status("Tap Start to talk");
+    }
+
+    void shutdown() {
+        stop();
+        worker.shutdownNow();
+        if (tts != null) tts.shutdown();
+    }
+
+    /** A typed message: answered the same way as a spoken one. */
+    void typed(String text) {
+        int gen = generation.incrementAndGet();
+        if (tts != null) tts.stop();
+        worker.execute(() -> answer(text, gen));
+    }
+
+    // ---- Speaking ----
+
+    private void say(String text) {
+        if (!ttsReady) { main.postDelayed(() -> say(text), 300); return; }
+        currentReply = text;
+        spokenChars = 0;
+        replying = true;
+        face.setMood(FaceView.SPEAKING);
+        face.setTalking(true);
+        Bundle p = new Bundle();
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, REPLY);
+    }
+
+    private void backchannel(String text) {
+        if (!ttsReady || tts.isSpeaking()) return;
+        Bundle p = new Bundle();
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.55f);
+        tts.speak(text, TextToSpeech.QUEUE_ADD, p, BACKCHANNEL);
+    }
+
+    private String spokenSoFar() {
+        String r = currentReply;
+        int n = Math.min(spokenChars, r.length());
+        int cut = r.lastIndexOf(' ', n);
+        return r.substring(0, cut > 0 ? cut : n);
+    }
+
+    private final class Progress extends UtteranceProgressListener {
+        @Override public void onStart(String id) {}
+
+        @Override public void onDone(String id) {
+            if (REPLY.equals(id)) finished();
+        }
+
+        @Override public void onStop(String id, boolean interrupted) {
+            if (REPLY.equals(id)) { replying = false; main.post(() -> face.setTalking(false)); }
+        }
+
+        @Override public void onError(String id) {
+            if (REPLY.equals(id)) finished();
+        }
+
+        @Override public void onRangeStart(String id, int start, int end, int frame) {
+            if (!REPLY.equals(id)) return;
+            spokenChars = end;
+            String r = currentReply;
+            if (start < end && end <= r.length()) face.setWord(r.substring(start, end));
+        }
+
+        private void finished() {
+            spokenChars = currentReply.length();
+            replying = false;
+            main.post(() -> {
+                face.setTalking(false);
+                face.setMood(running ? FaceView.LISTENING : FaceView.IDLE);
+                if (running && !ai.configured()) listenOnce();
+            });
+        }
+    }
+
+    // ---- Full duplex: microphone + turn-taking ----
+
+    private void startFullDuplex() {
+        ui.status("Listening. Just talk, and interrupt any time");
+        audioThread = new Thread(this::audioLoop, "live-audio");
+        audioThread.start();
+    }
+
+    @SuppressWarnings("MissingPermission")
+    private void audioLoop() {
+        int rate = TurnTaker.SAMPLE_RATE;
+        int min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        AudioRecord rec;
+        try {
+            rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate,
+                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, rate));
+        } catch (Exception e) {
+            main.post(() -> ui.status("Microphone unavailable"));
+            return;
+        }
+        if (AcousticEchoCanceler.isAvailable()) {
+            AcousticEchoCanceler aec = AcousticEchoCanceler.create(rec.getAudioSessionId());
+            if (aec != null) aec.setEnabled(true);
+        }
+        if (NoiseSuppressor.isAvailable()) {
+            NoiseSuppressor ns = NoiseSuppressor.create(rec.getAudioSessionId());
+            if (ns != null) ns.setEnabled(true);
+        }
+        TurnTaker turns = new TurnTaker();
+        short[] frame = new short[320];
+        rec.startRecording();
+        while (running && !Thread.currentThread().isInterrupted()) {
+            int n = rec.read(frame, 0, frame.length);
+            if (n <= 0) continue;
+            int e = turns.feed(frame, n, replying);
+            switch (e) {
+                case TurnTaker.USER_STARTED:
+                    generation.incrementAndGet();
+                    main.post(() -> face.setMood(FaceView.LISTENING));
+                    break;
+                case TurnTaker.BARGE_IN: {
+                    generation.incrementAndGet();
+                    String heard = spokenSoFar();
+                    tts.stop();
+                    replying = false;
+                    ai.markLastReplyCut(heard);
+                    main.post(() -> { face.setTalking(false); face.setMood(FaceView.LISTENING); face.nod(); });
+                    break;
+                }
+                case TurnTaker.BACKCHANNEL:
+                    backchannel(BACKCHANNELS[rnd.nextInt(BACKCHANNELS.length)]);
+                    main.post(face::nod);
+                    break;
+                case TurnTaker.USER_FINISHED: {
+                    short[] pcm = turns.takeUtterance();
+                    int gen = generation.get();
+                    main.post(() -> { face.nod(); face.setMood(FaceView.THINKING); });
+                    worker.execute(() -> handleTurn(pcm, gen, turns));
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+        rec.stop();
+        rec.release();
+    }
+
+    private void handleTurn(short[] pcm, int gen, TurnTaker turns) {
+        String heard;
+        try {
+            heard = ai.transcribe(AiClient.wav(pcm, TurnTaker.SAMPLE_RATE));
+        } catch (Exception e) {
+            main.post(() -> ui.status("Couldn't hear that: " + e.getMessage()));
+            return;
+        }
+        if (gen != generation.get()) { carryOver = (carryOver + " " + heard).trim(); return; }
+        if (!carryOver.isEmpty()) { heard = carryOver + " " + heard; carryOver = ""; }
+        if (heard.isEmpty()) { main.post(() -> face.setMood(FaceView.LISTENING)); return; }
+        answer(heard, gen);
+    }
+
+    /** Thinks about what was heard and says the answer, unless they kept talking. */
+    private void answer(String heard, int gen) {
+        String said = heard;
+        main.post(() -> ui.caption("You", said));
+        main.post(() -> face.setMood(FaceView.THINKING));
+        main.postDelayed(() -> {
+            if (gen == generation.get() && !replying && running) backchannel(FILLERS[rnd.nextInt(FILLERS.length)]);
+        }, 1200);
+
+        String reply = NativeEngine.solve(heard);
+        if (reply.isEmpty()) {
+            if (!ai.configured()) reply = "I heard you say: " + heard + ". Add an AI key in Settings and I can really talk.";
+            else {
+                try { reply = ai.ask(heard); }
+                catch (Exception e) { reply = "Sorry, my connection hiccupped. Could you say that again?"; }
+            }
+        }
+        if (gen != generation.get()) { carryOver = heard; return; }
+        String r = reply;
+        String lower = heard.toLowerCase(Locale.ROOT);
+        boolean bye = lower.contains("goodbye") || lower.equals("bye") || lower.equals("bye.");
+        main.post(() -> {
+            ui.caption(name, r);
+            say(r);
+            if (bye) main.postDelayed(this::stop, 4000);
+        });
+    }
+
+    // ---- Turn-taking with Android's recognizer (no AI key) ----
+
+    private void listenOnce() {
+        if (!running || replying) return;
+        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { ui.status("Speech recognition isn't available"); return; }
+        if (recognizer == null) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+            recognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle b) { face.setMood(FaceView.LISTENING); ui.status("Listening"); }
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float v) {}
+                @Override public void onBufferReceived(byte[] b) {}
+                @Override public void onEndOfSpeech() { face.nod(); face.setMood(FaceView.THINKING); }
+                @Override public void onError(int error) { if (running && !replying) main.postDelayed(LiveConversation.this::listenOnce, 400); }
+                @Override public void onPartialResults(Bundle b) { if (rnd.nextInt(4) == 0) face.nod(); }
+                @Override public void onEvent(int t, Bundle b) {}
+                @Override public void onResults(Bundle b) {
+                    ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (r == null || r.isEmpty()) { listenOnce(); return; }
+                    String heard = r.get(0);
+                    int gen = generation.incrementAndGet();
+                    worker.execute(() -> answer(heard, gen));
+                }
+            });
+        }
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        recognizer.startListening(i);
+    }
+}
