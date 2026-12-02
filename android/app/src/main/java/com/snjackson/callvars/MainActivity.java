@@ -38,7 +38,8 @@ import java.util.List;
 
 /** A FaceTime-style call with the AI: its face full screen, you in the corner, captions, and controls. */
 public class MainActivity extends Activity implements LiveConversation.Ui, LiveConversation.Avatar, Tools.CodeSink {
-    private static final int PICK_PHOTO = 1, PERMS = 2, CLIP_LISTEN = 3, CLIP_TALK = 4;
+    private static final int PICK_PHOTO = 1, PERMS = 2, CLIP_LISTEN = 3, CLIP_TALK = 4,
+            ADD_IMAGE = 5, ADD_VIDEO = 6, ADD_AUDIO = 7, ADD_FILE = 8, PERMS_SETTINGS = 9;
 
     private SharedPreferences prefs;
     private FaceView photoFace;
@@ -56,6 +57,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private int callStartIndex;
     private final java.util.concurrent.ExecutorService learner = java.util.concurrent.Executors.newSingleThreadExecutor();
     private LiveConversation live;
+    private EditText input;
+    private android.webkit.WebView jsView;
+    private FrameLayout previewPanel;
+    private android.webkit.WebView previewView;
+    private Runnable refreshPermissions;
     private final StringBuilder transcript = new StringBuilder();
 
     @Override
@@ -115,7 +121,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
         typeRow = new LinearLayout(this);
         typeRow.setVisibility(View.GONE);
-        EditText input = new EditText(this);
+        input = new EditText(this);
         input.setHint("Message " + prefs.getString("name", "Emma"));
         input.setTextColor(Color.WHITE);
         input.setHintTextColor(0x99FFFFFF);
@@ -135,6 +141,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         controls.setGravity(Gravity.CENTER);
         controls.setPadding(0, dp(8), 0, 0);
         controls.addView(round("Aa", 0x55FFFFFF, v -> typeRow.setVisibility(typeRow.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE)));
+        controls.addView(round("+", 0x55FFFFFF, v -> addMenu()));
         controls.addView(round("Face", 0x55FFFFFF, v -> faceMenu()));
         callButton = round("Call", 0xFF34C759, v -> toggle());
         controls.addView(callButton);
@@ -180,6 +187,20 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         cpp.setMargins(dp(10), dp(80), dp(10), dp(200));
         root.addView(codePanel, cpp);
 
+        previewPanel = new FrameLayout(this);
+        previewPanel.setVisibility(View.GONE);
+        previewPanel.setBackgroundColor(Color.WHITE);
+        previewView = new android.webkit.WebView(this);
+        previewView.getSettings().setJavaScriptEnabled(true);
+        previewView.getSettings().setAllowFileAccess(true);
+        previewPanel.addView(previewView, new FrameLayout.LayoutParams(-1, -1));
+        Button closePreview = pill("Close", 0xCC000000);
+        closePreview.setOnClickListener(v -> previewPanel.setVisibility(View.GONE));
+        FrameLayout.LayoutParams cpl = new FrameLayout.LayoutParams(-2, dp(40), Gravity.TOP | Gravity.END);
+        cpl.setMargins(0, dp(10), dp(10), 0);
+        previewPanel.addView(closePreview, cpl);
+        root.addView(previewPanel, new FrameLayout.LayoutParams(-1, -1));
+
         setContentView(root);
 
         tools = new Tools(this, prefs, this);
@@ -191,6 +212,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         loadSettings();
         loadFace();
         newConversation();
+        applyAudioSettings();
         status("Tap Call to start");
         learnGitHub(false);
     }
@@ -255,6 +277,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             case "github": return "On GitHub...";
             case "show_code": return "Writing code...";
             case "call_vars_solve": return "Solving with Call_Vars...";
+            case "write_file": case "read_file": case "list_files": case "delete_file": return "Working on code...";
+            case "run_javascript": return "Running code...";
+            case "preview_html": return "Opening what I built...";
+            case "remember": return "Remembering that...";
             default: return "Working...";
         }
     }
@@ -295,8 +321,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         g.setColor(color);
         b.setBackground(g);
         b.setOnClickListener(l);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(58), dp(58));
-        p.setMargins(dp(6), 0, dp(6), 0);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(52), dp(52));
+        p.setMargins(dp(4), 0, dp(4), 0);
         b.setLayoutParams(p);
         return b;
     }
@@ -316,21 +342,136 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         ai.model = prefs.getString("model", "gpt-4o-mini");
     }
 
+    private void applyAudioSettings() {
+        if (live != null) live.setVolume(prefs.getInt("volume", 100) / 100f, prefs.getBoolean("backchannels", true));
+        setVolumeControlStream(android.media.AudioManager.STREAM_VOICE_CALL);
+    }
+
+    private void openAppSettings() {
+        Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()));
+        startActivity(i);
+    }
+
+    private static final String[][] PERMISSION_GROUPS = {
+            {"Microphone", "To hear you on calls", Manifest.permission.RECORD_AUDIO},
+            {"Camera", "Your picture-in-picture and recording face clips", Manifest.permission.CAMERA},
+            {"Location", "Weather where you are", Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION},
+            {"Calendar", "Read and add events", Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR},
+            {"Photos and videos", "Share pictures and videos with her", "android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO"},
+            {"Music and audio", "Share audio files with her", "android.permission.READ_MEDIA_AUDIO"},
+            {"Notifications", "Let her alert you", "android.permission.POST_NOTIFICATIONS"},
+    };
+
+    private String[] groupPerms(String[] g) {
+        List<String> out = new ArrayList<>();
+        for (int i = 2; i < g.length; i++) {
+            String p = g[i];
+            if (p.startsWith("android.permission.READ_MEDIA") || p.equals("android.permission.POST_NOTIFICATIONS")) {
+                if (android.os.Build.VERSION.SDK_INT < 33) {
+                    if (p.startsWith("android.permission.READ_MEDIA") && !out.contains(Manifest.permission.READ_EXTERNAL_STORAGE))
+                        out.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+                    continue;
+                }
+            }
+            out.add(p);
+        }
+        return out.toArray(new String[0]);
+    }
+
+    private boolean granted(String[] perms) {
+        for (String p : perms) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
+        return true;
+    }
+
+    private TextView header(LinearLayout form, String title) {
+        TextView h = new TextView(this);
+        h.setText(title);
+        h.setTextSize(13);
+        h.setAllCaps(true);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setTextColor(0xFF2D7FF9);
+        h.setPadding(0, dp(22), 0, dp(6));
+        form.addView(h);
+        return h;
+    }
+
+    private TextView note(LinearLayout form, String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(12);
+        t.setTextColor(0xFF666666);
+        form.addView(t);
+        return t;
+    }
+
+    private android.widget.SeekBar slider(LinearLayout form, String label, int max, int value, java.util.function.IntFunction<String> show,
+                                          java.util.function.IntConsumer onChange) {
+        TextView l = new TextView(this);
+        l.setTextColor(0xFF222222);
+        l.setText(label + ": " + show.apply(value));
+        form.addView(l);
+        android.widget.SeekBar sb = new android.widget.SeekBar(this);
+        sb.setMax(max);
+        sb.setProgress(value);
+        sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int v, boolean user) {
+                l.setText(label + ": " + show.apply(v));
+                if (user && onChange != null) onChange.accept(v);
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) {}
+        });
+        form.addView(sb);
+        return sb;
+    }
+
+    private android.widget.Switch toggleRow(LinearLayout form, String label, boolean on) {
+        android.widget.Switch sw = new android.widget.Switch(this);
+        sw.setText(label);
+        sw.setTextColor(0xFF222222);
+        sw.setChecked(on);
+        sw.setPadding(0, dp(8), 0, dp(8));
+        form.addView(sw);
+        return sw;
+    }
+
+    /** Full-screen settings: persona and voice, volume, permissions, agency, AI, accounts, files. */
     private void settings() {
+        android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(0xFFF4F5F7);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(12), dp(10), dp(12), dp(10));
+        bar.setBackgroundColor(Color.WHITE);
+        Button cancel = pill("Cancel", 0xFF8E8E93);
+        bar.addView(cancel);
+        TextView title = new TextView(this);
+        title.setText("Settings");
+        title.setTextSize(19);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(0xFF111111);
+        title.setGravity(Gravity.CENTER);
+        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button save = pill("Save", 0xFF2D7FF9);
+        bar.addView(save);
+        page.addView(bar);
+
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(20), dp(8), dp(20), 0);
-        EditText name = field(form, "AI name", prefs.getString("name", "Emma"), false);
-        EditText key = field(form, "AI API key (OpenAI-compatible, needed for skills)", prefs.getString("key", ""), true);
-        EditText url = field(form, "Chat URL", prefs.getString("url", "https://api.openai.com/v1/chat/completions"), false);
-        EditText model = field(form, "Model", prefs.getString("model", "gpt-4o-mini"), false);
-        EditText gh = field(form, "GitHub token (for GitHub skills)", prefs.getString("github_token", ""), true);
-        EditText mailUser = field(form, "Email address", prefs.getString("mail_user", ""), false);
-        EditText mailPass = field(form, "Email app password (Gmail: Google Account > Security > App passwords)", prefs.getString("mail_pass", ""), true);
-        EditText mailHost = field(form, "Email provider domain", prefs.getString("mail_host", "gmail.com"), false);
-        EditText rate = field(form, "Speaking speed (1.0 = normal)", String.valueOf(prefs.getFloat("rate", 1.0f)), false);
+        form.setPadding(dp(20), 0, dp(20), dp(40));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(form);
+        page.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        // Persona and voice
+        header(form, "Her");
+        EditText name = field(form, "Name", prefs.getString("name", "Emma"), false);
         TextView vl = new TextView(this);
         vl.setText("Voice");
+        vl.setTextColor(0xFF222222);
         form.addView(vl);
         Spinner voice = new Spinner(this);
         ArrayList<String> voices = live.voiceNames();
@@ -339,42 +480,172 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         int sel = voices.indexOf(prefs.getString("voice", ""));
         if (sel > 0) voice.setSelection(sel);
         form.addView(voice);
-        ScrollView sv = new ScrollView(this);
-        sv.addView(form);
+        int[] rate = {Math.round(prefs.getFloat("rate", 1.0f) * 10)};
+        slider(form, "Speaking speed", 15, rate[0] - 5, v -> String.format(java.util.Locale.US, "%.1fx", (v + 5) / 10f), v -> rate[0] = v + 5);
+        android.widget.Switch bc = toggleRow(form, "Little reactions while you talk (mm-hm, yeah)", prefs.getBoolean("backchannels", true));
+        Button test = pill("Test her voice", 0xFF34C759);
+        form.addView(test);
 
-        new AlertDialog.Builder(this)
-                .setTitle("Settings")
-                .setView(sv)
-                .setPositiveButton("Save", (d, w) -> {
-                    float r = 1.0f;
-                    try { r = Float.parseFloat(rate.getText().toString()); } catch (Exception ignored) {}
-                    String v = voice.getSelectedItemPosition() > 0 ? (String) voice.getSelectedItem() : "";
-                    String newName = name.getText().toString().trim().isEmpty() ? "Emma" : name.getText().toString().trim();
-                    boolean renamed = !newName.equals(prefs.getString("name", "Emma"));
-                    prefs.edit()
-                            .putString("name", newName)
-                            .putString("key", key.getText().toString().trim())
-                            .putString("url", url.getText().toString().trim())
-                            .putString("model", model.getText().toString().trim())
-                            .putString("github_token", gh.getText().toString().trim())
-                            .putString("mail_user", mailUser.getText().toString().trim())
-                            .putString("mail_pass", mailPass.getText().toString().trim())
-                            .putString("mail_host", mailHost.getText().toString().trim().isEmpty() ? "gmail.com" : mailHost.getText().toString().trim())
-                            .putFloat("rate", r)
-                            .putString("voice", v)
-                            .apply();
-                    loadSettings();
-                    learnGitHub(false);
-                    live.setVoice(v, r);
-                    if (renamed) {
-                        live.shutdown();
-                        setRoundColor(callButton, 0xFF34C759);
-                        callButton.setText("Call");
-                        newConversation();
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        // Volume
+        header(form, "Volume");
+        int[] vol = {prefs.getInt("volume", 100)};
+        slider(form, "Her voice", 100, vol[0], v -> v + "%", v -> vol[0] = v);
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        int callMax = am.getStreamMaxVolume(android.media.AudioManager.STREAM_VOICE_CALL);
+        slider(form, "Call volume (phone)", callMax, am.getStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL),
+                v -> Math.round(100f * v / Math.max(1, callMax)) + "%",
+                v -> am.setStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL, v, 0));
+        int mediaMax = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+        slider(form, "Media volume (videos, previews)", mediaMax, am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC),
+                v -> Math.round(100f * v / Math.max(1, mediaMax)) + "%",
+                v -> am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0));
+        test.setOnClickListener(v -> {
+            prefs.edit().putInt("volume", vol[0]).putBoolean("backchannels", bc.isChecked()).apply();
+            applyAudioSettings();
+            String vn = voice.getSelectedItemPosition() > 0 ? (String) voice.getSelectedItem() : "";
+            live.setVoice(vn, rate[0] / 10f);
+            live.preview("Hi, I'm " + name.getText().toString().trim() + ". This is how I sound.");
+        });
+
+        // Permissions
+        header(form, "Permissions");
+        LinearLayout permRows = new LinearLayout(this);
+        permRows.setOrientation(LinearLayout.VERTICAL);
+        form.addView(permRows);
+        refreshPermissions = () -> runOnUiThread(() -> {
+            permRows.removeAllViews();
+            for (String[] g : PERMISSION_GROUPS) {
+                String[] perms = groupPerms(g);
+                if (perms.length == 0) continue;
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(0, dp(6), 0, dp(6));
+                LinearLayout txt = new LinearLayout(this);
+                txt.setOrientation(LinearLayout.VERTICAL);
+                TextView t = new TextView(this);
+                t.setText(g[0]);
+                t.setTextColor(0xFF111111);
+                t.setTextSize(15);
+                txt.addView(t);
+                TextView d = new TextView(this);
+                d.setText(g[1]);
+                d.setTextSize(12);
+                d.setTextColor(0xFF777777);
+                txt.addView(d);
+                row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1f));
+                boolean ok = granted(perms);
+                Button b = pill(ok ? "Allowed" : "Allow", ok ? 0xFF34C759 : 0xFF2D7FF9);
+                b.setEnabled(!ok);
+                b.setOnClickListener(v -> requestPermissions(perms, PERMS_SETTINGS));
+                row.addView(b, new LinearLayout.LayoutParams(-2, dp(38)));
+                permRows.addView(row);
+            }
+        });
+        refreshPermissions.run();
+        Button appSettings = pill("Open Android app settings", 0xFF8E8E93);
+        appSettings.setOnClickListener(v -> openAppSettings());
+        form.addView(appSettings);
+
+        // Agency
+        header(form, "What she can do on her own");
+        note(form, "Off means she tells you what she'll do and waits for your yes.");
+        android.widget.Switch runCode = toggleRow(form, "Write and run code in her workspace", prefs.getBoolean("allow_run_code", true));
+        android.widget.Switch autoCal = toggleRow(form, "Add calendar events without asking", prefs.getBoolean("auto_calendar", false));
+        android.widget.Switch autoMail = toggleRow(form, "Send email without asking", prefs.getBoolean("auto_email", false));
+        android.widget.Switch autoGh = toggleRow(form, "Commit to GitHub and file issues without asking", prefs.getBoolean("auto_github", false));
+
+        // AI
+        header(form, "AI service");
+        EditText key = field(form, "API key (OpenAI-compatible)", prefs.getString("key", ""), true);
+        EditText url = field(form, "Chat URL", prefs.getString("url", "https://api.openai.com/v1/chat/completions"), false);
+        EditText model = field(form, "Model (a vision model like gpt-4o-mini can see photos)", prefs.getString("model", "gpt-4o-mini"), false);
+
+        // Accounts
+        header(form, "Accounts");
+        EditText gh = field(form, "GitHub token", prefs.getString("github_token", ""), true);
+        EditText mailUser = field(form, "Email address", prefs.getString("mail_user", ""), false);
+        EditText mailPass = field(form, "Email app password (Gmail: Google Account > Security > App passwords)", prefs.getString("mail_pass", ""), true);
+        EditText mailHost = field(form, "Email provider domain", prefs.getString("mail_host", "gmail.com"), false);
+
+        // Files
+        header(form, "Her workspace");
+        TextView files = note(form, "");
+        Runnable countFiles = () -> {
+            int[] n = {0};
+            long[] bytes = {0};
+            countTree(tools.workspace(), n, bytes);
+            files.setText(n[0] + " files, " + (bytes[0] / 1024) + " KB: code she wrote and media you shared.");
+        };
+        countFiles.run();
+        LinearLayout fileButtons = new LinearLayout(this);
+        Button seeFiles = pill("See files", 0xFF2D7FF9);
+        seeFiles.setOnClickListener(v -> showCode("Workspace", "", tools.run("list_files", "{}")));
+        fileButtons.addView(seeFiles);
+        Button clear = pill("Clear workspace", 0xFFFF3B30);
+        clear.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("Delete everything in her workspace?")
+                .setPositiveButton("Delete", (d2, w2) -> { deleteTree(tools.workspace()); countFiles.run(); })
+                .setNegativeButton("Keep", null).show());
+        fileButtons.addView(clear);
+        form.addView(fileButtons);
+
+        cancel.setOnClickListener(v -> dlg.dismiss());
+        save.setOnClickListener(v -> {
+            String vn = voice.getSelectedItemPosition() > 0 ? (String) voice.getSelectedItem() : "";
+            String newName = name.getText().toString().trim().isEmpty() ? "Emma" : name.getText().toString().trim();
+            boolean renamed = !newName.equals(prefs.getString("name", "Emma"));
+            float r = rate[0] / 10f;
+            prefs.edit()
+                    .putString("name", newName)
+                    .putString("voice", vn)
+                    .putFloat("rate", r)
+                    .putInt("volume", vol[0])
+                    .putBoolean("backchannels", bc.isChecked())
+                    .putBoolean("allow_run_code", runCode.isChecked())
+                    .putBoolean("auto_calendar", autoCal.isChecked())
+                    .putBoolean("auto_email", autoMail.isChecked())
+                    .putBoolean("auto_github", autoGh.isChecked())
+                    .putString("key", key.getText().toString().trim())
+                    .putString("url", url.getText().toString().trim())
+                    .putString("model", model.getText().toString().trim())
+                    .putString("github_token", gh.getText().toString().trim())
+                    .putString("mail_user", mailUser.getText().toString().trim())
+                    .putString("mail_pass", mailPass.getText().toString().trim())
+                    .putString("mail_host", mailHost.getText().toString().trim().isEmpty() ? "gmail.com" : mailHost.getText().toString().trim())
+                    .apply();
+            loadSettings();
+            learnGitHub(false);
+            live.setVoice(vn, r);
+            if (renamed) {
+                live.shutdown();
+                setRoundColor(callButton, 0xFF34C759);
+                callButton.setText("Call");
+                newConversation();
+            }
+            applyAudioSettings();
+            status("Settings saved");
+            dlg.dismiss();
+        });
+        dlg.setOnDismissListener(d -> refreshPermissions = null);
+        dlg.setContentView(page);
+        dlg.show();
+    }
+
+    private static void countTree(File dir, int[] n, long[] bytes) {
+        File[] kids = dir.listFiles();
+        if (kids == null) return;
+        for (File k : kids) {
+            if (k.isDirectory()) countTree(k, n, bytes);
+            else { n[0]++; bytes[0] += k.length(); }
+        }
+    }
+
+    private static void deleteTree(File dir) {
+        File[] kids = dir.listFiles();
+        if (kids == null) return;
+        for (File k : kids) {
+            if (k.isDirectory()) deleteTree(k);
+            k.delete();
+        }
     }
 
     private EditText field(LinearLayout form, String label, String value, boolean secret) {
@@ -421,6 +692,16 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code == PERMS_SETTINGS) {
+            for (int i = 0; i < perms.length; i++)
+                if (results[i] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(perms[i])) {
+                    status("Turn it on in App settings");
+                    openAppSettings();
+                    break;
+                }
+            if (refreshPermissions != null) refreshPermissions.run();
+            return;
+        }
         if (code != PERMS) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) toggle();
         else status("The microphone is needed to talk");
@@ -480,6 +761,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (result == RESULT_OK && data != null && request >= ADD_IMAGE && request <= ADD_FILE) { handleShared(request, data); return; }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         String target = request == PICK_PHOTO ? "face.jpg" : request == CLIP_LISTEN ? "listen.mp4" : request == CLIP_TALK ? "talk.mp4" : null;
         if (target == null) return;
@@ -570,6 +852,211 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         });
     }
 
+    // ---------- Sharing photos, videos, audio and files with her ----------
+
+    private void addMenu() {
+        String[] items = {"Photo", "Video", "Audio", "File (code, text, notes)", "Take a photo now"};
+        new AlertDialog.Builder(this).setTitle("Share with " + prefs.getString("name", "Emma"))
+                .setItems(items, (d, which) -> {
+                    switch (which) {
+                        case 0: pick("image/*", ADD_IMAGE); break;
+                        case 1: pick("video/*", ADD_VIDEO); break;
+                        case 2: pick("audio/*", ADD_AUDIO); break;
+                        case 3: pick("*/*", ADD_FILE); break;
+                        default:
+                            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                requestPermissions(new String[]{Manifest.permission.CAMERA}, PERMS_SETTINGS);
+                                return;
+                            }
+                            startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), ADD_IMAGE);
+                    }
+                }).show();
+    }
+
+    private void pick(String type, int code) {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.setType(type);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(Intent.createChooser(i, "Choose"), code);
+    }
+
+    /** Handles a shared item off the main thread, then tells her about it. */
+    private void handleShared(int code, Intent data) {
+        String extra = input.getText().toString().trim();
+        input.setText("");
+        status("Getting it ready...");
+        learner.execute(() -> {
+            try {
+                String what;
+                if (code == ADD_IMAGE) {
+                    Bitmap bmp = null;
+                    String fname = "photo-" + System.currentTimeMillis() + ".jpg";
+                    if (data.getData() != null) bmp = decodeUri(data.getData(), 1024);
+                    else if (data.getExtras() != null) bmp = (Bitmap) data.getExtras().get("data");
+                    if (bmp == null) throw new Exception("couldn't open that picture");
+                    byte[] jpg = jpeg(bmp, 82);
+                    saveMedia(fname, jpg);
+                    ai.attachImage("data:image/jpeg;base64," + android.util.Base64.encodeToString(jpg, android.util.Base64.NO_WRAP));
+                    what = "I'm sharing a photo with you (saved as media/" + fname + ").";
+                } else if (code == ADD_VIDEO) {
+                    Uri uri = data.getData();
+                    String fname = displayName(uri, "video.mp4");
+                    android.media.MediaMetadataRetriever mr = new android.media.MediaMetadataRetriever();
+                    mr.setDataSource(this, uri);
+                    long ms = 0;
+                    try { ms = Long.parseLong(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)); } catch (Exception ignored) {}
+                    int frames = 0;
+                    for (int k = 1; k <= 4; k++) {
+                        Bitmap f = mr.getFrameAtTime(ms * 1000L * (2 * k - 1) / 8, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                        if (f == null) continue;
+                        ai.attachImage("data:image/jpeg;base64," + android.util.Base64.encodeToString(jpeg(scale(f, 640), 75), android.util.Base64.NO_WRAP));
+                        frames++;
+                    }
+                    mr.release();
+                    byte[] bytes = readUri(uri, 24 * 1024 * 1024);
+                    String heard = "";
+                    if (bytes != null) {
+                        saveMedia(fname, bytes);
+                        if (ai.configured()) {
+                            status("Listening to the video...");
+                            try { heard = ai.transcribeFile(bytes, "video.mp4", "video/mp4"); } catch (Exception ignored) {}
+                        }
+                    }
+                    if (!heard.isEmpty()) ai.attachText("What's said in the video: " + heard);
+                    what = "I'm sharing a video (" + (ms / 1000) + " seconds, " + frames + " frames attached"
+                            + (heard.isEmpty() ? "" : ", with its audio transcribed") + ").";
+                } else if (code == ADD_AUDIO) {
+                    Uri uri = data.getData();
+                    String fname = displayName(uri, "audio.m4a");
+                    byte[] bytes = readUri(uri, 24 * 1024 * 1024);
+                    if (bytes == null) throw new Exception("that audio is over 24 MB");
+                    saveMedia(fname, bytes);
+                    if (!ai.configured()) throw new Exception("add an AI key in Settings so she can listen to audio");
+                    status("Listening to it...");
+                    String mime = getContentResolver().getType(uri);
+                    String heard = ai.transcribeFile(bytes, fname, mime == null ? "audio/mpeg" : mime);
+                    ai.attachText("Transcript of the audio file " + fname + ": " + heard);
+                    what = "I'm sharing an audio recording, " + fname + ".";
+                } else {
+                    Uri uri = data.getData();
+                    String fname = displayName(uri, "file.txt");
+                    byte[] bytes = readUri(uri, 2 * 1024 * 1024);
+                    if (bytes == null) throw new Exception("that file is over 2 MB");
+                    File dest = new File(tools.workspace(), fname);
+                    try (FileOutputStream o = new FileOutputStream(dest)) { o.write(bytes); }
+                    String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+                    if (text.length() > 30000) text = text.substring(0, 30000) + "\n[truncated]";
+                    ai.attachText("File " + fname + " (saved in your workspace):\n" + text);
+                    what = "I'm sharing a file, " + fname + ".";
+                }
+                String msg = extra.isEmpty() ? what + " Take a look." : what + " " + extra;
+                runOnUiThread(() -> {
+                    status("Shared");
+                    live.typed(msg);
+                });
+            } catch (Exception e) {
+                status("Couldn't share it: " + e.getMessage());
+            }
+        });
+    }
+
+    private void saveMedia(String name, byte[] bytes) throws Exception {
+        File dir = new File(tools.workspace(), "media");
+        dir.mkdirs();
+        try (FileOutputStream o = new FileOutputStream(new File(dir, name))) { o.write(bytes); }
+    }
+
+    private String displayName(Uri uri, String fallback) {
+        try (android.database.Cursor c = getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                String n = c.getString(0);
+                if (n != null && !n.isEmpty()) return n.replaceAll("[^A-Za-z0-9._ -]", "_");
+            }
+        } catch (Exception ignored) {
+        }
+        return fallback;
+    }
+
+    private byte[] readUri(Uri uri, int max) throws Exception {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                if (out.size() > max) return null;
+            }
+            return out.toByteArray();
+        }
+    }
+
+    private Bitmap decodeUri(Uri uri, int maxSide) throws Exception {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        try (InputStream in = getContentResolver().openInputStream(uri)) { BitmapFactory.decodeStream(in, null, o); }
+        int sample = 1;
+        while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= maxSide) sample *= 2;
+        BitmapFactory.Options o2 = new BitmapFactory.Options();
+        o2.inSampleSize = sample;
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            Bitmap b = BitmapFactory.decodeStream(in, null, o2);
+            return b == null ? null : scale(b, maxSide);
+        }
+    }
+
+    private static Bitmap scale(Bitmap b, int maxSide) {
+        int m = Math.max(b.getWidth(), b.getHeight());
+        if (m <= maxSide) return b;
+        float f = (float) maxSide / m;
+        return Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * f), Math.round(b.getHeight() * f), true);
+    }
+
+    private static byte[] jpeg(Bitmap b, int q) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, q, out);
+        return out.toByteArray();
+    }
+
+    // ---------- Running code ----------
+
+    @Override
+    public String runJavaScript(String code) {
+        final String[] result = {"No result."};
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        String wrapped = "(function(){var __o=[];var __s=function(x){try{return typeof x==='object'?JSON.stringify(x):String(x)}catch(e){return String(x)}};"
+                + "var __l=console.log;console.log=function(){__o.push(Array.prototype.map.call(arguments,__s).join(' '))};"
+                + "console.error=console.warn=console.log;"
+                + "try{var __r=(0,eval)(" + org.json.JSONObject.quote(code) + ");if(__r!==undefined)__o.push('=> '+__s(__r))}"
+                + "catch(e){__o.push('Error: '+e)}console.log=__l;return __o.join('\\n')})()";
+        runOnUiThread(() -> {
+            if (jsView == null) {
+                jsView = new android.webkit.WebView(this);
+                jsView.getSettings().setJavaScriptEnabled(true);
+                jsView.loadData("<html></html>", "text/html", "UTF-8");
+            }
+            jsView.evaluateJavascript(wrapped, value -> {
+                try { result[0] = new org.json.JSONArray("[" + value + "]").optString(0, "null"); }
+                catch (Exception e) { result[0] = String.valueOf(value); }
+                done.countDown();
+            });
+        });
+        try {
+            if (!done.await(20, java.util.concurrent.TimeUnit.SECONDS)) return "Timed out after 20 seconds.";
+        } catch (InterruptedException e) {
+            return "Interrupted.";
+        }
+        String r = result[0].isEmpty() ? "(ran, printed nothing)" : result[0];
+        return r.length() > 6000 ? r.substring(0, 6000) + "\n[truncated]" : r;
+    }
+
+    @Override
+    public void previewHtml(File file) {
+        runOnUiThread(() -> {
+            previewView.loadUrl(Uri.fromFile(file).toString());
+            previewPanel.setVisibility(View.VISIBLE);
+        });
+    }
+
     private void showTranscript() {
         TextView t = new TextView(this);
         t.setPadding(dp(20), dp(10), dp(20), dp(10));
@@ -589,6 +1076,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     @Override
     protected void onResume() {
         super.onResume();
+        if (refreshPermissions != null) refreshPermissions.run();
         if (live != null && live.isRunning() && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
             self.start();
     }

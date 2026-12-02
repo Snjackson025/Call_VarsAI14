@@ -39,18 +39,44 @@ final class AiClient {
         return m.isNull("content") ? "" : m.optString("content", "");
     }
 
+    private final List<JSONObject> pendingImages = new ArrayList<>();
+    private final StringBuilder pendingText = new StringBuilder();
+
+    /** Attaches a picture (data: URL) to the next message. */
+    synchronized void attachImage(String dataUrl) {
+        try {
+            pendingImages.add(new JSONObject().put("type", "image_url")
+                    .put("image_url", new JSONObject().put("url", dataUrl).put("detail", "low")));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Attaches text (a transcript, a file) to the next message. */
+    synchronized void attachText(String text) { pendingText.append(text).append("\n\n"); }
+
+    synchronized boolean hasAttachments() { return !pendingImages.isEmpty() || pendingText.length() > 0; }
+
     interface ToolNotice { void using(String toolName); }
     ToolNotice notice;
 
     synchronized String ask(String userText) throws Exception {
         int mark = history.size();
-        history.add(msg("user", userText));
+        int images = pendingImages.size();
+        String fullText = pendingText.length() > 0 ? pendingText + userText : userText;
+        if (images > 0) {
+            JSONArray parts = new JSONArray().put(new JSONObject().put("type", "text").put("text", fullText));
+            for (JSONObject img : pendingImages) parts.put(img);
+            history.add(new JSONObject().put("role", "user").put("content", parts));
+        } else history.add(msg("user", fullText));
+        pendingImages.clear();
+        pendingText.setLength(0);
         try {
-            for (int round = 0; round < 6; round++) {
+            for (int round = 0; round < 16; round++) {
                 JSONArray messages = new JSONArray();
                 String now = new java.text.SimpleDateFormat("EEEE, MMMM d, yyyy, h:mm a z", java.util.Locale.US)
                         .format(new java.util.Date());
                 messages.put(msg("system", systemPrompt + " Right now it is " + now + "."
+                        + (tools != null ? tools.agencyNote() : "")
                         + (brain != null ? brain.promptSection() : "")));
                 int from = Math.max(0, history.size() - 40);
                 while (from > 0 && from < history.size() && !"user".equals(history.get(from).optString("role"))) from--;
@@ -76,6 +102,8 @@ final class AiClient {
                 String reply = message.isNull("content") ? "" : message.optString("content", "").trim();
                 if (reply.isEmpty()) reply = "Done.";
                 history.add(msg("assistant", reply));
+                // Keep later requests small: the pictures were seen once, a note stays.
+                if (images > 0) history.set(mark, msg("user", fullText + " [shared " + images + " picture(s)]"));
                 return reply;
             }
             String reply = "That took more steps than I expected. Want me to try again?";
@@ -95,17 +123,19 @@ final class AiClient {
         history.set(history.size() - 1, msg("assistant", (heardPart.isEmpty() ? "" : heardPart + " ") + "[cut off]"));
     }
 
-    String transcribe(byte[] wav) throws Exception {
+    String transcribe(byte[] wav) throws Exception { return transcribeFile(wav, "turn.wav", "audio/wav"); }
+
+    String transcribeFile(byte[] data, String filename, String mime) throws Exception {
         String url = chatUrl.contains("/chat/completions")
                 ? chatUrl.replace("/chat/completions", "/audio/transcriptions")
                 : chatUrl;
         String boundary = "----callvars" + System.nanoTime();
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         String head = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n" + sttModel + "\r\n"
-                + "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"turn.wav\"\r\n"
-                + "Content-Type: audio/wav\r\n\r\n";
+                + "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + filename + "\"\r\n"
+                + "Content-Type: " + mime + "\r\n\r\n";
         b.write(head.getBytes(StandardCharsets.UTF_8));
-        b.write(wav);
+        b.write(data);
         b.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         String response = post(url, "multipart/form-data; boundary=" + boundary, b.toByteArray());
         return new JSONObject(response).optString("text", "").trim();
@@ -114,7 +144,7 @@ final class AiClient {
     private String post(String url, String contentType, byte[] body) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
-        c.setReadTimeout(60000);
+        c.setReadTimeout(120000);
         c.setRequestMethod("POST");
         c.setDoOutput(true);
         c.setRequestProperty("Content-Type", contentType);

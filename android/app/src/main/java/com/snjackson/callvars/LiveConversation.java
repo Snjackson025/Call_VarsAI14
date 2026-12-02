@@ -68,6 +68,10 @@ final class LiveConversation {
     private Thread audioThread;
     private SpeechRecognizer recognizer;
     private float speechRate = 1.0f;
+    private float volume = 1.0f;
+    private boolean backchannels = true;
+
+    void setVolume(float v, boolean useBackchannels) { volume = Math.max(0f, Math.min(1f, v)); backchannels = useBackchannels; }
 
     LiveConversation(Context ctx, Avatar face, Ui ui, AiClient ai, String name) {
         this.ctx = ctx;
@@ -97,8 +101,9 @@ final class LiveConversation {
                 + "You can actually do things with your tools: write code (always put it in show_code, then say in a "
                 + "sentence what it does, never read code aloud), check the weather, read and add calendar events, "
                 + "read and send email, work with GitHub, and solve triangle equations with the Call_Vars engine. Use a "
-                + "tool whenever it gives a better answer than guessing. Before sending an email, adding an event, "
-                + "filing an issue or committing a file, say exactly what you'll do and wait for a yes. "
+                + "tool whenever it gives a better answer than guessing. You can also build things: write files in your "
+                + "workspace, run JavaScript, and open HTML you made, and look at photos, videos, audio and files the "
+                + "user shares with you. Follow the approval rules below. "
                 + "If a line of yours ends with [cut off], they interrupted you: don't repeat it, follow where they went. "
                 + "You are an AI, and you say so plainly if asked. Never claim to have a soul, secret plans, or hidden "
                 + "voices, even as a joke that could be taken seriously.";
@@ -129,6 +134,14 @@ final class LiveConversation {
 
     boolean isRunning() { return running; }
 
+    /** Says a sample line, for trying voices in Settings. */
+    void preview(String text) {
+        if (!ttsReady) return;
+        Bundle p = new Bundle();
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, "preview");
+    }
+
     void start() {
         if (running) return;
         running = true;
@@ -151,7 +164,7 @@ final class LiveConversation {
         am.setSpeakerphoneOn(false);
         face.setTalking(false);
         face.setMood(FaceView.IDLE);
-        ui.status("Tap Start to talk");
+        ui.status("Tap Call to start");
     }
 
     void shutdown() {
@@ -178,13 +191,14 @@ final class LiveConversation {
         face.setMood(FaceView.SPEAKING);
         face.setTalking(true);
         Bundle p = new Bundle();
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, REPLY);
     }
 
     private void backchannel(String text) {
-        if (!ttsReady || tts.isSpeaking()) return;
+        if (!backchannels || !ttsReady || tts.isSpeaking()) return;
         Bundle p = new Bundle();
-        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.55f);
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.55f * volume);
         tts.speak(text, TextToSpeech.QUEUE_ADD, p, BACKCHANNEL);
     }
 
@@ -359,7 +373,7 @@ final class LiveConversation {
             if (gen == generation.get() && !replying && running) backchannel(FILLERS[rnd.nextInt(FILLERS.length)]);
         }, 1200);
 
-        String reply = NativeEngine.solve(heard);
+        String reply = ai.hasAttachments() ? "" : NativeEngine.solve(heard);
         if (reply.isEmpty()) {
             if (!ai.configured()) reply = "I heard you say: " + heard + ". Add an AI key in Settings and I can really talk.";
             else {

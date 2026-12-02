@@ -51,7 +51,13 @@ import javax.mail.search.SubjectTerm;
 
 /** The things the AI can do: code, weather, calendar, email, GitHub, and the Call_Vars engine. */
 final class Tools {
-    interface CodeSink { void showCode(String filename, String language, String code); }
+    interface CodeSink {
+        void showCode(String filename, String language, String code);
+        /** Runs JavaScript in a sandboxed web view and returns what it logged. */
+        String runJavaScript(String code);
+        /** Shows an HTML file from the workspace full screen. */
+        void previewHtml(File file);
+    }
 
     private final Context ctx;
     private final SharedPreferences prefs;
@@ -72,6 +78,18 @@ final class Tools {
         t.put(fn("show_code", "Show code you wrote on the user's screen and save it. Always use this for code; never read code aloud.",
                 props("filename", str("File name, like app.py"), "language", str("Language"), "code", str("The complete code")),
                 "filename", "language", "code"));
+        t.put(fn("write_file", "Create or overwrite a file in your code workspace on the phone (code, notes, HTML, JSON). Shows it on screen.",
+                props("path", str("Path inside the workspace, like game/index.html"), "content", str("The complete file content")),
+                "path", "content"));
+        t.put(fn("read_file", "Read a file from your code workspace, including media the user shared (under media/).",
+                props("path", str("Path inside the workspace")), "path"));
+        t.put(fn("list_files", "List the files in your code workspace and the media the user shared.", props(), (String[]) null));
+        t.put(fn("delete_file", "Delete a file from your code workspace.", props("path", str("Path inside the workspace")), "path"));
+        t.put(fn("run_javascript", "Run JavaScript on the phone and get back what it logs with console.log and its last value. "
+                        + "Use it to test code you write, do math, or process data. Give code, or a path to a .js file in the workspace.",
+                props("code", str("JavaScript to run"), "path", str("Or a .js file in the workspace")), (String[]) null));
+        t.put(fn("preview_html", "Open an HTML file from the workspace full screen so the user can see and use what you built.",
+                props("path", str("Path of the .html file")), "path"));
         t.put(fn("get_weather", "Current weather and 3-day forecast. Leave city empty for where the user is.",
                 props("city", str("City name, or empty for the user's location")), (String[]) null));
         t.put(fn("list_calendar_events", "Events on the user's phone calendars (includes synced Google calendars).",
@@ -132,6 +150,17 @@ final class Tools {
             JSONObject a = argsJson == null || argsJson.isEmpty() ? new JSONObject() : new JSONObject(argsJson);
             switch (name) {
                 case "show_code": return showCode(a);
+                case "write_file": return writeFile(a.getString("path"), a.optString("content", ""));
+                case "read_file": return readFile(a.getString("path"));
+                case "list_files": return listFiles();
+                case "delete_file": return file(a.getString("path")).delete() ? "Deleted." : "No such file.";
+                case "run_javascript": return runJs(a);
+                case "preview_html": {
+                    File f = file(a.getString("path"));
+                    if (!f.exists()) return "No such file.";
+                    codeSink.previewHtml(f);
+                    return "Opened on screen. Tell the user what they're looking at.";
+                }
                 case "get_weather": return weather(a.optString("city", ""));
                 case "list_calendar_events": return listEvents(a.optInt("days_ahead", 7), a.optInt("days_back", 0));
                 case "create_calendar_event": return createEvent(a);
@@ -155,13 +184,88 @@ final class Tools {
     private String showCode(JSONObject a) throws Exception {
         String file = new File(a.optString("filename", "code.txt")).getName();
         String code = a.optString("code", "");
-        File dir = ctx.getExternalFilesDir("code");
-        if (dir != null) {
-            dir.mkdirs();
-            try (FileOutputStream o = new FileOutputStream(new File(dir, file))) { o.write(code.getBytes(StandardCharsets.UTF_8)); }
-        }
+        File f = file(file);
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(code.getBytes(StandardCharsets.UTF_8)); }
         codeSink.showCode(file, a.optString("language", ""), code);
-        return "Shown on screen and saved as " + file + ". Tell the user briefly what it does; do not read it aloud.";
+        return "Shown on screen and saved in the workspace as " + file + ". Tell the user briefly what it does; do not read it aloud.";
+    }
+
+    // ---------- Code workspace ----------
+
+    File workspace() {
+        File dir = ctx.getExternalFilesDir("workspace");
+        if (dir == null) dir = new File(ctx.getFilesDir(), "workspace");
+        dir.mkdirs();
+        return dir;
+    }
+
+    private File file(String path) throws Exception {
+        File root = workspace();
+        File f = new File(root, path.replaceFirst("^/+", ""));
+        if (!f.getCanonicalPath().startsWith(root.getCanonicalPath())) throw new Exception("That path is outside the workspace.");
+        return f;
+    }
+
+    private String writeFile(String path, String content) throws Exception {
+        File f = file(path);
+        if (f.getParentFile() != null) f.getParentFile().mkdirs();
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(content.getBytes(StandardCharsets.UTF_8)); }
+        codeSink.showCode(path, "", content);
+        return "Saved " + path + " (" + content.length() + " chars).";
+    }
+
+    private String readFile(String path) throws Exception {
+        File f = file(path);
+        if (!f.isFile()) return "No such file.";
+        if (f.length() > 400_000) return "That file is " + f.length() + " bytes, too big to read as text.";
+        String text = new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+        return text.length() > 12000 ? text.substring(0, 12000) + "\n[truncated]" : text;
+    }
+
+    private String listFiles() {
+        StringBuilder sb = new StringBuilder();
+        list(workspace(), "", sb);
+        return sb.length() == 0 ? "The workspace is empty." : sb.toString();
+    }
+
+    private void list(File dir, String prefix, StringBuilder sb) {
+        File[] kids = dir.listFiles();
+        if (kids == null) return;
+        java.util.Arrays.sort(kids);
+        for (File k : kids) {
+            if (k.isDirectory()) list(k, prefix + k.getName() + "/", sb);
+            else sb.append(prefix).append(k.getName()).append(" (").append(k.length()).append(" bytes)\n");
+        }
+    }
+
+    private String runJs(JSONObject a) throws Exception {
+        if (!prefs.getBoolean("allow_run_code", true)) return "Running code is turned off in Settings.";
+        String code = a.optString("code", "");
+        if (code.isEmpty() && !a.optString("path", "").isEmpty()) code = readFile(a.getString("path"));
+        if (code.isEmpty()) return "No code given.";
+        return codeSink.runJavaScript(code);
+    }
+
+    // ---------- Agency ----------
+
+    private boolean approved(JSONObject a, String what) {
+        return a.optBoolean("confirmed", false) || prefs.getBoolean("auto_" + what, false);
+    }
+
+    String agencyNote() {
+        StringBuilder sb = new StringBuilder("\n\nApprovals: ");
+        String[][] kinds = {{"calendar", "adding calendar events"}, {"email", "sending email"}, {"github", "filing GitHub issues and committing files"}};
+        for (String[] k : kinds) {
+            if (prefs.getBoolean("auto_" + k[0], false))
+                sb.append("You may go ahead with ").append(k[1]).append(" without asking first (pass confirmed=true), then say what you did. ");
+            else
+                sb.append("Before ").append(k[1]).append(", say exactly what you'll do and wait for a yes. ");
+        }
+        sb.append(prefs.getBoolean("allow_run_code", true)
+                ? "You have a code workspace on the phone: write files, run JavaScript to test them, and open HTML you build with "
+                  + "preview_html. When asked to build something, work through it yourself step by step with these tools until it works. "
+                : "Running code is turned off; you can still write files. ");
+        return sb.toString();
     }
 
     // ---------- Weather (Open-Meteo, no key) ----------
@@ -237,7 +341,7 @@ final class Tools {
     }
 
     private String createEvent(JSONObject a) throws Exception {
-        if (!a.optBoolean("confirmed", false)) return "Not added. Read the event back to the user and get a yes first.";
+        if (!approved(a, "calendar")) return "Not added. Read the event back to the user and get a yes first.";
         long calId = -1;
         String[] cols = {CalendarContract.Calendars._ID, CalendarContract.Calendars.IS_PRIMARY};
         try (Cursor c = ctx.getContentResolver().query(CalendarContract.Calendars.CONTENT_URI, cols,
@@ -346,7 +450,7 @@ final class Tools {
     }
 
     private String sendEmail(JSONObject a) throws Exception {
-        if (!a.optBoolean("confirmed", false)) return "Not sent. Read the email back to the user and get a yes first.";
+        if (!approved(a, "email")) return "Not sent. Read the email back to the user and get a yes first.";
         if (mailUser().isEmpty() || mailPass().isEmpty())
             return "Email isn't set up. Tell the user to add their email address and an app password in Settings.";
         Session s = mailSession(true);
@@ -422,7 +526,7 @@ final class Tools {
                 return sb.length() == 0 ? "None open." : sb.toString();
             }
             case "create_issue": {
-                if (!a.optBoolean("confirmed", false)) return "Not created. Tell the user what you'll file and get a yes first.";
+                if (!approved(a, "github")) return "Not created. Tell the user what you'll file and get a yes first.";
                 JSONObject o = new JSONObject(gh("POST", "/repos/" + repoPath(a.optString("repo")) + "/issues",
                         new JSONObject().put("title", a.getString("title")).put("body", a.optString("body", ""))));
                 return "Created issue #" + o.getInt("number") + ": " + o.optString("html_url");
@@ -434,7 +538,7 @@ final class Tools {
                 return text.length() > 8000 ? text.substring(0, 8000) + "\n[truncated]" : text;
             }
             case "write_file": {
-                if (!a.optBoolean("confirmed", false)) return "Not written. Tell the user which repo, file and branch, and get a yes first.";
+                if (!approved(a, "github")) return "Not written. Tell the user which repo, file and branch, and get a yes first.";
                 String rp = repoPath(a.optString("repo"));
                 String path = a.getString("path");
                 String sha = null;
