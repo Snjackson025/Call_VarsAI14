@@ -39,6 +39,30 @@ final class AiClient {
         return m.isNull("content") ? "" : m.optString("content", "");
     }
 
+    /** Looks at one picture and answers a question about it. */
+    String see(String dataUrl, String question) throws Exception {
+        JSONArray content = new JSONArray()
+                .put(new JSONObject().put("type", "text").put("text", question))
+                .put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", dataUrl).put("detail", "high")));
+        JSONArray messages = new JSONArray()
+                .put(msg("system", "Describe what the camera sees plainly and concretely: the place, objects, people (without guessing identity), text you can read, lighting, anything notable. Answer the question if one is asked."))
+                .put(new JSONObject().put("role", "user").put("content", content));
+        JSONObject body = new JSONObject().put("model", model).put("messages", messages);
+        JSONObject m = new JSONObject(post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)))
+                .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        return m.isNull("content") ? "" : m.optString("content", "");
+    }
+
+    /** Asks ChatGPT (OpenAI) directly, with a stronger model, for a second opinion. */
+    String askChatGpt(String question) throws Exception {
+        JSONArray messages = new JSONArray().put(msg("user", question));
+        JSONObject body = new JSONObject().put("model", "gpt-4o").put("messages", messages);
+        String url = chatUrl.contains("openai.com") ? chatUrl : "https://api.openai.com/v1/chat/completions";
+        JSONObject m = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)))
+                .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        return m.isNull("content") ? "" : m.optString("content", "");
+    }
+
     private final List<JSONObject> pendingImages = new ArrayList<>();
     private final StringBuilder pendingText = new StringBuilder();
 

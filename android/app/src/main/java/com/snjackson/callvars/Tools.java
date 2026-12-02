@@ -61,6 +61,10 @@ final class Tools {
         void showImage(File file, String caption);
         /** Draws a picture with the AI image model, shows it, and returns a note for the AI. */
         String createImage(String prompt, String style, String size) throws Exception;
+        /** Takes a picture with the front or back camera and describes it. */
+        String look(String camera, String question) throws Exception;
+        /** Asks another AI (chatgpt or gemini). */
+        String askAi(String which, String question) throws Exception;
     }
 
     private final Context ctx;
@@ -88,6 +92,13 @@ final class Tools {
                         "style", str("One of: sketch, draft, blueprint, diagram, photo, illustration"),
                         "size", str("1024x1024 (square), 1536x1024 (wide) or 1024x1536 (tall)")),
                 "prompt"));
+        t.put(fn("look_around", "See the user's surroundings right now through the phone's camera (back camera = what the phone points at, "
+                        + "front = the user and the room behind them). Use when they ask what you see, to read something, or about their environment.",
+                props("camera", str("back or front"), "question", str("What to look for, optional")), (String[]) null));
+        t.put(fn("where_am_i", "The phone's GPS position (from satellites), accuracy and street address.", props(), (String[]) null));
+        t.put(fn("ask_ai", "Ask another AI for a second opinion or help: chatgpt (OpenAI) or gemini (Google). Say whose answer it is.",
+                props("which", str("chatgpt or gemini"), "question", str("The full question, with any context it needs")),
+                "which", "question"));
         t.put(fn("show_image", "Show a picture from the workspace (like media/photo.jpg or images/x.png) on screen again.",
                 props("path", str("Path inside the workspace")), "path"));
         t.put(fn("write_file", "Create or overwrite a file in your code workspace on the phone (code, notes, HTML, JSON). Shows it on screen.",
@@ -162,6 +173,9 @@ final class Tools {
             JSONObject a = argsJson == null || argsJson.isEmpty() ? new JSONObject() : new JSONObject(argsJson);
             switch (name) {
                 case "show_code": return showCode(a);
+                case "look_around": return codeSink.look(a.optString("camera", "back"), a.optString("question", ""));
+                case "where_am_i": return whereAmI();
+                case "ask_ai": return codeSink.askAi(a.optString("which", "chatgpt"), a.getString("question"));
                 case "create_image": return codeSink.createImage(a.getString("prompt"), a.optString("style", ""), a.optString("size", ""));
                 case "show_image": {
                     File f = new File(workspace(), a.getString("path")).getCanonicalFile();
@@ -317,6 +331,40 @@ final class Tools {
         return "Weather for " + place + " (weather_code is WMO: 0 clear, 1-3 partly cloudy to overcast, 45/48 fog, "
                 + "51-57 drizzle, 61-67 rain, 71-77 snow, 80-82 showers, 85/86 snow showers, 95-99 thunderstorms): "
                 + get(url, null);
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private String whereAmI() {
+        if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+                && ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+            return "Location permission is off. Ask the user to turn it on in Settings.";
+        LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
+        Location fresh = null;
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+                if (!lm.isProviderEnabled(p)) continue;
+                final Location[] got = new Location[1];
+                java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+                try {
+                    lm.getCurrentLocation(p, null, ctx.getMainExecutor(), l -> { got[0] = l; done.countDown(); });
+                    done.await(12, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (Exception ignored) {}
+                if (got[0] != null) { fresh = got[0]; break; }
+            }
+        }
+        Location l = fresh != null ? fresh : lastLocation();
+        if (l == null) return "No position yet. Ask the user to turn on Location.";
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format(Locale.US, "Latitude %.5f, longitude %.5f, accurate to about %.0f m", l.getLatitude(), l.getLongitude(), l.getAccuracy()));
+        if (l.hasAltitude()) sb.append(String.format(Locale.US, ", altitude %.0f m", l.getAltitude()));
+        if (l.hasSpeed() && l.getSpeed() > 0.5f) sb.append(String.format(Locale.US, ", moving %.0f km/h", l.getSpeed() * 3.6));
+        sb.append(", from ").append(l.getProvider()).append(".");
+        try {
+            java.util.List<android.location.Address> ad = new android.location.Geocoder(ctx, Locale.getDefault())
+                    .getFromLocation(l.getLatitude(), l.getLongitude(), 1);
+            if (ad != null && !ad.isEmpty()) sb.append(" Address: ").append(ad.get(0).getAddressLine(0)).append(".");
+        } catch (Exception ignored) {}
+        return sb.toString();
     }
 
     private Location lastLocation() {

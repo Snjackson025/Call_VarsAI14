@@ -567,6 +567,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
         // Accounts
         header(form, "Accounts");
+        EditText gem = field(form, "Gemini API key (optional, lets her ask Gemini)", prefs.getString("gemini_key", ""), true);
         EditText gh = field(form, "GitHub token", prefs.getString("github_token", ""), true);
         EditText mailUser = field(form, "Email address", prefs.getString("mail_user", ""), false);
         EditText mailPass = field(form, "Email app password (Gmail: Google Account > Security > App passwords)", prefs.getString("mail_pass", ""), true);
@@ -613,6 +614,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                     .putString("url", url.getText().toString().trim())
                     .putString("model", model.getText().toString().trim())
                     .putString("github_token", gh.getText().toString().trim())
+                    .putString("gemini_key", gem.getText().toString().trim())
                     .putString("mail_user", mailUser.getText().toString().trim())
                     .putString("mail_pass", mailPass.getText().toString().trim())
                     .putString("mail_host", mailHost.getText().toString().trim().isEmpty() ? "gmail.com" : mailHost.getText().toString().trim())
@@ -1328,6 +1330,125 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     public void showImage(File f, String caption) {
         logEntry(new Entry(prefs.getString("name", "Emma"), "image", caption == null ? "" : caption, f.getAbsolutePath()));
         runOnUiThread(() -> showImageFull(f, caption));
+    }
+
+    @Override
+    public String look(String camera, String question) throws Exception {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+            return "Camera permission is off. Ask the user to allow it in Settings.";
+        if (!ai.configured()) return "No AI key, so I can't see.";
+        boolean back = !"front".equalsIgnoreCase(camera);
+        status("Looking...");
+        boolean selfWasOn = live != null && live.isRunning();
+        runOnUiThread(() -> self.stop());
+        Thread.sleep(300);
+        byte[] jpg;
+        try {
+            jpg = snap(back);
+        } finally {
+            if (selfWasOn) runOnUiThread(() -> self.start());
+        }
+        if (jpg == null) return "The camera didn't give a picture.";
+        Bitmap b = BitmapFactory.decodeByteArray(jpg, 0, jpg.length);
+        if (b == null) return "The camera didn't give a picture.";
+        Bitmap s = scale(b, 1280);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        s.compress(Bitmap.CompressFormat.JPEG, 82, out);
+        File dir = new File(tools.workspace(), "images");
+        dir.mkdirs();
+        File f = new File(dir, "look-" + System.currentTimeMillis() + ".jpg");
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(out.toByteArray()); }
+        logEntry(new Entry(prefs.getString("name", "Emma"), "image", "What I saw (" + (back ? "back" : "front") + " camera)", f.getAbsolutePath()));
+        String d = ai.see("data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP),
+                question == null || question.isEmpty() ? "What do you see?" : question);
+        status("");
+        return "Through the " + (back ? "back" : "front") + " camera you see: " + d;
+    }
+
+    @SuppressWarnings("deprecation")
+    private byte[] snap(boolean back) throws Exception {
+        android.hardware.Camera.CameraInfo info = new android.hardware.Camera.CameraInfo();
+        int id = -1;
+        int want = back ? android.hardware.Camera.CameraInfo.CAMERA_FACING_BACK : android.hardware.Camera.CameraInfo.CAMERA_FACING_FRONT;
+        for (int i = 0; i < android.hardware.Camera.getNumberOfCameras(); i++) {
+            android.hardware.Camera.getCameraInfo(i, info);
+            if (info.facing == want) { id = i; break; }
+        }
+        if (id < 0) return null;
+        android.hardware.Camera.getCameraInfo(id, info);
+        android.hardware.Camera cam = android.hardware.Camera.open(id);
+        android.graphics.SurfaceTexture st = new android.graphics.SurfaceTexture(42);
+        try {
+            android.hardware.Camera.Parameters p = cam.getParameters();
+            android.hardware.Camera.Size best = null;
+            for (android.hardware.Camera.Size z : p.getSupportedPictureSizes())
+                if (z.width <= 2000 && (best == null || z.width > best.width)) best = z;
+            if (best != null) p.setPictureSize(best.width, best.height);
+            p.setRotation(info.orientation);
+            if (p.getSupportedFocusModes().contains(android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE))
+                p.setFocusMode(android.hardware.Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE);
+            cam.setParameters(p);
+            cam.setPreviewTexture(st);
+            cam.startPreview();
+            Thread.sleep(900);
+            final byte[][] res = new byte[1][];
+            java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            cam.takePicture(null, null, (data, c) -> { res[0] = data; done.countDown(); });
+            done.await(6, java.util.concurrent.TimeUnit.SECONDS);
+            return res[0];
+        } finally {
+            try { cam.stopPreview(); } catch (Exception ignored) {}
+            cam.release();
+            st.release();
+        }
+    }
+
+    @Override
+    public String askAi(String which, String question) throws Exception {
+        String w = which == null ? "" : which.toLowerCase(java.util.Locale.ROOT);
+        if (w.contains("gemini")) {
+            String gk = prefs.getString("gemini_key", "").trim();
+            if (gk.isEmpty()) return "No Gemini key. The user can add one in Settings (free at aistudio.google.com).";
+            status("Asking Gemini...");
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent").openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(90000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("x-goog-api-key", gk);
+            org.json.JSONObject body = new org.json.JSONObject().put("contents", new org.json.JSONArray().put(
+                    new org.json.JSONObject().put("parts", new org.json.JSONArray().put(new org.json.JSONObject().put("text", question)))));
+            try (java.io.OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes("UTF-8")); }
+            int code = c.getResponseCode();
+            java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            String text = new String(readAll(in), "UTF-8");
+            status("");
+            if (code >= 400) return "Gemini error " + code + ": " + (text.length() > 200 ? text.substring(0, 200) : text);
+            org.json.JSONArray parts = new org.json.JSONObject(text).getJSONArray("candidates").getJSONObject(0)
+                    .getJSONObject("content").getJSONArray("parts");
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < parts.length(); i++) sb.append(parts.getJSONObject(i).optString("text"));
+            logEntry(new Entry("Gemini", "text", sb.toString(), ""));
+            return "Gemini says: " + sb;
+        }
+        if (!ai.configured()) return "No OpenAI key, so I can't reach ChatGPT.";
+        status("Asking ChatGPT...");
+        String r = ai.askChatGpt(question);
+        status("");
+        logEntry(new Entry("ChatGPT", "text", r, ""));
+        return "ChatGPT says: " + r;
+    }
+
+    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        if (in == null) return new byte[0];
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        return out.toByteArray();
     }
 
     @Override
