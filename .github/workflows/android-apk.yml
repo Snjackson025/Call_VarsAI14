@@ -6,6 +6,9 @@ on:
     paths: [ 'android/**', 'TriangleLayer.*', 'AIEquationEngine.*', '.github/workflows/android-apk.yml' ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -26,3 +29,11 @@ jobs:
         with:
           name: Call_VarsAI14-apk
           path: Call_VarsAI14.apk
+      - name: Publish the APK as a download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Call_Vars AI14 for Android
+          prerelease: true
+          files: Call_VarsAI14.apk
+          body: Latest Android build. Install Call_VarsAI14.apk on your phone (allow installs from this source when asked).
