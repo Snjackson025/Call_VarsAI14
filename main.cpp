@@ -1,3 +1,5 @@
+#define VOICE_AGENT_IMPLEMENTATION
+#include "VoiceAgent/VoiceAgent.h"
 #include "AIEquationEngine.h"
 #include "SelfTest.h"
 #include "VoiceAgent.h"
@@ -27,10 +29,19 @@ static void Usage() {
         "  (no arguments)                 run the equation demo\n"
         "  --selftest                     run the equation demo and the agent self-test\n"
         "  --agent NAME [--listen PORT] [--connect HOST:PORT ...]\n"
+        "  --agent NAME --live            face-to-face conversation with an animated face\n"
         "                                 start an interactive voice/chat agent\n";
 }
 
 int main(int argc, char** argv) {
+    {   // Live face-to-face conversation (VoiceAgent/README.md): --agent NAME --live
+        bool live = false;
+        for (int i = 1; i < argc; ++i) if (std::string(argv[i]) == "--live") live = true;
+        if (live || (argc > 1 && std::string(argv[1]) == "--agent-selftest")) {
+            int va = voice_agent::Main(argc, argv);
+            if (va >= 0) return va;
+        }
+    }
     std::vector<std::string> args(argv + 1, argv + argc);
     if (args.empty()) return RunEquationDemo();
 
