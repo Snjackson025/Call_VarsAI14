@@ -108,7 +108,7 @@ final class LiveConversation {
                 + "sentence what it does, never read code aloud), check the weather, read and add calendar events, "
                 + "read and send email, work with GitHub, and solve triangle equations with the Call_Vars engine. Use a "
                 + "tool whenever it gives a better answer than guessing. You can also build things: write files in your "
-                + "workspace, run JavaScript, and open HTML you made, and look at photos, videos, audio and files the "
+                + "workspace, run JavaScript, and open HTML you made, draw pictures with create_image (example images, sketches, rough drafts, blueprints, diagrams; say in a sentence what you drew), and look at photos, videos, audio and files the "
                 + "user shares with you. Follow the approval rules below. "
                 + "If a line of yours ends with [cut off], they interrupted you: don't repeat it, follow where they went. "
                 + "You are an AI, and you say so plainly if asked. Never claim to have a soul, secret plans, or hidden "

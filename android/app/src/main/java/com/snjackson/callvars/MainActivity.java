@@ -25,6 +25,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -140,7 +141,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER);
         controls.setPadding(0, dp(8), 0, 0);
-        controls.addView(round("Aa", 0x55FFFFFF, v -> typeRow.setVisibility(typeRow.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE)));
+        controls.addView(round("Chat", 0x55FFFFFF, v -> showChat()));
         controls.addView(round("+", 0x55FFFFFF, v -> addMenu()));
         controls.addView(round("Face", 0x55FFFFFF, v -> faceMenu()));
         callButton = round("Call", 0xFF34C759, v -> toggle());
@@ -259,7 +260,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                     status("Memory saved");
                 })
                 .setNeutralButton("Learn GitHub", (d, w) -> learnGitHub(true))
-                .setNegativeButton("Conversation", (d, w) -> showTranscript())
+                .setNegativeButton("Conversation", (d, w) -> showChat())
                 .show();
     }
 
@@ -861,6 +862,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     public void caption(String who, String text) {
         runOnUiThread(() -> {
             transcript.append(transcript.length() > 0 ? "\n\n" : "").append(who).append(": ").append(text);
+            logEntry(new Entry(who, "text", text, ""));
             if ("You".equals(who)) {
                 youSaid.setText(text);
                 youSaid.removeCallbacks(clearYou);
@@ -883,6 +885,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
     @Override
     public void showCode(String filename, String language, String code) {
+        logEntry(new Entry(prefs.getString("name", "Emma"), "code", code, filename));
         runOnUiThread(() -> {
             codeTitle.setText(filename);
             codeText.setText(code);
@@ -934,6 +937,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                     if (bmp == null) throw new Exception("couldn't open that picture");
                     byte[] jpg = jpeg(bmp, 82);
                     saveMedia(fname, jpg);
+                    logEntry(new Entry("You", "image", extra, new File(new File(tools.workspace(), "media"), fname).getAbsolutePath()));
                     ai.attachImage("data:image/jpeg;base64," + android.util.Base64.encodeToString(jpg, android.util.Base64.NO_WRAP));
                     what = "I'm sharing a photo with you (saved as media/" + fname + ").";
                 } else if (code == ADD_VIDEO) {
@@ -1093,6 +1097,259 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             previewView.loadUrl(Uri.fromFile(file).toString());
             previewPanel.setVisibility(View.VISIBLE);
         });
+    }
+
+    // ---------- Chat screen: everything said, code and pictures, all copyable ----------
+
+    private static final class Entry {
+        final String who, kind, text, extra;   // kind: text | code | image
+        Entry(String who, String kind, String text, String extra) { this.who = who; this.kind = kind; this.text = text; this.extra = extra; }
+    }
+
+    private final List<Entry> chatLog = new ArrayList<>();
+    private LinearLayout chatList;
+    private ScrollView chatScroll;
+
+    private void logEntry(Entry e) {
+        runOnUiThread(() -> {
+            chatLog.add(e);
+            if (chatList != null) {
+                chatList.addView(entryView(e));
+                chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+            }
+        });
+    }
+
+    private void copyText(String label, String text) {
+        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(label, text));
+        android.widget.Toast.makeText(this, "Copied", android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private View entryView(Entry e) {
+        boolean me = "You".equals(e.who);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setGravity(me ? Gravity.END : Gravity.START);
+        wrap.setPadding(0, dp(6), 0, dp(6));
+        TextView who = new TextView(this);
+        who.setText(e.who);
+        who.setTextSize(11);
+        who.setTextColor(0xFF888888);
+        who.setPadding(dp(6), 0, dp(6), dp(2));
+        wrap.addView(who);
+
+        if ("code".equals(e.kind)) {
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xFF1E1E1E);
+            bg.setCornerRadius(dp(12));
+            box.setBackground(bg);
+            box.setPadding(dp(12), dp(8), dp(12), dp(12));
+            LinearLayout head = new LinearLayout(this);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            TextView fn = new TextView(this);
+            fn.setText(e.extra);
+            fn.setTextColor(0xFF9CDCFE);
+            fn.setTextSize(12);
+            head.addView(fn, new LinearLayout.LayoutParams(0, -2, 1f));
+            Button copy = pill("Copy", 0xFF2D7FF9);
+            copy.setOnClickListener(v -> copyText(e.extra, e.text));
+            head.addView(copy, new LinearLayout.LayoutParams(-2, dp(34)));
+            box.addView(head);
+            TextView code = new TextView(this);
+            code.setText(e.text);
+            code.setTypeface(Typeface.MONOSPACE);
+            code.setTextSize(12);
+            code.setTextColor(0xFFE6E6E6);
+            code.setTextIsSelectable(true);
+            android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+            hs.addView(code);
+            box.addView(hs);
+            wrap.addView(box, new LinearLayout.LayoutParams(-1, -2));
+            return wrap;
+        }
+
+        if ("image".equals(e.kind)) {
+            ImageView iv = new ImageView(this);
+            iv.setAdjustViewBounds(true);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            Bitmap b = BitmapFactory.decodeFile(e.extra);
+            if (b != null) iv.setImageBitmap(scale(b, 900));
+            iv.setOnClickListener(v -> showImageFull(new File(e.extra), e.text));
+            wrap.addView(iv, new LinearLayout.LayoutParams(dp(260), -2));
+            if (!e.text.isEmpty()) {
+                TextView cap = new TextView(this);
+                cap.setText(e.text);
+                cap.setTextSize(12);
+                cap.setTextColor(0xFF555555);
+                cap.setTextIsSelectable(true);
+                wrap.addView(cap);
+            }
+            return wrap;
+        }
+
+        TextView t = new TextView(this);
+        t.setText(e.text);
+        t.setTextSize(15);
+        t.setTextIsSelectable(true);
+        t.setTextColor(me ? Color.WHITE : 0xFF111111);
+        t.setPadding(dp(14), dp(10), dp(14), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(me ? 0xFF2D7FF9 : 0xFFE9E9EB);
+        bg.setCornerRadius(dp(18));
+        t.setBackground(bg);
+        t.setOnLongClickListener(v -> { copyText("message", e.text); return true; });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        t.setMaxWidth(getResources().getDisplayMetrics().widthPixels * 4 / 5);
+        wrap.addView(t, lp);
+        return wrap;
+    }
+
+    private void showChat() {
+        android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Material_Light_NoActionBar);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(Color.WHITE);
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(12), dp(10), dp(12), dp(10));
+        bar.setBackgroundColor(0xFFF4F5F7);
+        Button close = pill("Close", 0xFF8E8E93);
+        close.setOnClickListener(v -> dlg.dismiss());
+        bar.addView(close);
+        TextView title = new TextView(this);
+        title.setText("Chat");
+        title.setTextSize(19);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(0xFF111111);
+        title.setGravity(Gravity.CENTER);
+        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button copyAll = pill("Copy all", 0xFF2D7FF9);
+        copyAll.setOnClickListener(v -> copyText("conversation", transcript.toString()));
+        bar.addView(copyAll);
+        page.addView(bar);
+
+        chatScroll = new ScrollView(this);
+        chatList = new LinearLayout(this);
+        chatList.setOrientation(LinearLayout.VERTICAL);
+        chatList.setPadding(dp(12), dp(8), dp(12), dp(8));
+        chatScroll.addView(chatList);
+        page.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        if (chatLog.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("Talk or type and everything shows up here: what you said, what " + prefs.getString("name", "Emma")
+                    + " said, code and pictures. Long-press a message to copy it. Ask for a sketch, draft or blueprint and it appears here.");
+            empty.setTextColor(0xFF888888);
+            empty.setPadding(dp(8), dp(20), dp(8), dp(20));
+            chatList.addView(empty);
+        }
+        for (Entry e : chatLog) chatList.addView(entryView(e));
+        chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(8), dp(6), dp(8), dp(10));
+        row.setBackgroundColor(0xFFF4F5F7);
+        Button add = pill("+", 0xFF8E8E93);
+        add.setOnClickListener(v -> addMenu());
+        row.addView(add);
+        EditText box = new EditText(this);
+        box.setHint("Message");
+        box.setMaxLines(5);
+        row.addView(box, new LinearLayout.LayoutParams(0, -2, 1f));
+        Button send = pill("Send", 0xFF2D7FF9);
+        send.setOnClickListener(v -> {
+            String msg = box.getText().toString().trim();
+            if (msg.isEmpty()) return;
+            box.setText("");
+            live.typed(msg);
+        });
+        row.addView(send);
+        page.addView(row);
+
+        dlg.setOnDismissListener(d -> { chatList = null; chatScroll = null; });
+        dlg.setContentView(page);
+        dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dlg.show();
+    }
+
+    private void showImageFull(File f, String caption) {
+        android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        FrameLayout box = new FrameLayout(this);
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setImageBitmap(BitmapFactory.decodeFile(f.getAbsolutePath()));
+        box.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout btns = new LinearLayout(this);
+        btns.setPadding(dp(10), dp(10), dp(10), dp(10));
+        Button save = pill("Save to Gallery", 0xCC2D7FF9);
+        save.setOnClickListener(v -> saveToGallery(f));
+        btns.addView(save);
+        Button share = pill("Share", 0xCC34C759);
+        share.setOnClickListener(v -> {
+            try {
+                File out = new File(getExternalCacheDir(), f.getName());
+                java.nio.file.Files.copy(f.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Uri uri = Uri.fromFile(out);
+                android.os.StrictMode.setVmPolicy(new android.os.StrictMode.VmPolicy.Builder().build());
+                Intent s = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri);
+                startActivity(Intent.createChooser(s, "Share"));
+            } catch (Exception e) { status("Couldn't share: " + e.getMessage()); }
+        });
+        btns.addView(share);
+        Button close = pill("Close", 0xCC000000);
+        close.setOnClickListener(v -> dlg.dismiss());
+        btns.addView(close);
+        box.addView(btns, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        dlg.setContentView(box);
+        dlg.show();
+    }
+
+    private void saveToGallery(File f) {
+        try {
+            android.content.ContentValues cv = new android.content.ContentValues();
+            cv.put(MediaStore.Images.Media.DISPLAY_NAME, f.getName());
+            cv.put(MediaStore.Images.Media.MIME_TYPE, f.getName().endsWith(".png") ? "image/png" : "image/jpeg");
+            if (android.os.Build.VERSION.SDK_INT >= 29) cv.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/CallVars");
+            Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+            try (java.io.OutputStream o = getContentResolver().openOutputStream(uri)) {
+                o.write(java.nio.file.Files.readAllBytes(f.toPath()));
+            }
+            android.widget.Toast.makeText(this, "Saved to Pictures/CallVars", android.widget.Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            status("Couldn't save: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public void showImage(File f, String caption) {
+        logEntry(new Entry(prefs.getString("name", "Emma"), "image", caption == null ? "" : caption, f.getAbsolutePath()));
+        runOnUiThread(() -> showImageFull(f, caption));
+    }
+
+    @Override
+    public String createImage(String prompt, String style, String size) throws Exception {
+        if (!ai.configured()) return "No AI key yet, so I can't draw. Add one in Settings.";
+        String styled;
+        switch (style == null ? "" : style.toLowerCase(java.util.Locale.ROOT)) {
+            case "sketch": styled = "Loose pencil sketch on white paper, hand-drawn lines and light shading: " + prompt; break;
+            case "draft": styled = "Rough concept draft, marker and pencil, annotated with short handwritten labels: " + prompt; break;
+            case "blueprint": styled = "Technical blueprint: white precise line drawing on deep blue grid paper, dimension lines, labels, top and side views: " + prompt; break;
+            case "diagram": styled = "Clean labeled diagram, flat colors, white background: " + prompt; break;
+            default: styled = prompt;
+        }
+        status("Drawing...");
+        byte[] png = ai.image(styled, size == null || size.isEmpty() ? "1024x1024" : size);
+        File dir = new File(tools.workspace(), "images");
+        dir.mkdirs();
+        File f = new File(dir, (style == null || style.isEmpty() ? "image" : style) + "-" + System.currentTimeMillis() + ".png");
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(png); }
+        showImage(f, prompt);
+        status("Done");
+        return "Shown on screen and in the chat, saved as images/" + f.getName() + ". Say in a sentence what you drew.";
     }
 
     private void showTranscript() {

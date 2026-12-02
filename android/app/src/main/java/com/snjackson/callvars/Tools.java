@@ -57,6 +57,10 @@ final class Tools {
         String runJavaScript(String code);
         /** Shows an HTML file from the workspace full screen. */
         void previewHtml(File file);
+        /** Shows a picture on screen and in the chat. */
+        void showImage(File file, String caption);
+        /** Draws a picture with the AI image model, shows it, and returns a note for the AI. */
+        String createImage(String prompt, String style, String size) throws Exception;
     }
 
     private final Context ctx;
@@ -78,6 +82,14 @@ final class Tools {
         t.put(fn("show_code", "Show code you wrote on the user's screen and save it. Always use this for code; never read code aloud.",
                 props("filename", str("File name, like app.py"), "language", str("Language"), "code", str("The complete code")),
                 "filename", "language", "code"));
+        t.put(fn("create_image", "Draw a picture and show it to the user: example images, sketches, rough drafts, blueprints, "
+                        + "diagrams, mockups. Use whenever they ask to see, draw, sketch, design or visualize something.",
+                props("prompt", str("Detailed description of what to draw"),
+                        "style", str("One of: sketch, draft, blueprint, diagram, photo, illustration"),
+                        "size", str("1024x1024 (square), 1536x1024 (wide) or 1024x1536 (tall)")),
+                "prompt"));
+        t.put(fn("show_image", "Show a picture from the workspace (like media/photo.jpg or images/x.png) on screen again.",
+                props("path", str("Path inside the workspace")), "path"));
         t.put(fn("write_file", "Create or overwrite a file in your code workspace on the phone (code, notes, HTML, JSON). Shows it on screen.",
                 props("path", str("Path inside the workspace, like game/index.html"), "content", str("The complete file content")),
                 "path", "content"));
@@ -150,6 +162,13 @@ final class Tools {
             JSONObject a = argsJson == null || argsJson.isEmpty() ? new JSONObject() : new JSONObject(argsJson);
             switch (name) {
                 case "show_code": return showCode(a);
+                case "create_image": return codeSink.createImage(a.getString("prompt"), a.optString("style", ""), a.optString("size", ""));
+                case "show_image": {
+                    File f = new File(workspace(), a.getString("path")).getCanonicalFile();
+                    if (!f.getPath().startsWith(workspace().getCanonicalPath()) || !f.exists()) return "No such picture.";
+                    codeSink.showImage(f, "");
+                    return "Shown.";
+                }
                 case "write_file": return writeFile(a.getString("path"), a.optString("content", ""));
                 case "read_file": return readFile(a.getString("path"));
                 case "list_files": return listFiles();

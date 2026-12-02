@@ -141,6 +141,22 @@ final class AiClient {
         return new JSONObject(response).optString("text", "").trim();
     }
 
+    /** Draws an image (OpenAI-compatible /images/generations). Returns PNG bytes. */
+    byte[] image(String prompt, String size) throws Exception {
+        String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/images/generations") : chatUrl;
+        JSONObject body = new JSONObject().put("model", "gpt-image-1").put("prompt", prompt).put("size", size).put("n", 1);
+        JSONObject r = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)));
+        JSONObject d = r.getJSONArray("data").getJSONObject(0);
+        if (d.has("b64_json")) return android.util.Base64.decode(d.getString("b64_json"), android.util.Base64.DEFAULT);
+        try (InputStream in = new URL(d.getString("url")).openStream()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toByteArray();
+        }
+    }
+
     /** Natural AI speech (OpenAI-compatible /audio/speech). Returns mp3 bytes. */
     byte[] speech(String text, String voice) throws Exception {
         String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/audio/speech") : chatUrl;
