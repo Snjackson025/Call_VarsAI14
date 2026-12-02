@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Call_Vars AI">
+<meta name="theme-color" content="#000000">
+<title>Call_Vars AI</title>
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;border:0;border-radius:22px;padding:10px 16px;color:#fff;background:#2D7FF9}
+button.gray{background:#8E8E93}button.green{background:#34C759}button.red{background:#FF3B30}
+#call{position:fixed;inset:0}
+#face,#facePhoto{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#111}
+#facePhoto{display:none}
+#faceIdle{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;color:#aaa;text-align:center;padding:30px}
+#avatar{width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#4a8cff,#173f8f);display:flex;align-items:center;justify-content:center;font-size:62px;font-weight:700;color:#fff;transition:transform .12s}
+#self{position:absolute;top:calc(env(safe-area-inset-top) + 14px);right:14px;width:96px;height:132px;border-radius:14px;object-fit:cover;background:#222;transform:scaleX(-1);display:none}
+#topbar{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:16px;right:120px}
+#who{font-size:22px;font-weight:700;text-shadow:0 1px 4px #000}#status{font-size:13px;color:#ddd;text-shadow:0 1px 3px #000}
+#captions{position:absolute;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 112px);text-align:center;pointer-events:none}
+#cap{display:inline-block;background:rgba(0,0,0,.55);padding:8px 12px;border-radius:14px;font-size:17px;max-height:30vh;overflow:hidden}
+#cap:empty,#you:empty{display:none}
+#you{display:inline-block;margin-top:6px;background:rgba(45,127,249,.6);padding:6px 10px;border-radius:12px;font-size:14px}
+#controls{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 22px);display:flex;justify-content:space-evenly;align-items:center}
+.round{width:60px;height:60px;border-radius:50%;padding:0;font-size:13px;background:rgba(255,255,255,.25);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.round.big{width:72px;height:72px;font-size:15px}
+.sheet{position:fixed;inset:0;background:#fff;color:#111;display:none;flex-direction:column;z-index:10}
+.sheet.open{display:flex}
+.bar{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;background:#F4F5F7}
+.bar h2{flex:1;margin:0;text-align:center;font-size:19px}
+.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px}
+.msg{margin:8px 0;display:flex;flex-direction:column}.msg.me{align-items:flex-end}.msg .w{font-size:11px;color:#888;padding:0 6px 2px}
+.bub{max-width:82%;padding:10px 14px;border-radius:18px;background:#E9E9EB;white-space:pre-wrap;word-wrap:break-word;-webkit-user-select:text;user-select:text}
+.me .bub{background:#2D7FF9;color:#fff}
+.code{width:100%;background:#1E1E1E;color:#E6E6E6;border-radius:12px;padding:8px 12px 12px}
+.code .h{display:flex;align-items:center;gap:8px;color:#9CDCFE;font-size:12px}.code .h span{flex:1}
+.code pre{margin:6px 0 0;overflow-x:auto;font:12px Menlo,monospace;-webkit-user-select:text;user-select:text}
+.code button{padding:5px 12px;font-size:13px}
+.msg img{max-width:260px;border-radius:12px}
+.compose{display:flex;gap:6px;padding:8px 8px calc(env(safe-area-inset-bottom) + 10px);background:#F4F5F7;align-items:flex-end}
+.compose textarea{flex:1;font:16px inherit;border:1px solid #ccc;border-radius:18px;padding:9px 12px;max-height:120px;resize:none}
+.form{padding:14px 16px 40px}
+.form h3{margin:22px 0 8px;font-size:13px;color:#666;text-transform:uppercase;letter-spacing:.04em}
+.form label{display:block;font-size:14px;margin:10px 0 4px;color:#333}
+.form input,.form select{width:100%;font-size:16px;padding:10px;border:1px solid #ccc;border-radius:10px;background:#fff;color:#111}
+.form .row{display:flex;align-items:center;justify-content:space-between;margin:10px 0;font-size:15px}
+.form small{color:#777}
+.card{border:1px solid #ddd;border-radius:14px;padding:12px;margin:10px 0}
+.card b{display:block}.card .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.card .acts button{padding:6px 12px;font-size:14px}
+#viewer{position:fixed;inset:0;background:#000;z-index:20;display:none;flex-direction:column}
+#viewer.open{display:flex}#viewer .bar{background:#111;color:#fff}
+#viewer iframe{flex:1;border:0;background:#fff;width:100%}
+#viewer img{flex:1;object-fit:contain;width:100%;min-height:0}
+#toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;padding:8px 14px;border-radius:16px;font-size:14px;display:none;z-index:30}
+</style>
+</head>
+<body>
+<div id="call">
+  <video id="face" playsinline muted loop></video>
+  <img id="facePhoto" alt="">
+  <div id="faceIdle"><div id="avatar">E</div><div id="idleText">Tap Call to start. Add your face video in Settings.</div></div>
+  <video id="self" playsinline muted autoplay></video>
+  <div id="topbar"><div id="who">Emma</div><div id="status">Ready</div></div>
+  <div id="captions"><div id="cap"></div><br><div id="you"></div></div>
+  <div id="controls">
+    <button class="round" id="bChat">Chat</button>
+    <button class="round" id="bAdd">+</button>
+    <button class="round big green" id="bCall">Call</button>
+    <button class="round" id="bApps">Apps</button>
+    <button class="round" id="bSet">Set</button>
+  </div>
+</div>
+
+<div class="sheet" id="chat">
+  <div class="bar"><button class="gray" data-close="chat">Close</button><h2>Chat</h2><button id="copyAll">Copy all</button></div>
+  <div class="scroll" id="chatList"></div>
+  <div class="compose"><button class="gray" id="cAdd">+</button><textarea id="cBox" rows="1" placeholder="Message"></textarea><button id="cSend">Send</button></div>
+</div>
+
+<div class="sheet" id="apps">
+  <div class="bar"><button class="gray" data-close="apps">Close</button><h2>Apps</h2><button id="pkg">Package</button></div>
+  <div class="scroll" id="appList"></div>
+</div>
+
+<div class="sheet" id="settings">
+  <div class="bar"><button class="gray" data-close="settings">Close</button><h2>Settings</h2><button id="saveSet">Save</button></div>
+  <div class="scroll form" id="setForm"></div>
+</div>
+
+<div id="viewer"><div class="bar"><button class="gray" id="vClose">Close</button><h2 id="vTitle"></h2><button id="vAct">Share</button></div><div id="vBody" style="flex:1;display:flex;min-height:0"></div></div>
+<div id="toast"></div>
+<input type="file" id="filePick" hidden>
+<input type="file" id="clipPick" accept="video/*,image/*" capture="user" hidden>
+
+<script>
+"use strict";
+// ---------------- Storage ----------------
+const S = {
+  get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
+};
+const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
+  voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
+  autoPublish: false, allowRun: true };
+const cfg = Object.assign({}, DEF, S.get("cfg", {}));
+let facts = S.get("facts", []);
+let apps = S.get("apps", []);
+const chatLog = [];
+
+// IndexedDB for big things (face clips, images)
+const DB = (() => {
+  let p = null;
+  function db() {
+    if (!p) p = new Promise((res, rej) => { const r = indexedDB.open("callvars", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("blobs");
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    return p;
+  }
+  return {
+    async put(k, v) { const d = await db(); return new Promise((res, rej) => { const t = d.transaction("blobs", "readwrite"); t.objectStore("blobs").put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); },
+    async get(k) { const d = await db(); return new Promise((res) => { const r = d.transaction("blobs").objectStore("blobs").get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); },
+    async del(k) { const d = await db(); return new Promise((res) => { const t = d.transaction("blobs", "readwrite"); t.objectStore("blobs").delete(k); t.oncomplete = res; }); }
+  };
+})();
+
+const $ = (id) => document.getElementById(id);
+function toast(t) { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 1800); }
+function setStatus(t) { $("status").textContent = t || (live ? "Live" : "Ready"); }
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+async function copy(t) { try { await navigator.clipboard.writeText(t); } catch (e) { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); } toast("Copied"); }
+function openSheet(id) { $(id).classList.add("open"); }
+function closeSheet(id) { $(id).classList.remove("open"); }
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => closeSheet(b.dataset.close));
+
+function applyName() {
+  $("who").textContent = cfg.name; $("avatar").textContent = (cfg.name[0] || "E").toUpperCase();
+  document.title = cfg.name;
+}
+
+// ---------------- Chat log ----------------
+function logEntry(e) { chatLog.push(e); $("chatList").appendChild(entryView(e)); const l = $("chatList"); l.scrollTop = l.scrollHeight; }
+function entryView(e) {
+  const d = document.createElement("div"); d.className = "msg" + (e.who === "You" ? " me" : "");
+  const w = document.createElement("div"); w.className = "w"; w.textContent = e.who; d.appendChild(w);
+  if (e.kind === "code") {
+    const c = document.createElement("div"); c.className = "code";
+    c.innerHTML = '<div class="h"><span>' + esc(e.extra) + '</span><button>Copy</button></div><pre></pre>';
+    c.querySelector("pre").textContent = e.text; c.querySelector("button").onclick = () => copy(e.text);
+    d.appendChild(c);
+  } else if (e.kind === "image") {
+    const i = document.createElement("img"); i.src = e.extra; i.onclick = () => showImage(e.extra, e.text); d.appendChild(i);
+    if (e.text) { const t = document.createElement("div"); t.className = "w"; t.textContent = e.text; d.appendChild(t); }
+  } else if (e.kind === "app") {
+    const b = document.createElement("div"); b.className = "bub"; b.textContent = "Made an app: " + e.text + " (tap to open)";
+    b.onclick = () => openApp(e.extra); d.appendChild(b);
+  } else {
+    const b = document.createElement("div"); b.className = "bub"; b.textContent = e.text; d.appendChild(b);
+    let t; b.addEventListener("touchstart", () => t = setTimeout(() => copy(e.text), 550), { passive: true });
+    b.addEventListener("touchend", () => clearTimeout(t)); b.addEventListener("touchmove", () => clearTimeout(t));
+  }
+  return d;
+}
+function transcript() { return chatLog.filter(e => e.kind === "text").map(e => e.who + ": " + e.text).join("\n\n"); }
+$("copyAll").onclick = () => copy(transcript());
+$("bChat").onclick = () => { openSheet("chat"); const l = $("chatList"); l.scrollTop = l.scrollHeight; };
+$("cSend").onclick = () => { const v = $("cBox").value.trim(); if (!v) return; $("cBox").value = ""; userSaid(v); };
+$("cBox").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("cSend").click(); } });
+
+// ---------------- Viewer ----------------
+let viewerAct = null;
+function viewer(title, node, actLabel, act) {
+  $("vTitle").textContent = title; const b = $("vBody"); b.innerHTML = ""; b.appendChild(node);
+  $("vAct").style.visibility = act ? "visible" : "hidden"; $("vAct").textContent = actLabel || "Share"; viewerAct = act;
+  openSheet("viewer");
+}
+$("vClose").onclick = () => { closeSheet("viewer"); $("vBody").innerHTML = ""; };
+$("vAct").onclick = () => viewerAct && viewerAct();
+function showImage(src, caption) {
+  const i = document.createElement("img"); i.src = src;
+  viewer(caption ? caption.slice(0, 40) : "Picture", i, "Save", async () => {
+    const blob = await (await fetch(src)).blob();
+    shareFile(new File([blob], "picture-" + Date.now() + ".png", { type: blob.type || "image/png" }));
+  });
+}
+async function shareFile(file) {
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: file.name }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+}
+
+// ---------------- Voice out ----------------
+const player = new Audio(); player.playsInline = true;
+let speaking = false, speakQueue = Promise.resolve();
+const MALE = ["onyx", "echo", "ash", "ballad", "verse", "fable"], FEMALE = ["nova", "shimmer", "coral", "sage", "alloy"];
+function unlockAudio() { player.src = "data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQxAADB8AhSmxhIIEVCSiJrDCQBTcu3UrAIwUdkRgQbFAZC1CQEwTJ9mjRvBA4UOLD8nKVOWfh+UlK3z/177OXrfOdKl7pyn3Xf//WreyTRUoAWgBgkOAGbZHBgG1OF6zM82DWbZaUmMBptgQhGjsyYqc9ae9XFz280948NMBWInljyzsNRFLPWdnZGWrddDsjK1unuSrVN9jJsK8KuQtQCtMBjCEtImISdNKJOopIpBFpNSMbIHCSRpRR5iakjTiyzLhchUUBwCgyKiweBv/7UsQbg8isVNoMPMjAAAA0gAAABEVFGmgqK////9bP/6XCykxBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"; player.play().catch(() => {}); try { speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch (e) {} }
+function speak(text) {
+  text = String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/[*#_`>]/g, "").trim();
+  if (!text) return speakQueue;
+  speakQueue = speakQueue.then(() => speakNow(text));
+  return speakQueue;
+}
+async function speakNow(text) {
+  speaking = true; pauseListening(); setTalking(true);
+  try {
+    if (cfg.key && (MALE.includes(cfg.voice) || FEMALE.includes(cfg.voice))) {
+      try {
+        const base = cfg.url.includes("/chat/completions") ? cfg.url.replace("/chat/completions", "/audio/speech") : "https://api.openai.com/v1/audio/speech";
+        const r = await fetch(base, { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" },
+          body: JSON.stringify({ model: "gpt-4o-mini-tts", voice: cfg.voice, input: text, speed: cfg.rate,
+            instructions: "Speak naturally and warmly, like a real person on a video call." }) });
+        if (!r.ok) throw new Error("tts " + r.status);
+        const url = URL.createObjectURL(await r.blob());
+        await new Promise((res) => { player.onended = res; player.onerror = res; player.src = url; player.play().catch(res); });
+        URL.revokeObjectURL(url);
+        return;
+      } catch (e) { console.warn(e); }
+    }
+    await new Promise((res) => {
+      const u = new SpeechSynthesisUtterance(text); u.rate = cfg.rate;
+      const vs = speechSynthesis.getVoices(); const pref = vs.find(v => /en/i.test(v.lang) && /(Daniel|Aaron|Arthur|Fred|Gordon|Rishi|male)/i.test(v.name));
+      if (pref) u.voice = pref; u.onend = res; u.onerror = res; speechSynthesis.speak(u);
+    });
+  } finally { speaking = false; setTalking(false); resumeListening(); }
+}
+function stopSpeaking() { try { player.pause(); player.onended && player.onended(); } catch (e) {} try { speechSynthesis.cancel(); } catch (e) {} }
+
+// ---------------- Face ----------------
+let clips = { listen: null, talk: null, photo: null };
+async function loadFace() {
+  for (const k of ["listen", "talk", "photo"]) { const b = await DB.get("face_" + k); clips[k] = b ? URL.createObjectURL(b) : null; }
+  const f = $("face");
+  if (clips.listen) { f.src = clips.listen; f.style.display = "block"; $("faceIdle").style.display = "none"; f.play().catch(() => {}); $("facePhoto").style.display = "none"; }
+  else if (clips.photo) { $("facePhoto").src = clips.photo; $("facePhoto").style.display = "block"; f.style.display = "none"; $("faceIdle").style.display = "none"; }
+  else { f.style.display = "none"; $("facePhoto").style.display = "none"; $("faceIdle").style.display = "flex"; }
+}
+let talkAnim = null;
+function setTalking(on) {
+  const f = $("face");
+  if (clips.listen && clips.talk) { const src = on ? clips.talk : clips.listen; if (!f.src.endsWith(src)) { f.src = src; f.play().catch(() => {}); } }
+  clearInterval(talkAnim);
+  if (on && !clips.listen) {
+    const el = clips.photo ? $("facePhoto") : $("avatar");
+    talkAnim = setInterval(() => { el.style.transform = "scale(" + (1 + Math.random() * 0.035) + ")"; }, 110);
+  } else { $("avatar").style.transform = ""; $("facePhoto").style.transform = ""; }
+}
+
+// ---------------- Camera (self view + look) ----------------
+let camStream = null, camFacing = "user";
+async function startCam(facing) {
+  try {
+    if (camStream && camFacing === facing) return camStream;
+    stopCam(); camFacing = facing;
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 } }, audio: false });
+    const s = $("self"); s.srcObject = camStream; s.style.display = "block"; s.style.transform = facing === "user" ? "scaleX(-1)" : "none";
+    await s.play().catch(() => {});
+    return camStream;
+  } catch (e) { $("self").style.display = "none"; throw e; }
+}
+function stopCam() { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+async function snapshot(facing) {
+  const was = camFacing; await startCam(facing); await new Promise(r => setTimeout(r, 700));
+  const v = $("self"); const c = document.createElement("canvas"); const sc = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight || 1));
+  c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  const url = c.toDataURL("image/jpeg", 0.82);
+  if (live && was !== facing) await startCam("user").catch(() => {});
+  return url;
+}
+
+// ---------------- Listening ----------------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, live = false, listenWanted = false, heard = "", heardTimer = null;
+function startListening() {
+  if (!SR) { setStatus("Voice input isn't supported here. Use Chat to type."); return; }
+  listenWanted = true; if (rec) return;
+  rec = new SR(); rec.lang = navigator.language || "en-US"; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = (ev) => {
+    if (speaking) return;
+    let fin = "", interim = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; (r.isFinal ? (fin += r[0].transcript) : (interim += r[0].transcript)); }
+    $("you").textContent = (heard + " " + (fin || interim)).trim();
+    if (fin) { heard = (heard + " " + fin).trim(); }
+    clearTimeout(heardTimer);
+    heardTimer = setTimeout(() => { const t = (heard || interim).trim(); heard = ""; if (t) userSaid(t); }, fin ? 900 : 1600);
+  };
+  rec.onend = () => { rec = null; if (listenWanted && !speaking && live) setTimeout(startListening, 250); };
+  rec.onerror = (e) => { if (e.error === "not-allowed") { setStatus("Microphone blocked. Allow it in Safari settings."); listenWanted = false; } };
+  try { rec.start(); } catch (e) {}
+}
+function pauseListening() { listenWanted = false; if (rec) try { rec.abort(); } catch (e) {} rec = null; }
+function resumeListening() { if (live) setTimeout(() => { if (!speaking) { listenWanted = true; startListening(); } }, 300); }
+
+$("bCall").onclick = async () => {
+  unlockAudio();
+  if (live) { live = false; pauseListening(); stopSpeaking(); stopCam(); $("self").style.display = "none"; $("bCall").textContent = "Call"; $("bCall").className = "round big green"; setStatus("Call ended"); learnFromCall(); return; }
+  if (!cfg.key) { toast("Add your AI key in Settings first"); openSettings(); return; }
+  live = true; $("bCall").textContent = "End"; $("bCall").className = "round big red"; setStatus("Live");
+  startCam("user").catch(() => {});
+  startListening();
+  const hello = facts.length ? "Hey, good to see you again." : "Hey! I'm " + cfg.name + ". What are we working on?";
+  logEntry({ who: cfg.name, kind: "text", text: hello }); $("cap").textContent = hello; speak(hello);
+};
+$("call").addEventListener("click", (e) => { if (e.target.id === "face" || e.target.id === "facePhoto" || e.target.id === "faceIdle") { if (speaking) { stopSpeaking(); toast("Stopped"); } } });
+
+// ---------------- Brain ----------------
+let hist = [];
+function persona() {
+  return "You are " + cfg.name + ", Saul's AI on a live video call, face to face, like FaceTime. Talk like a real person: warm, quick, a little playful, short turns of one to three sentences, contractions and plain words. Everything you say is spoken aloud, so never use lists, markdown, emojis or URLs in speech. "
+    + "You can do things with tools: show_code for any code (never read code aloud), make_app to build a working app (a complete single-file HTML app) the user can open, publish as a link and share, create_image for example pictures, sketches, drafts, blueprints and diagrams, look_around to see through the camera, where_am_i for GPS, weather, ask_ai to ask ChatGPT or Gemini, run_javascript to compute or test, remember and forget for lasting facts. Use a tool whenever it beats guessing, then say in one sentence what you did. "
+    + "Before publishing anything online, the app asks the user itself, so just call the tool. Saul builds AI engines in C++ (Call_VarsAI14, AIDoors9, ForceFieldAI9, BlackLawAI, ScanLinkAI and more) under GitHub Snjackson025. Today is " + new Date().toDateString() + "."
+    + (facts.length ? "\n\nWhat you remember about the user (use naturally, never recite):\n- " + facts.join("\n- ") : "");
+}
+const TOOLS = [
+  fn("show_code", "Show code on screen and in the chat. Always use this for code.", { filename: str("File name"), language: str("Language"), code: str("Complete code") }, ["filename", "code"]),
+  fn("make_app", "Build a complete working app as ONE self-contained HTML file (inline CSS and JS, mobile-first, works on iPhone Safari, no external files unless from a CDN). Opens it for the user and saves it in their Apps.", { name: str("Short app name"), description: str("One line about it"), html: str("The complete HTML document") }, ["name", "html"]),
+  fn("publish_app", "Publish one of the user's saved apps online so it opens from a link on any phone. Uses their GitHub.", { name: str("App name as saved") }, ["name"]),
+  fn("list_apps", "List the apps you've made and saved.", {}, []),
+  fn("create_image", "Draw a picture: examples, sketches, rough drafts, blueprints, diagrams, mockups.", { prompt: str("What to draw, in detail"), style: str("sketch, draft, blueprint, diagram, photo or illustration"), size: str("1024x1024, 1536x1024 or 1024x1536") }, ["prompt"]),
+  fn("look_around", "See through the phone camera now. back = what the phone points at, front = the user.", { camera: str("back or front"), question: str("What to look for") }, []),
+  fn("where_am_i", "The phone's GPS position and address.", {}, []),
+  fn("weather", "Current weather and 3-day forecast.", { city: str("City, or empty for here") }, []),
+  fn("ask_ai", "Ask another AI: chatgpt or gemini.", { which: str("chatgpt or gemini"), question: str("Full question") }, ["which", "question"]),
+  fn("run_javascript", "Run JavaScript in a sandbox and get what it logs and returns.", { code: str("JavaScript code") }, ["code"]),
+  fn("remember", "Save a lasting fact about the user.", { fact: str("The fact") }, ["fact"]),
+  fn("forget", "Forget facts containing this text.", { text: str("Text to match") }, ["text"])
+];
+function fn(name, description, props, required) { return { type: "function", function: { name, description, parameters: { type: "object", properties: props, required } } }; }
+function str(d) { return { type: "string", description: d }; }
+
+let pendingImages = [];
+let busy = false;
+async function userSaid(text) {
+  logEntry({ who: "You", kind: "text", text });
+  $("you").textContent = text; setTimeout(() => { if ($("you").textContent === text) $("you").textContent = ""; }, 5000);
+  if (!cfg.key) { toast("Add your AI key in Settings"); return; }
+  if (busy) { hist.push({ role: "user", content: text }); return; }
+  busy = true; setStatus("Thinking...");
+  try {
+    let content = text;
+    if (pendingImages.length) { content = [{ type: "text", text }].concat(pendingImages.map(u => ({ type: "image_url", image_url: { url: u, detail: "low" } }))); pendingImages = []; }
+    hist.push({ role: "user", content });
+    if (hist.length > 40) hist = hist.slice(-40);
+    for (let step = 0; step < 12; step++) {
+      const msg = await chat([{ role: "system", content: persona() }].concat(hist), TOOLS);
+      hist.push(msg);
+      if (msg.tool_calls && msg.tool_calls.length) {
+        if (msg.content) say(msg.content);
+        for (const tc of msg.tool_calls) {
+          let args = {}; try { args = JSON.parse(tc.function.arguments || "{}"); } catch (e) {}
+          setStatus(TOOL_LABEL[tc.function.name] || "Working...");
+          let out; try { out = await runTool(tc.function.name, args); } catch (e) { out = "Error: " + e.message; }
+          hist.push({ role: "tool", tool_call_id: tc.id, content: String(out).slice(0, 12000) });
+        }
+        continue;
+      }
+      say(msg.content || "");
+      break;
+    }
+  } catch (e) { say("Hmm, I hit a snag: " + e.message); }
+  finally { busy = false; setStatus(); }
+  // collapse image content in hist to save tokens
+  hist.forEach(m => { if (Array.isArray(m.content)) m.content = m.content.filter(p => p.type === "text").map(p => p.text).join(" ") + " [shared a picture]"; });
+}
+function say(t) { t = (t || "").trim(); if (!t) return; logEntry({ who: cfg.name, kind: "text", text: t }); $("cap").textContent = t; if (live) speak(t); }
+const TOOL_LABEL = { show_code: "Writing code...", make_app: "Building the app...", publish_app: "Publishing...", create_image: "Drawing...", look_around: "Looking...", where_am_i: "Finding you...", weather: "Checking weather...", ask_ai: "Asking...", run_javascript: "Running code..." };
+
+async function chat(messages, tools) {
+  const body = { model: cfg.model, messages }; if (tools) body.tools = tools;
+  const r = await fetch(cfg.url, { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
+  return j.choices[0].message;
+}
+
+// ---------------- Tools ----------------
+async function runTool(name, a) {
+  switch (name) {
+    case "show_code": logEntry({ who: cfg.name, kind: "code", text: a.code || "", extra: a.filename || "code" }); openSheet("chat"); return "Shown in the chat with a Copy button.";
+    case "make_app": return makeApp(a.name || "My App", a.description || "", a.html || "");
+    case "publish_app": { const app = apps.find(x => x.name.toLowerCase() === String(a.name).toLowerCase()); if (!app) return "No saved app called " + a.name; return publishApp(app); }
+    case "list_apps": return apps.length ? apps.map(x => x.name + (x.url ? " (published)" : "")).join(", ") : "No apps yet.";
+    case "create_image": return createImage(a.prompt, a.style, a.size);
+    case "look_around": return look(a.camera || "back", a.question || "");
+    case "where_am_i": return whereAmI();
+    case "weather": return weather(a.city || "");
+    case "ask_ai": return askAi(a.which, a.question);
+    case "run_javascript": if (!cfg.allowRun) return "Running code is turned off in Settings."; return runJs(a.code || "");
+    case "remember": if (a.fact && !facts.includes(a.fact)) { facts.push(a.fact); S.set("facts", facts); } return "Remembered.";
+    case "forget": { const n = facts.length; facts = facts.filter(f => !f.toLowerCase().includes(String(a.text).toLowerCase())); S.set("facts", facts); return "Forgot " + (n - facts.length) + "."; }
+  }
+  return "Unknown tool.";
+}
+
+function slug(n) { return String(n).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "app"; }
+async function makeApp(name, desc, html) {
+  if (!/<html|<body|<script|<div/i.test(html)) return "That wasn't a full HTML document. Send the complete HTML.";
+  const id = slug(name);
+  apps = apps.filter(x => x.id !== id);
+  apps.unshift({ id, name, desc, updated: Date.now(), url: null });
+  S.set("apps", apps); await DB.put("app_" + id, html);
+  logEntry({ who: cfg.name, kind: "app", text: name, extra: id });
+  openApp(id);
+  return "Built " + name + " and opened it. It's saved in Apps, where the user can publish it as a link or share it as a file.";
+}
+async function openApp(id) {
+  const html = await DB.get("app_" + id); if (!html) { toast("App not found"); return; }
+  const app = apps.find(x => x.id === id) || { name: id };
+  const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups allow-downloads");
+  f.setAttribute("allow", "camera; microphone; geolocation"); f.srcdoc = html;
+  viewer(app.name, f, "Share", () => appActions(id));
+}
+async function appActions(id) {
+  const app = apps.find(x => x.id === id); const html = await DB.get("app_" + id);
+  if (app && app.url && navigator.share) { try { await navigator.share({ title: app.name, url: app.url }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  shareFile(new File([html], id + ".html", { type: "text/html" }));
+}
+function renderApps() {
+  const l = $("appList"); l.innerHTML = "";
+  const intro = document.createElement("div"); intro.className = "card";
+  intro.innerHTML = "<b>Make an app</b><small>Ask " + esc(cfg.name) + " in Chat or on a call, like \"make me a tip calculator\". Publish gives a link that opens on any iPhone; Share sends the file. Package sends this whole AI as one file.</small>";
+  l.appendChild(intro);
+  if (!apps.length) { const e = document.createElement("p"); e.style.color = "#888"; e.textContent = "No apps yet."; l.appendChild(e); }
+  apps.forEach(app => {
+    const c = document.createElement("div"); c.className = "card";
+    c.innerHTML = "<b>" + esc(app.name) + "</b><small>" + esc(app.desc || "") + (app.url ? "<br>" + esc(app.url) : "") + "</small><div class='acts'></div>";
+    const acts = c.querySelector(".acts");
+    const add = (t, cls, f) => { const b = document.createElement("button"); b.textContent = t; if (cls) b.className = cls; b.onclick = f; acts.appendChild(b); };
+    add("Open", "", () => openApp(app.id));
+    add(app.url ? "Republish" : "Publish", "green", async () => { toast("Publishing..."); const r = await publishApp(app); toast(r.slice(0, 60)); renderApps(); });
+    if (app.url) add("Copy link", "gray", () => copy(app.url));
+    add("Share file", "gray", async () => shareFile(new File([await DB.get("app_" + app.id)], app.id + ".html", { type: "text/html" })));
+    add("Delete", "red", async () => { if (!confirm("Delete " + app.name + "?")) return; apps = apps.filter(x => x.id !== app.id); S.set("apps", apps); await DB.del("app_" + app.id); renderApps(); });
+    l.appendChild(c);
+  });
+}
+$("bApps").onclick = () => { renderApps(); openSheet("apps"); };
+
+async function gh(method, path, body) {
+  const r = await fetch("https://api.github.com" + path, { method, headers: { "Authorization": "Bearer " + cfg.gh, "Accept": "application/vnd.github+json", "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, j };
+}
+function b64(s) { return btoa(unescape(encodeURIComponent(s))); }
+async function publishApp(app) {
+  if (!cfg.gh) return "No GitHub token. Add one in Settings to publish.";
+  if (!cfg.autoPublish && !confirm("Publish \"" + app.name + "\" to GitHub (" + cfg.ghRepo + ") so it opens from a link? Anyone with the link can see it.")) return "The user said not yet.";
+  const html = await DB.get("app_" + app.id); const repo = cfg.ghRepo, branch = cfg.ghBranch;
+  const path = "apps/" + app.id + "/index.html";
+  // make sure the branch exists
+  let br = await gh("GET", "/repos/" + repo + "/branches/" + encodeURIComponent(branch));
+  if (!br.ok) {
+    const info = await gh("GET", "/repos/" + repo); if (!info.ok) return "Couldn't reach " + repo + ": " + (info.j.message || info.status);
+    const head = await gh("GET", "/repos/" + repo + "/git/ref/heads/" + info.j.default_branch);
+    const mk = await gh("POST", "/repos/" + repo + "/git/refs", { ref: "refs/heads/" + branch, sha: head.j.object.sha });
+    if (!mk.ok) return "Couldn't create branch: " + (mk.j.message || mk.status);
+  }
+  const ex = await gh("GET", "/repos/" + repo + "/contents/" + path + "?ref=" + encodeURIComponent(branch));
+  const put = await gh("PUT", "/repos/" + repo + "/contents/" + path, { message: "Publish app " + app.name, content: b64(html), branch, sha: ex.ok ? ex.j.sha : undefined });
+  if (!put.ok) return "Publish failed: " + (put.j.message || put.status);
+  const url = "https://raw.githack.com/" + repo + "/" + branch + "/" + path;
+  app.url = url; app.updated = Date.now(); S.set("apps", apps);
+  return "Published. Link: " + url + " (it can take a minute to go live).";
+}
+
+async function createImage(prompt, style, size) {
+  const pre = { sketch: "Loose pencil sketch on white paper, hand-drawn lines and light shading: ", draft: "Rough concept draft, marker and pencil, with short handwritten labels: ",
+    blueprint: "Technical blueprint, precise white line drawing on deep blue grid paper, dimension lines, labels, top and side views: ", diagram: "Clean labeled diagram, flat colors, white background: " }[String(style || "").toLowerCase()] || "";
+  const base = cfg.url.includes("/chat/completions") ? cfg.url.replace("/chat/completions", "/images/generations") : "https://api.openai.com/v1/images/generations";
+  const r = await fetch(base, { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" }, body: JSON.stringify({ model: "gpt-image-1", prompt: pre + prompt, size: size || "1024x1024", n: 1 }) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) return "Drawing failed: " + ((j.error && j.error.message) || r.status);
+  const d = j.data[0]; const src = d.b64_json ? "data:image/png;base64," + d.b64_json : d.url;
+  logEntry({ who: cfg.name, kind: "image", text: prompt, extra: src }); showImage(src, prompt);
+  return "Shown on screen and in the chat. Say in a sentence what you drew.";
+}
+async function look(camera, q) {
+  const url = await snapshot(camera === "front" ? "user" : "environment");
+  logEntry({ who: cfg.name, kind: "image", text: "What I saw", extra: url });
+  const m = await chat([{ role: "system", content: "Describe what the camera sees plainly: the place, objects, people (no identity guesses), readable text, anything notable. Answer the question if asked." },
+    { role: "user", content: [{ type: "text", text: q || "What do you see?" }, { type: "image_url", image_url: { url, detail: "high" } }] }]);
+  return "Through the " + (camera === "front" ? "front" : "back") + " camera you see: " + (m.content || "");
+}
+function position() { return new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 })); }
+async function whereAmI() {
+  let p; try { p = await position(); } catch (e) { return "Location isn't allowed. Ask the user to allow it for this app."; }
+  const c = p.coords; let s = "Latitude " + c.latitude.toFixed(5) + ", longitude " + c.longitude.toFixed(5) + ", accurate to about " + Math.round(c.accuracy) + " m";
+  if (c.altitude != null) s += ", altitude " + Math.round(c.altitude) + " m";
+  try { const r = await fetch("https://nominatim.openstreetmap.org/reverse?format=json&zoom=18&lat=" + c.latitude + "&lon=" + c.longitude); const j = await r.json(); if (j.display_name) s += ". Address: " + j.display_name; } catch (e) {}
+  return s + ".";
+}
+async function weather(city) {
+  let lat, lon, place;
+  if (city) { const g = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + encodeURIComponent(city))).json(); if (!g.results) return "No place called " + city; lat = g.results[0].latitude; lon = g.results[0].longitude; place = g.results[0].name; }
+  else { try { const p = await position(); lat = p.coords.latitude; lon = p.coords.longitude; place = "here"; } catch (e) { return "No location. Ask which city."; } }
+  const us = (navigator.language || "").endsWith("US");
+  const j = await (await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&forecast_days=3&timezone=auto" + (us ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : ""))).json();
+  return "Weather for " + place + ": " + JSON.stringify({ current: j.current, daily: j.daily });
+}
+async function askAi(which, q) {
+  if (/gemini/i.test(which || "")) {
+    if (!cfg.gemini) return "No Gemini key. The user can add one in Settings.";
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.gemini }, body: JSON.stringify({ contents: [{ parts: [{ text: q }] }] }) });
+    const j = await r.json(); if (!r.ok) return "Gemini error: " + ((j.error && j.error.message) || r.status);
+    const t = j.candidates[0].content.parts.map(p => p.text || "").join(""); logEntry({ who: "Gemini", kind: "text", text: t }); return "Gemini says: " + t;
+  }
+  const r = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" }, body: JSON.stringify({ model: "gpt-4o", messages: [{ role: "user", content: q }] }) });
+  const j = await r.json(); if (!r.ok) return "ChatGPT error: " + ((j.error && j.error.message) || r.status);
+  const t = j.choices[0].message.content || ""; logEntry({ who: "ChatGPT", kind: "text", text: t }); return "ChatGPT says: " + t;
+}
+function runJs(code) {
+  return new Promise((res) => {
+    const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts"); f.style.display = "none";
+    const id = "r" + Math.random().toString(36).slice(2);
+    const done = (out) => { window.removeEventListener("message", onMsg); f.remove(); res(out); };
+    const onMsg = (e) => { if (e.data && e.data.id === id) done(e.data.out); };
+    window.addEventListener("message", onMsg);
+    f.srcdoc = "<script>const L=[];const id=" + JSON.stringify(id) + ";console.log=(...a)=>L.push(a.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' '));(async()=>{try{const r=await (async()=>{" + code.replace(/<\/script/gi, "<\\/script") + "\n})();if(r!==undefined)L.push('=> '+(typeof r==='object'?JSON.stringify(r):r));}catch(e){L.push('Error: '+e.message)}parent.postMessage({id,out:L.join('\\n')||'(no output)'},'*')})();<\/script>";
+    document.body.appendChild(f); setTimeout(() => done("Timed out after 20 seconds."), 20000);
+  });
+}
+async function learnFromCall() {
+  const t = transcript(); if (!cfg.key || t.length < 200) return;
+  try {
+    const m = await chat([{ role: "system", content: "Extract up to 5 lasting facts about the user (preferences, projects, people, how they like help) from this conversation. Skip anything already known or one-off. One per line, no bullets. Reply NONE if nothing." },
+      { role: "user", content: "Already known:\n" + facts.join("\n") + "\n\nConversation:\n" + t.slice(-8000) }]);
+    (m.content || "").split("\n").map(s => s.trim()).filter(s => s && s !== "NONE" && !facts.includes(s)).slice(0, 5).forEach(s => facts.push(s));
+    S.set("facts", facts);
+  } catch (e) {}
+}
+
+// ---------------- Sharing into the AI ----------------
+function pickFile(accept) { const p = $("filePick"); p.accept = accept || "*/*"; p.value = ""; p.click(); }
+function addMenu() {
+  const c = prompt("Share with " + cfg.name + ":\n1 Photo\n2 Take a photo\n3 File (code, text, notes)\n\nType 1, 2 or 3", "1");
+  if (c === "1") pickFile("image/*"); else if (c === "2") { $("filePick").setAttribute("capture", "environment"); pickFile("image/*"); setTimeout(() => $("filePick").removeAttribute("capture"), 1000); } else if (c === "3") pickFile("*/*");
+}
+$("bAdd").onclick = addMenu; $("cAdd").onclick = addMenu;
+$("filePick").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  if (f.type.startsWith("image/")) {
+    const url = await shrink(f); pendingImages.push(url); logEntry({ who: "You", kind: "image", text: f.name, extra: url });
+    userSaid("I'm sharing a picture. Take a look.");
+  } else {
+    const text = await f.text(); logEntry({ who: "You", kind: "code", text: text.slice(0, 20000), extra: f.name });
+    userSaid("Here's my file " + f.name + ":\n\n" + text.slice(0, 20000));
+  }
+};
+function shrink(file) {
+  return new Promise((res) => { const i = new Image(); i.onload = () => { const s = Math.min(1, 1280 / Math.max(i.width, i.height)); const c = document.createElement("canvas"); c.width = i.width * s; c.height = i.height * s; c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.82)); }; i.src = URL.createObjectURL(file); });
+}
+
+// ---------------- Package itself ----------------
+$("pkg").onclick = async () => {
+  let html;
+  try { html = await (await fetch(location.href.split("#")[0], { cache: "no-store" })).text(); } catch (e) { html = "<!DOCTYPE html>\n" + document.documentElement.outerHTML; }
+  const f = new File([html], "CallVarsAI-iPhone.html", { type: "text/html" });
+  if (navigator.share && navigator.canShare && navigator.canShare({ files: [f] }) && confirm("Send the whole app as one file? Or press Cancel to share the link instead.")) { shareFile(f); return; }
+  if (navigator.share) { try { await navigator.share({ title: "Call_Vars AI", text: "My AI app. Open in Safari, then Share > Add to Home Screen.", url: location.href.split("#")[0] }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  shareFile(f);
+};
+
+// ---------------- Settings ----------------
+function openSettings() {
+  const v = (k) => esc(cfg[k] == null ? "" : cfg[k]);
+  const voices = MALE.map(x => [x, x[0].toUpperCase() + x.slice(1) + " (male" + (x === "onyx" ? ", deep" : "") + ")"]).concat(FEMALE.map(x => [x, x[0].toUpperCase() + x.slice(1) + " (female)"])).concat([["phone", "Phone voice (free, offline)"]]);
+  $("setForm").innerHTML =
+    "<h3>Her</h3><label>Name</label><input id='sName' value='" + v("name") + "'>" +
+    "<label>Voice</label><select id='sVoice'>" + voices.map(([k, n]) => "<option value='" + k + "'" + (cfg.voice === k ? " selected" : "") + ">" + n + "</option>").join("") + "</select>" +
+    "<label>Speed: <span id='rv'>" + cfg.rate.toFixed(2) + "</span></label><input id='sRate' type='range' min='0.7' max='1.4' step='0.05' value='" + cfg.rate + "'>" +
+    "<div class='row'><button class='gray' id='testVoice'>Test the voice</button></div>" +
+    "<h3>Face</h3><small>Record two short selfie videos: one listening (relaxed, mouth closed), one talking. Or pick a photo.</small>" +
+    "<div class='row'><button id='fListen'>Listening clip</button><button id='fTalk'>Talking clip</button></div>" +
+    "<div class='row'><button class='gray' id='fPhoto'>Photo</button><button class='red' id='fClear'>Remove face</button></div>" +
+    "<h3>AI service</h3><label>OpenAI API key</label><input id='sKey' type='password' value='" + v("key") + "' autocomplete='off'>" +
+    "<label>Chat URL</label><input id='sUrl' value='" + v("url") + "'><label>Model</label><input id='sModel' value='" + v("model") + "'>" +
+    "<label>Gemini API key (optional)</label><input id='sGem' type='password' value='" + v("gemini") + "' autocomplete='off'>" +
+    "<h3>Publishing apps</h3><label>GitHub token</label><input id='sGh' type='password' value='" + v("gh") + "' autocomplete='off'>" +
+    "<label>Repo</label><input id='sRepo' value='" + v("ghRepo") + "'><label>Branch</label><input id='sBranch' value='" + v("ghBranch") + "'>" +
+    "<div class='row'>Publish without asking <input id='sAuto' type='checkbox' style='width:auto'" + (cfg.autoPublish ? " checked" : "") + "></div>" +
+    "<div class='row'>Let her run code <input id='sRun' type='checkbox' style='width:auto'" + (cfg.allowRun ? " checked" : "") + "></div>" +
+    "<h3>Memory</h3><small>" + (facts.length ? facts.map(esc).join("<br>") : "Nothing yet.") + "</small><div class='row'><button class='red' id='clearMem'>Clear memory</button></div>" +
+    "<h3>Install on iPhone</h3><small>Open this page in Safari, tap Share, then Add to Home Screen. Keys stay on this phone only.</small>";
+  $("sRate").oninput = (e) => $("rv").textContent = (+e.target.value).toFixed(2);
+  $("testVoice").onclick = () => { unlockAudio(); readForm(); speak("Hey, this is how I sound."); };
+  const clip = (k, accept) => { const p = $("clipPick"); p.accept = accept; p.value = ""; p.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; await DB.put("face_" + k, f); await loadFace(); toast("Face saved"); }; p.click(); };
+  $("fListen").onclick = () => clip("listen", "video/*"); $("fTalk").onclick = () => clip("talk", "video/*"); $("fPhoto").onclick = () => clip("photo", "image/*");
+  $("fClear").onclick = async () => { for (const k of ["listen", "talk", "photo"]) await DB.del("face_" + k); await loadFace(); toast("Removed"); };
+  $("clearMem").onclick = () => { if (confirm("Clear everything she remembers?")) { facts = []; S.set("facts", facts); openSettings(); } };
+  openSheet("settings");
+}
+function readForm() {
+  cfg.name = $("sName").value.trim() || "Emma"; cfg.voice = $("sVoice").value; cfg.rate = +$("sRate").value;
+  cfg.key = $("sKey").value.trim(); cfg.url = $("sUrl").value.trim() || DEF.url; cfg.model = $("sModel").value.trim() || DEF.model;
+  cfg.gemini = $("sGem").value.trim(); cfg.gh = $("sGh").value.trim(); cfg.ghRepo = $("sRepo").value.trim() || DEF.ghRepo; cfg.ghBranch = $("sBranch").value.trim() || DEF.ghBranch;
+  cfg.autoPublish = $("sAuto").checked; cfg.allowRun = $("sRun").checked;
+}
+$("bSet").onclick = openSettings;
+$("saveSet").onclick = () => { readForm(); S.set("cfg", cfg); applyName(); closeSheet("settings"); toast("Saved"); };
+
+// ---------------- Start ----------------
+applyName(); loadFace();
+if (speechSynthesis) speechSynthesis.onvoiceschanged = () => {};
+if (!cfg.key) $("idleText").textContent = "Tap Set to add your AI key, then Call. In Safari: Share, Add to Home Screen.";
+</script>
+</body>
+</html>
