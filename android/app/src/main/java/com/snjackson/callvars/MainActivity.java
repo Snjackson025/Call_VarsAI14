@@ -315,7 +315,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         b.setText(label);
         b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
-        b.setTextSize(13);
+        b.setTextSize(12);
+        b.setPadding(0, 0, 0, 0);
+        b.setSingleLine(true);
+        b.setAllCaps(false);
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
         g.setColor(color);
@@ -678,9 +681,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             new AlertDialog.Builder(this).setTitle("Give her your face")
                     .setMessage("A photo can only blink. Record two 10-second selfie videos and she uses your real face: first one listening (look at the camera, relaxed, nod a little, mouth closed), then one talking.")
                     .setPositiveButton("Record now", (d, w) -> {
-                        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
-                            requestPermissions(new String[]{Manifest.permission.CAMERA}, PERMS_SETTINGS);
-                        else recordClip(CLIP_LISTEN);
+                        recordClip(CLIP_LISTEN);
                     })
                     .setNegativeButton("Call with the photo", (d, w) -> toggle()).show();
             return;
@@ -705,6 +706,13 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         if (code == PERMS_SETTINGS) {
+            if (pendingClip != 0 && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                int c = pendingClip;
+                pendingClip = 0;
+                recordClip(c);
+                return;
+            }
+            pendingClip = 0;
             for (int i = 0; i < perms.length; i++)
                 if (results[i] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(perms[i])) {
                     status("Turn it on in App settings");
@@ -735,12 +743,16 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         String[] items = {
                 "Record listening clip (10 sec: look at the camera, relaxed, nod a little, blink, mouth closed)",
                 "Record talking clip (10 sec: talk naturally to the camera about anything)",
+                "Pick listening clip from gallery",
+                "Pick talking clip from gallery",
                 "Use a photo instead",
                 "Remove video face"};
         new AlertDialog.Builder(this).setTitle("Live face").setItems(items, (d, which) -> {
             if (which == 0) recordClip(CLIP_LISTEN);
             else if (which == 1) recordClip(CLIP_TALK);
-            else if (which == 2) {
+            else if (which == 2) pickClip(CLIP_LISTEN);
+            else if (which == 3) pickClip(CLIP_TALK);
+            else if (which == 4) {
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT);
                 i.setType("image/*");
                 startActivityForResult(Intent.createChooser(i, "Choose a face photo"), PICK_PHOTO);
@@ -759,15 +771,25 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         capture.putExtra("android.intent.extras.CAMERA_FACING", 1);
         capture.putExtra("android.intent.extras.LENS_FACING_FRONT", 1);
         capture.putExtra("android.intent.extra.USE_FRONT_CAMERA", true);
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            pendingClip = which;
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, PERMS_SETTINGS);
+            return;
+        }
+        try {
+            startActivityForResult(capture, which);   // straight to the camera, no file picker
+        } catch (Exception e) {
+            status("Couldn't open the camera, pick a video instead");
+            pickClip(which);
+        }
+    }
+
+    private int pendingClip = 0;
+
+    private void pickClip(int which) {
         Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
         pick.setType("video/*");
-        Intent chooser = Intent.createChooser(pick, which == CLIP_LISTEN ? "Listening clip" : "Talking clip");
-        chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{capture});
-        try {
-            startActivityForResult(chooser, which);
-        } catch (Exception e) {
-            status("No camera app found");
-        }
+        startActivityForResult(Intent.createChooser(pick, which == CLIP_LISTEN ? "Listening clip" : "Talking clip"), which);
     }
 
     @Override
