@@ -52,6 +52,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private Button callButton;
     private final AiClient ai = new AiClient();
     private Tools tools;
+    private Brain brain;
+    private int callStartIndex;
+    private final java.util.concurrent.ExecutorService learner = java.util.concurrent.Executors.newSingleThreadExecutor();
     private LiveConversation live;
     private final StringBuilder transcript = new StringBuilder();
 
@@ -135,7 +138,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         controls.addView(round("Face", 0x55FFFFFF, v -> faceMenu()));
         callButton = round("Call", 0xFF34C759, v -> toggle());
         controls.addView(callButton);
-        controls.addView(round("Log", 0x55FFFFFF, v -> showTranscript()));
+        controls.addView(round("Brain", 0x55FFFFFF, v -> brainDialog()));
         controls.addView(round("Set", 0x55FFFFFF, v -> settings()));
         bottom.addView(controls);
         root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -180,12 +183,62 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         setContentView(root);
 
         tools = new Tools(this, prefs, this);
+        brain = new Brain(this);
+        tools.brain = brain;
         ai.tools = tools;
+        ai.brain = brain;
         ai.notice = name -> status(toolStatus(name));
         loadSettings();
         loadFace();
         newConversation();
         status("Tap Call to start");
+        learnGitHub(false);
+    }
+
+    private void learnGitHub(boolean force) {
+        if (prefs.getString("github_token", "").trim().isEmpty()) {
+            if (force) status("Add a GitHub token in Set first");
+            return;
+        }
+        if (!force && !brain.githubStale()) return;
+        if (force) status("Learning from GitHub...");
+        learner.execute(() -> {
+            String r = brain.learnFromGitHub(tools);
+            if (force) status(r);
+        });
+    }
+
+    private void brainDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(8), dp(20), 0);
+        TextView hint = new TextView(this);
+        hint.setText("What " + prefs.getString("name", "Emma") + " remembers about you, one fact per line. Edit, add or delete lines. "
+                + "She also learns from every call, and from your GitHub when a token is set.");
+        form.addView(hint);
+        EditText facts = new EditText(this);
+        facts.setText(String.join("\n", brain.facts()));
+        facts.setMinLines(6);
+        facts.setGravity(Gravity.TOP);
+        facts.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        form.addView(facts);
+        TextView gh = new TextView(this);
+        String g = brain.githubSummary();
+        gh.setText(g.isEmpty() ? "GitHub: not learned yet." : "GitHub: knows " + g.split("\n").length + " repos.");
+        gh.setPadding(0, dp(8), 0, 0);
+        form.addView(gh);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(form);
+        new AlertDialog.Builder(this)
+                .setTitle("Brain")
+                .setView(sv)
+                .setPositiveButton("Save", (d, w) -> {
+                    brain.replaceFacts(java.util.Arrays.asList(facts.getText().toString().split("\n")));
+                    status("Memory saved");
+                })
+                .setNeutralButton("Learn GitHub", (d, w) -> learnGitHub(true))
+                .setNegativeButton("Conversation", (d, w) -> showTranscript())
+                .show();
     }
 
     private void newConversation() {
@@ -311,6 +364,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                             .putString("voice", v)
                             .apply();
                     loadSettings();
+                    learnGitHub(false);
                     live.setVoice(v, r);
                     if (renamed) {
                         live.shutdown();
@@ -340,6 +394,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private void toggle() {
         if (live.isRunning()) {
             live.stop();
+            String thisCall = transcript.substring(Math.min(callStartIndex, transcript.length()));
+            learner.execute(() -> brain.learnFromCall(ai, thisCall));
             self.stop();
             caption.setText("");
             setRoundColor(callButton, 0xFF34C759);
@@ -357,6 +413,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         }
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) self.start();
         live.setVoice(prefs.getString("voice", ""), prefs.getFloat("rate", 1.0f));
+        callStartIndex = transcript.length();
         live.start();
         setRoundColor(callButton, 0xFFFF3B30);
         callButton.setText("End");

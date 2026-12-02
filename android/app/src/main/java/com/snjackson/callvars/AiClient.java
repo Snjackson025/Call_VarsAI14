@@ -28,6 +28,16 @@ final class AiClient {
     synchronized void reset() { history.clear(); }
 
     Tools tools;
+    Brain brain;
+
+    /** A one-off completion with no history or tools. */
+    String complete(String system, String user) throws Exception {
+        JSONArray messages = new JSONArray().put(msg("system", system)).put(msg("user", user));
+        JSONObject body = new JSONObject().put("model", model).put("messages", messages);
+        String response = post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8));
+        JSONObject m = new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        return m.isNull("content") ? "" : m.optString("content", "");
+    }
 
     interface ToolNotice { void using(String toolName); }
     ToolNotice notice;
@@ -40,7 +50,8 @@ final class AiClient {
                 JSONArray messages = new JSONArray();
                 String now = new java.text.SimpleDateFormat("EEEE, MMMM d, yyyy, h:mm a z", java.util.Locale.US)
                         .format(new java.util.Date());
-                messages.put(msg("system", systemPrompt + " Right now it is " + now + "."));
+                messages.put(msg("system", systemPrompt + " Right now it is " + now + "."
+                        + (brain != null ? brain.promptSection() : "")));
                 int from = Math.max(0, history.size() - 40);
                 while (from > 0 && from < history.size() && !"user".equals(history.get(from).optString("role"))) from--;
                 for (int i = from; i < history.size(); i++) messages.put(history.get(i));

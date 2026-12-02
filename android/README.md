@@ -8,6 +8,7 @@ A FaceTime-style live call with an Emma-style AI:
 - **Skills** (needs an AI key in Settings): writes code (shown on screen and saved), weather (Open-Meteo, your
   location), your phone's calendars (synced Google Calendar included), email (IMAP/SMTP with an app password),
   GitHub (personal access token), and the Call_Vars equation engine (same C++ code, via JNI).
+- **Brain**: knows you and your projects, learns your GitHub repos, remembers facts from every call (edit them under Brain).
 - It asks before sending email, adding events, filing issues or committing files.
 
 Build: `gradle -p android assembleDebug`, or the **Android APK** workflow, which publishes `Call_VarsAI14.apk`

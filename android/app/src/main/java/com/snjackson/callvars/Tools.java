@@ -57,6 +57,7 @@ final class Tools {
     private final SharedPreferences prefs;
     private final CodeSink codeSink;
     private String githubLogin;
+    Brain brain;
 
     Tools(Context ctx, SharedPreferences prefs, CodeSink codeSink) {
         this.ctx = ctx;
@@ -96,6 +97,10 @@ final class Tools {
                         "content", str("Full file content for write_file"), "message", str("Commit message"),
                         "confirmed", bool("True only after the user said yes")),
                 "action"));
+        t.put(fn("remember", "Save a lasting fact about the user so you know it in future calls.",
+                props("fact", str("One short sentence, like: Saul likes short, direct answers")), "fact"));
+        t.put(fn("forget", "Forget remembered facts that contain this text, when the user asks.",
+                props("text", str("Words in the fact to forget")), "text"));
         t.put(fn("call_vars_solve", "Solve triangle equations with the Call_Vars engine: goals c (hypotenuse from a,b), area (from base,height), perimeter (from a,b,c).",
                 props("goal", str("c, area or perimeter"), "variables", new JSONObject().put("type", "object")
                         .put("description", "Known values, like {\"a\":3,\"b\":4}").put("additionalProperties", new JSONObject().put("type", "number"))),
@@ -134,6 +139,8 @@ final class Tools {
                 case "send_email": return sendEmail(a);
                 case "github": return github(a);
                 case "call_vars_solve": return solve(a);
+                case "remember": return brain == null ? "No memory." : brain.remember(a.optString("fact"));
+                case "forget": return brain == null ? "No memory." : brain.forget(a.optString("text"));
                 default: return "Unknown tool " + name;
             }
         } catch (SecurityException e) {
@@ -354,7 +361,15 @@ final class Tools {
 
     // ---------- GitHub (personal access token) ----------
 
+    String githubGet(String path) throws Exception { return gh("GET", path, null); }
+
+    String githubRaw(String path) throws Exception { return gh("GET", path, null, "application/vnd.github.raw"); }
+
     private String gh(String method, String path, JSONObject body) throws Exception {
+        return gh(method, path, body, "application/vnd.github+json");
+    }
+
+    private String gh(String method, String path, JSONObject body, String accept) throws Exception {
         String token = prefs.getString("github_token", "").trim();
         if (token.isEmpty()) throw new Exception("GitHub isn't set up. Tell the user to add a GitHub token in Settings.");
         HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com" + path).openConnection();
@@ -362,7 +377,7 @@ final class Tools {
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
         c.setRequestProperty("Authorization", "Bearer " + token);
-        c.setRequestProperty("Accept", "application/vnd.github+json");
+        c.setRequestProperty("Accept", accept);
         c.setRequestProperty("User-Agent", "CallVarsAI14");
         if (body != null) {
             c.setDoOutput(true);
