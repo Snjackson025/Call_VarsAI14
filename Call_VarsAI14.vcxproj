@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -80,6 +80,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>ws2_32.lib;winmm.lib;ole32.lib;sapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -94,6 +95,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>ws2_32.lib;winmm.lib;ole32.lib;sapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
@@ -107,6 +109,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>ws2_32.lib;winmm.lib;ole32.lib;sapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -121,9 +124,16 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>ws2_32.lib;winmm.lib;ole32.lib;sapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="AIServiceAgent.cpp" />
+    <ClCompile Include="AgentLink.cpp" />
+    <ClCompile Include="AudioIO.cpp" />
+    <ClCompile Include="SelfTest.cpp" />
+    <ClCompile Include="Speech.cpp" />
+    <ClCompile Include="VoiceAgent.cpp" />
     <ClCompile Include="AIEngine.cpp" />
     <ClCompile Include="AIEquationEngine.cpp" />
     <ClCompile Include="Loop.cpp" />
@@ -140,6 +150,13 @@
     <ClCompile Include="VRRenderer.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="AIServiceAgent.h" />
+    <ClInclude Include="AgentLink.h" />
+    <ClInclude Include="AudioIO.h" />
+    <ClInclude Include="NetCompat.h" />
+    <ClInclude Include="SelfTest.h" />
+    <ClInclude Include="Speech.h" />
+    <ClInclude Include="VoiceAgent.h" />
     <ClInclude Include="AIEngine.h" />
     <ClInclude Include="AIEquationEngine.h" />
     <ClInclude Include="Camera.h" />

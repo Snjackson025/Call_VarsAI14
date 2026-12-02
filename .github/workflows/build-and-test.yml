@@ -74,3 +74,16 @@ jobs:
           exit 1
         }
         Write-Host "Test passed: Final Result (perimeter): 12"
+
+    - name: Run agent self-test (chat + audio channel)
+      run: |
+        & ./x64/Debug/Call_VarsAI14.exe --selftest | Tee-Object -FilePath selftest-output.txt
+        if ($LASTEXITCODE -ne 0) {
+          Write-Error "Agent self-test failed (exit code $LASTEXITCODE)"
+          exit 1
+        }
+        if (-not (Select-String -Path selftest-output.txt -Pattern "Agent self-test: PASS" -Quiet)) {
+          Write-Error "Expected 'Agent self-test: PASS' not found"
+          exit 1
+        }
+        Write-Host "Agent self-test passed"
