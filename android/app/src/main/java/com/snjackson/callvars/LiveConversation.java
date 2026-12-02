@@ -49,7 +49,7 @@ final class LiveConversation {
 
     private static final String REPLY = "reply", BACKCHANNEL = "bc";
     private static final String[] BACKCHANNELS = {"mm-hm", "yeah", "right", "mhm", "okay", "oh"};
-    private static final String[] FILLERS = {"Hmm,", "Let me think.", "Mm, okay,", "Good question."};
+    private static final String[] FILLERS = {"Let me think.", "One sec.", "Good question."};
 
     private final Context ctx;
     private final Avatar face;
@@ -70,6 +70,8 @@ final class LiveConversation {
     private float speechRate = 1.0f;
     private float volume = 1.0f;
     private boolean backchannels = true;
+    /** Until this time, the mic is ignored so her own "mm-hm" isn't taken for you talking. */
+    private volatile long echoUntil = 0;
 
     void setVolume(float v, boolean useBackchannels) { volume = Math.max(0f, Math.min(1f, v)); backchannels = useBackchannels; }
 
@@ -250,6 +252,7 @@ final class LiveConversation {
         }
 
         @Override public void onDone(String id) {
+            if (BACKCHANNEL.equals(id) || "preview".equals(id)) echoUntil = System.currentTimeMillis() + 400;
             if (REPLY.equals(id)) finished();
         }
 
@@ -315,10 +318,11 @@ final class LiveConversation {
         while (running && !Thread.currentThread().isInterrupted()) {
             int n = rec.read(frame, 0, frame.length);
             if (n <= 0) continue;
+            if (!replying && (System.currentTimeMillis() < echoUntil || (tts != null && tts.isSpeaking())))
+                java.util.Arrays.fill(frame, 0, n, (short) 0);   // her own little sounds, not you
             int e = turns.feed(frame, n, replying);
             switch (e) {
                 case TurnTaker.USER_STARTED:
-                    generation.incrementAndGet();
                     main.post(() -> face.setMood(FaceView.LISTENING));
                     break;
                 case TurnTaker.BARGE_IN: {
@@ -337,7 +341,7 @@ final class LiveConversation {
                     break;
                 case TurnTaker.USER_FINISHED: {
                     short[] pcm = turns.takeUtterance();
-                    int gen = generation.get();
+                    int gen = generation.incrementAndGet();
                     main.post(() -> { face.nod(); face.setMood(FaceView.THINKING); });
                     worker.execute(() -> handleTurn(pcm, gen, turns));
                     break;
@@ -371,7 +375,7 @@ final class LiveConversation {
         main.post(() -> face.setMood(FaceView.THINKING));
         main.postDelayed(() -> {
             if (gen == generation.get() && !replying && running) backchannel(FILLERS[rnd.nextInt(FILLERS.length)]);
-        }, 1200);
+        }, 2500);
 
         String reply = ai.hasAttachments() ? "" : NativeEngine.solve(heard);
         if (reply.isEmpty()) {

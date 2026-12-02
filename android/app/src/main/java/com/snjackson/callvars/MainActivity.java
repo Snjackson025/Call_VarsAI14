@@ -673,6 +673,18 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             callButton.setText("Call");
             return;
         }
+        if (!clip("listen.mp4").exists() && !prefs.getBoolean("asked_clips", false)) {
+            prefs.edit().putBoolean("asked_clips", true).apply();
+            new AlertDialog.Builder(this).setTitle("Give her your face")
+                    .setMessage("A photo can only blink. Record two 10-second selfie videos and she uses your real face: first one listening (look at the camera, relaxed, nod a little, mouth closed), then one talking.")
+                    .setPositiveButton("Record now", (d, w) -> {
+                        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+                            requestPermissions(new String[]{Manifest.permission.CAMERA}, PERMS_SETTINGS);
+                        else recordClip(CLIP_LISTEN);
+                    })
+                    .setNegativeButton("Call with the photo", (d, w) -> toggle()).show();
+            return;
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             List<String> want = new ArrayList<>();
             for (String p : new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA,
@@ -771,8 +783,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             clip("talk.mp4").delete();
         }
         loadFace();
-        if (request == CLIP_LISTEN && !clip("talk.mp4").exists()) status("Nice. Now record the talking clip from Face");
-        else status("Face updated");
+        if (request == CLIP_LISTEN && !clip("talk.mp4").exists())
+            new AlertDialog.Builder(this).setTitle("Now the talking clip")
+                    .setMessage("10 seconds. Look at the camera and talk naturally about anything. Show your teeth when you speak. This is the clip she moves her mouth with.")
+                    .setPositiveButton("Record", (d, w) -> recordClip(CLIP_TALK)).setNegativeButton("Later", null).show();
+        else status(clip("talk.mp4").exists() && clip("listen.mp4").exists() ? "She has your face now" : "Face updated");
     }
 
     private boolean copy(Uri uri, File out) {
