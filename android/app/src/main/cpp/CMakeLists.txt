@@ -8,3 +8,12 @@ add_library(callvars SHARED
     ${ROOT}/AIEquationEngine.cpp)
 target_include_directories(callvars PRIVATE ${ROOT})
 target_link_libraries(callvars log)
+
+# VR mode: the Windows program's VREngine (eye offsets and rotation) for the side-by-side stereo view.
+add_library(callvarsvr SHARED
+    vr_jni.cpp
+    ${ROOT}/VREngine.cpp
+    ${ROOT}/VRDevice.cpp
+    ${ROOT}/VRRenderer.cpp)
+target_include_directories(callvarsvr PRIVATE ${ROOT})
+target_link_libraries(callvarsvr log)

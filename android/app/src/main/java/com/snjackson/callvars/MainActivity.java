@@ -38,7 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** A FaceTime-style call with the AI: its face full screen, you in the corner, captions, and controls. */
-public class MainActivity extends Activity implements LiveConversation.Ui, LiveConversation.Avatar, Tools.CodeSink {
+public class MainActivity extends Activity implements LiveConversation.Ui, LiveConversation.Avatar, Tools.CodeSink, Features.Host {
     private static final int PICK_PHOTO = 1, PERMS = 2, CLIP_LISTEN = 3, CLIP_TALK = 4,
             ADD_IMAGE = 5, ADD_VIDEO = 6, ADD_AUDIO = 7, ADD_FILE = 8, PERMS_SETTINGS = 9;
 
@@ -64,6 +64,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private android.webkit.WebView previewView;
     private Runnable refreshPermissions;
     private final StringBuilder transcript = new StringBuilder();
+    private Features features;
+    private LinearLayout banners;
+    private final java.util.Map<String, View> bannerViews = new java.util.HashMap<>();
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -99,6 +102,22 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         sp.setMargins(0, dp(84), dp(14), 0);
         root.addView(self, sp);
         self.setElevation(dp(6));
+
+        // ⋯ : screen sharing, game coach, hazard watch, VR, TV, Bluetooth, help.
+        Button more = pill("⋯", 0x55FFFFFF);
+        more.setTextSize(18);
+        more.setOnClickListener(v -> features.moreMenu());
+        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(dp(56), dp(40), Gravity.TOP | Gravity.END);
+        mp.setMargins(0, dp(22), dp(14), 0);
+        root.addView(more, mp);
+
+        // Red bars for anything running (screen sharing, hazard watch, game coach, TV), each with Stop.
+        banners = new LinearLayout(this);
+        banners.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        bp.setMargins(dp(12), dp(244), dp(12), 0);
+        root.addView(banners, bp);
+        banners.setElevation(dp(8));
 
         // Bottom: captions, typing row, controls.
         LinearLayout bottom = new LinearLayout(this);
@@ -207,6 +226,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         tools = new Tools(this, prefs, this);
         brain = new Brain(this);
         tools.brain = brain;
+        features = new Features(this, this);
+        tools.features = features;
         ai.tools = tools;
         ai.brain = brain;
         ai.notice = name -> status(toolStatus(name));
@@ -216,6 +237,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         applyAudioSettings();
         status("Tap Call to start");
         learnGitHub(false);
+        features.onStart();
     }
 
     private void learnGitHub(boolean force) {
@@ -282,6 +304,14 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             case "run_javascript": return "Running code...";
             case "preview_html": return "Opening what I built...";
             case "remember": return "Remembering that...";
+            case "look_at_screen": return "Looking at your screen...";
+            case "remote_run": case "list_remote_machines": return "On your machine...";
+            case "make_song": return "Composing...";
+            case "make_video": case "make_music_video": return "Making the video...";
+            case "open_app": case "send_to_app": case "play_store_page": case "list_apps": return "Opening the app...";
+            case "bluetooth_audio": return "Bluetooth...";
+            case "propose_self_change": return "Drafting a change to my code...";
+            case "app_help": return "Explaining...";
             default: return "Working...";
         }
     }
@@ -356,31 +386,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         startActivity(i);
     }
 
-    private static final String[][] PERMISSION_GROUPS = {
-            {"Microphone", "To hear you on calls", Manifest.permission.RECORD_AUDIO},
-            {"Camera", "Your picture-in-picture and recording face clips", Manifest.permission.CAMERA},
-            {"Location", "Weather where you are", Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION},
-            {"Calendar", "Read and add events", Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR},
-            {"Photos and videos", "Share pictures and videos with her", "android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO"},
-            {"Music and audio", "Share audio files with her", "android.permission.READ_MEDIA_AUDIO"},
-            {"Notifications", "Let her alert you", "android.permission.POST_NOTIFICATIONS"},
-    };
+    private static final String[][] PERMISSION_GROUPS = PermissionCenter.GROUPS;
 
-    private String[] groupPerms(String[] g) {
-        List<String> out = new ArrayList<>();
-        for (int i = 2; i < g.length; i++) {
-            String p = g[i];
-            if (p.startsWith("android.permission.READ_MEDIA") || p.equals("android.permission.POST_NOTIFICATIONS")) {
-                if (android.os.Build.VERSION.SDK_INT < 33) {
-                    if (p.startsWith("android.permission.READ_MEDIA") && !out.contains(Manifest.permission.READ_EXTERNAL_STORAGE))
-                        out.add(Manifest.permission.READ_EXTERNAL_STORAGE);
-                    continue;
-                }
-            }
-            out.add(p);
-        }
-        return out.toArray(new String[0]);
-    }
+    private String[] groupPerms(String[] g) { return PermissionCenter.forThisPhone(g, 2); }
 
     private boolean granted(String[] perms) {
         for (String p : perms) if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
@@ -550,6 +558,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         Button appSettings = pill("Open Android app settings", 0xFF8E8E93);
         appSettings.setOnClickListener(v -> openAppSettings());
         form.addView(appSettings);
+        Button review = pill("Review all permissions", 0xFF2D7FF9);
+        review.setOnClickListener(v -> PermissionCenter.review(this));
+        form.addView(review);
 
         // Agency
         header(form, "What the AI can do on its own");
@@ -572,6 +583,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         EditText mailUser = field(form, "Email address", prefs.getString("mail_user", ""), false);
         EditText mailPass = field(form, "Email app password (Gmail: Google Account > Security > App passwords)", prefs.getString("mail_pass", ""), true);
         EditText mailHost = field(form, "Email provider domain", prefs.getString("mail_host", "gmail.com"), false);
+
+        // 3.6 features: updates, backup, remote, Replicate, Bluetooth, setup and help.
+        Runnable saveFeatures = features.settingsSection(form);
 
         // Files
         header(form, "Workspace");
@@ -619,6 +633,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                     .putString("mail_pass", mailPass.getText().toString().trim())
                     .putString("mail_host", mailHost.getText().toString().trim().isEmpty() ? "gmail.com" : mailHost.getText().toString().trim())
                     .apply();
+            saveFeatures.run();
             loadSettings();
             learnGitHub(false);
             live.setVoice(vn, r);
@@ -699,7 +714,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             requestPermissions(want.toArray(new String[0]), PERMS);
             return;
         }
-        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) self.start();
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && !features.cameraBusy()) self.start();
         live.setVoice(prefs.getString("voice", ""), prefs.getFloat("rate", 1.0f));
         callStartIndex = transcript.length();
         live.start();
@@ -709,6 +724,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (PermissionCenter.handle(this, code, perms, results)) {
+            if (refreshPermissions != null) refreshPermissions.run();
+            return;
+        }
         if (code == PERMS_SETTINGS) {
             if (pendingClip != 0 && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                 int c = pendingClip;
@@ -799,6 +818,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (features != null && features.onActivityResult(request, result, data)) return;
         if (result == RESULT_OK && data != null && request >= ADD_IMAGE && request <= ADD_FILE) { handleShared(request, data); return; }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         String target = request == PICK_PHOTO ? "face.jpg" : request == CLIP_LISTEN ? "listen.mp4" : request == CLIP_TALK ? "talk.mp4" : null;
@@ -1493,14 +1513,81 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     protected void onResume() {
         super.onResume();
         if (refreshPermissions != null) refreshPermissions.run();
-        if (live != null && live.isRunning() && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+        if (PermissionCenter.reviewRefresh != null) PermissionCenter.reviewRefresh.run();
+        if (live != null && live.isRunning() && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                && !features.cameraBusy())
             self.start();
     }
 
     @Override
     protected void onDestroy() {
+        features.onDestroy();
         live.shutdown();
         videoFace.release();
         super.onDestroy();
     }
+
+    // ---------- Features.Host (the 3.6 features) ----------
+
+    @Override public SharedPreferences prefs() { return prefs; }
+    @Override public AiClient ai() { return ai; }
+    @Override public Tools tools() { return tools; }
+
+    @Override
+    public void banner(String key, String text, Runnable stop) {
+        runOnUiThread(() -> {
+            View old = bannerViews.remove(key);
+            if (old != null) banners.removeView(old);
+            if (text == null) return;
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(14), dp(4), dp(6), dp(4));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE6D32F2F);
+            bg.setCornerRadius(dp(18));
+            row.setBackground(bg);
+            TextView t = text(13, true);
+            t.setText(text);
+            row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            Button b = pill("Stop", 0xFF000000);
+            b.setOnClickListener(v -> { if (stop != null) stop.run(); });
+            row.addView(b, new LinearLayout.LayoutParams(-2, dp(34)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, 0, 0, dp(6));
+            banners.addView(row, lp);
+            bannerViews.put(key, row);
+        });
+    }
+
+    @Override public void announce(String text, boolean urgent) { if (live != null) live.announce(text, urgent); }
+
+    @Override
+    public void setSelfCamera(boolean on) {
+        runOnUiThread(() -> {
+            if (!on) self.stop();
+            else if (live != null && live.isRunning() && !features.cameraBusy()
+                    && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) self.start();
+        });
+    }
+
+    /** Her face right now (video loop or animated photo), for VR mode and external displays. UI thread only. */
+    @Override
+    public Bitmap faceFrame(int w, int h) {
+        if (w <= 0 || h <= 0) return null;
+        if (useVideo) return videoFace.frame(w, h);
+        int vw = photoFace.getWidth(), vh = photoFace.getHeight();
+        if (vw == 0 || vh == 0) return null;
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        float scale = Math.max((float) w / vw, (float) h / vh);
+        c.translate((w - vw * scale) / 2f, (h - vh * scale) / 2f);
+        c.scale(scale, scale);
+        photoFace.draw(c);
+        return b;
+    }
+
+    @Override public String captionNow() { return caption == null ? "" : caption.getText().toString(); }
+    @Override public void openSettings() { settings(); }
+    @Override public void recordFace() { recordClip(CLIP_LISTEN); }
+    @Override public void reload() { recreate(); }
 }

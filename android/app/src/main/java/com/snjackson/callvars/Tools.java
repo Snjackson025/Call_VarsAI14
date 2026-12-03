@@ -72,6 +72,8 @@ final class Tools {
     private final CodeSink codeSink;
     private String githubLogin;
     Brain brain;
+    /** The 3.6 features (screen sharing, remote, media, apps, ...): extra tools and approval notes. */
+    Features features;
 
     Tools(Context ctx, SharedPreferences prefs, CodeSink codeSink) {
         this.ctx = ctx;
@@ -140,6 +142,7 @@ final class Tools {
                 "action"));
         t.put(fn("remember", "Save a lasting fact about the user so you know it in future calls.",
                 props("fact", str("One short sentence, like: Saul likes short, direct answers")), "fact"));
+        if (features != null) features.schema(t);
         t.put(fn("forget", "Forget remembered facts that contain this text, when the user asks.",
                 props("text", str("Words in the fact to forget")), "text"));
         t.put(fn("call_vars_solve", "Solve triangle equations with the Call_Vars engine: goals c (hypotenuse from a,b), area (from base,height), perimeter (from a,b,c).",
@@ -149,22 +152,22 @@ final class Tools {
         return t;
     }
 
-    private static JSONObject fn(String name, String desc, JSONObject props, String... required) throws Exception {
+    static JSONObject fn(String name, String desc, JSONObject props, String... required) throws Exception {
         JSONObject params = new JSONObject().put("type", "object").put("properties", props);
         if (required != null) params.put("required", new JSONArray(java.util.Arrays.asList(required)));
         return new JSONObject().put("type", "function")
                 .put("function", new JSONObject().put("name", name).put("description", desc).put("parameters", params));
     }
 
-    private static JSONObject props(Object... kv) throws Exception {
+    static JSONObject props(Object... kv) throws Exception {
         JSONObject o = new JSONObject();
         for (int i = 0; i + 1 < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]);
         return o;
     }
 
-    private static JSONObject str(String d) throws Exception { return new JSONObject().put("type", "string").put("description", d); }
-    private static JSONObject num(String d) throws Exception { return new JSONObject().put("type", "number").put("description", d); }
-    private static JSONObject bool(String d) throws Exception { return new JSONObject().put("type", "boolean").put("description", d); }
+    static JSONObject str(String d) throws Exception { return new JSONObject().put("type", "string").put("description", d); }
+    static JSONObject num(String d) throws Exception { return new JSONObject().put("type", "number").put("description", d); }
+    static JSONObject bool(String d) throws Exception { return new JSONObject().put("type", "boolean").put("description", d); }
 
     // ---------- Dispatch ----------
 
@@ -203,7 +206,10 @@ final class Tools {
                 case "call_vars_solve": return solve(a);
                 case "remember": return brain == null ? "No memory." : brain.remember(a.optString("fact"));
                 case "forget": return brain == null ? "No memory." : brain.forget(a.optString("text"));
-                default: return "Unknown tool " + name;
+                default: {
+                    String r = features == null ? null : features.run(name, a);
+                    return r != null ? r : "Unknown tool " + name;
+                }
             }
         } catch (SecurityException e) {
             return "Permission denied on the phone. Tell the user to allow it when the app asks, or in Android settings.";
@@ -298,6 +304,7 @@ final class Tools {
                 ? "You have a code workspace on the phone: write files, run JavaScript to test them, and open HTML you build with "
                   + "preview_html. When asked to build something, work through it yourself step by step with these tools until it works. "
                 : "Running code is turned off; you can still write files. ");
+        if (features != null) sb.append(features.promptNote());
         return sb.toString();
     }
 
@@ -536,7 +543,7 @@ final class Tools {
 
     String githubRaw(String path) throws Exception { return gh("GET", path, null, "application/vnd.github.raw"); }
 
-    private String gh(String method, String path, JSONObject body) throws Exception {
+    String gh(String method, String path, JSONObject body) throws Exception {
         return gh(method, path, body, "application/vnd.github+json");
     }
 

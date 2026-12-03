@@ -53,6 +53,19 @@ final class AiClient {
         return m.isNull("content") ? "" : m.optString("content", "");
     }
 
+    /** Looks at one picture with its own instructions (screen sharing, hazard alerts, game coach). */
+    String vision(String system, String dataUrl, String question, String detail) throws Exception {
+        JSONArray content = new JSONArray()
+                .put(new JSONObject().put("type", "text").put("text", question))
+                .put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", dataUrl).put("detail", detail)));
+        JSONArray messages = new JSONArray().put(msg("system", system))
+                .put(new JSONObject().put("role", "user").put("content", content));
+        JSONObject body = new JSONObject().put("model", model).put("messages", messages);
+        JSONObject m = new JSONObject(post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)))
+                .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        return m.isNull("content") ? "" : m.optString("content", "");
+    }
+
     /** Asks ChatGPT (OpenAI) directly, with a stronger model, for a second opinion. */
     String askChatGpt(String question) throws Exception {
         JSONArray messages = new JSONArray().put(msg("user", question));

@@ -1,0 +1,243 @@
+package com.snjackson.callvars;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.Locale;
+
+/**
+ * Voice-guided setup: a spoken first-run walkthrough (AI key, voice, permissions, face clips) the user moves
+ * through by saying "next", "repeat" or "skip" (or tapping), plus spoken help for every feature.
+ */
+final class VoiceGuide {
+    interface Actions {
+        void openSettings();
+        void openPermissions();
+        void recordFace();
+    }
+
+    private static final String[][] STEPS = {
+            {"Welcome", "Hi! I'll walk you through setup. Say next to go on, repeat to hear a step again, or skip to jump ahead. "
+                    + "You can say help any time during a call and I'll explain how things work.", ""},
+            {"Your AI key", "First, the AI key. In Settings, under AI service, paste an OpenAI-compatible API key. Without it I can "
+                    + "only take turns and can't see, draw or use tools. Say do it to open Settings, or next.", "settings"},
+            {"My voice", "Next, my voice. In Settings, under Voice and name, pick a voice and tap Test the voice. The AI voices sound "
+                    + "the most natural. Say do it to open Settings, or next.", "settings"},
+            {"Permissions", "Now permissions. I only ask for each one the first time a feature needs it, and you can review all of "
+                    + "them in Settings, Review permissions. Say do it to open that page, or next.", "permissions"},
+            {"Your face", "Last, my face. Record two ten-second selfie clips, one listening and one talking, and I'll use them as my "
+                    + "live face. Or use a photo from the Face button. Say do it to record now, or next.", "face"},
+            {"All set", "That's it. Tap Call to talk to me. The three dots button at the top has screen sharing, the game coach, "
+                    + "watch my surroundings, VR mode and showing me on a TV.", ""},
+    };
+
+    static final String HELP_OVERVIEW = "Here's what I can do. Tap Call and just talk. Ask me to write code, check the weather, read "
+            + "your calendar or email, use GitHub, draw pictures, or look through the camera. The three dots menu has: share my "
+            + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, and help. In "
+            + "Settings you'll find permissions, check for updates, backup and import, remote machines, and AI video and music. "
+            + "Ask me for help with any one of those and I'll explain it.";
+
+    static String help(String topic) {
+        String t = topic == null ? "" : topic.toLowerCase(Locale.ROOT);
+        if (t.contains("screen") && !t.contains("tv")) return "Screen sharing: open the three dots menu and pick Share my screen. Android asks "
+                + "for your consent every time. A notification and a red bar show while it's on; tap Stop on either. I glance at your "
+                + "screen every few seconds so I can help with what you're looking at.";
+        if (t.contains("game") || t.contains("coach")) return "Game coach: three dots, Game coach. For a phone game I watch through screen "
+                + "sharing; for a console, point the back camera at the TV. I give short tips by voice and never touch the game.";
+        if (t.contains("surround") || t.contains("hazard") || t.contains("danger") || t.contains("watch")) return "Watch my surroundings: three "
+                + "dots, Watch my surroundings. I look through the back camera every few seconds and warn you out loud with a buzz about "
+                + "traffic, stairs, fire or obstacles. It's not a safety device, so keep looking where you go. Tap Stop on the bar to end it.";
+        if (t.contains("vr") || t.contains("quest") || t.contains("headset") && !t.contains("bluetooth")) return "VR mode: three dots, VR mode. "
+                + "Turn the phone sideways and put it in a Cardboard-style headset; you'll see me in stereo and we keep talking. Tap the "
+                + "screen to exit. On a Meta Quest the app runs as a regular 2D panel.";
+        if (t.contains("tv") || t.contains("cast") || t.contains("hdmi") || t.contains("project") || t.contains("display")) return "Show me "
+                + "on a TV: three dots, Show on a TV. With an HDMI or USB-C display, or a Miracast screen, I appear full screen in HD. "
+                + "For a Chromecast, pick Cast screen, which mirrors your phone through Android's cast.";
+        if (t.contains("bluetooth") || t.contains("earbud") || t.contains("airpod")) return "Bluetooth: say switch to my headset and I'll move "
+                + "the call audio to your Bluetooth headset, or switch to the speaker. You can also pick it in Settings, Bluetooth.";
+        if (t.contains("backup") || t.contains("export") || t.contains("import") || t.contains("zip")) return "Backup: Settings, Backup. "
+                + "Export packs my workspace, memory, face and settings into a zip, without any passwords or keys, to share or save. "
+                + "Import restores one. There's also a link to my source code zip on GitHub.";
+        if (t.contains("remote") || t.contains("ssh") || t.contains("computer") || t.contains("server")) return "Remote machines: add your "
+                + "computers in Settings, Remote machines, with SSH host, user and a password or key. When you ask me to run something, "
+                + "I show you the exact command and only run it when you tap Run.";
+        if (t.contains("music") || t.contains("song") || t.contains("video") || t.contains("replicate")) return "AI video and music: add a "
+                + "Replicate token in Settings, AI video and music. Then ask for a song, a short video, or a music video. I always ask "
+                + "first, because each one uses your Replicate credits.";
+        if (t.contains("app") || t.contains("capcut")) return "Other apps: ask me to open an app, or to send a video or text to an app "
+                + "like CapCut. I ask first. If it isn't installed I can open its Play Store page.";
+        if (t.contains("update") || t.contains("upgrade") || t.contains("version")) return "Updates: from Google Play I check on start and "
+                + "you can tap Check for updates in Settings. I can also propose a change to my own code as a draft pull request on "
+                + "GitHub, only after you approve it; a person reviews it before anything ships.";
+        if (t.contains("permission")) return "Permissions: Settings, Review permissions lists each one, whether it's on, and an Allow or "
+                + "Open settings button. I only ask for a permission the first time a feature needs it.";
+        if (t.contains("setup") || t.contains("start")) return "I can walk you through setup by voice: Settings, Setup walkthrough.";
+        return HELP_OVERVIEW;
+    }
+
+    private final Activity a;
+    private final SharedPreferences prefs;
+    private final Actions actions;
+    private TextToSpeech tts;
+    private SpeechRecognizer rec;
+    private AlertDialog dialog;
+    private int step;
+    private boolean active, ttsReady;
+
+    VoiceGuide(Activity a, SharedPreferences prefs, Actions actions) {
+        this.a = a;
+        this.prefs = prefs;
+        this.actions = actions;
+    }
+
+    /** First run only. */
+    void maybeStart() {
+        if (prefs.getBoolean("guide_done", false)) return;
+        prefs.edit().putBoolean("guide_done", true).apply();
+        a.getWindow().getDecorView().postDelayed(this::start, 1200);
+    }
+
+    void start() {
+        if (active) return;
+        active = true;
+        step = 0;
+        tts = new TextToSpeech(a, s -> {
+            if (s != TextToSpeech.SUCCESS) return;
+            tts.setLanguage(Locale.getDefault());
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) {}
+                @Override public void onDone(String id) { if ("step".equals(id)) a.runOnUiThread(VoiceGuide.this::listen); }
+                @Override public void onError(String id) {}
+            });
+            ttsReady = true;
+            a.runOnUiThread(this::show);
+        });
+    }
+
+    /** Speaks one help text (the Help menu item). */
+    void speakHelp(String text) {
+        if (tts == null) {
+            tts = new TextToSpeech(a, s -> {
+                if (s == TextToSpeech.SUCCESS) { ttsReady = true; tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "help"); }
+            });
+        } else if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "help");
+        new AlertDialog.Builder(a).setTitle("Help").setMessage(text)
+                .setPositiveButton("OK", (d, w) -> { if (tts != null) tts.stop(); }).show();
+    }
+
+    private void show() {
+        if (!active) return;
+        if (step >= STEPS.length) { finish(); return; }
+        String[] s = STEPS[step];
+        TextView body = new TextView(a);
+        int p = Ui.dp(a, 20);
+        body.setPadding(p, p / 2, p, 0);
+        body.setTextSize(16);
+        body.setText(s[1] + "\n\n🎙 Say: next · repeat · skip" + (s[2].isEmpty() ? "" : " · do it"));
+        if (dialog != null) dialog.dismiss();
+        AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle("Setup " + (step + 1) + " of " + STEPS.length + ": " + s[0])
+                .setView(body).setCancelable(false)
+                .setPositiveButton(step == STEPS.length - 1 ? "Done" : "Next", (d, w) -> next())
+                .setNegativeButton("Stop guide", (d, w) -> finish());
+        if (!s[2].isEmpty()) b.setNeutralButton("Do it", (d, w) -> doIt());
+        else b.setNeutralButton("Repeat", (d, w) -> show());
+        dialog = b.show();
+        speak(s[1]);
+    }
+
+    private void speak(String text) {
+        stopListening();
+        if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "step");
+    }
+
+    private void next() { step++; show(); }
+
+    private void doIt() {
+        String what = STEPS[step][2];
+        finishQuietly();
+        switch (what) {
+            case "settings": actions.openSettings(); break;
+            case "permissions": actions.openPermissions(); break;
+            case "face": actions.recordFace(); break;
+            default: break;
+        }
+    }
+
+    private void listen() {
+        if (!active) return;
+        if (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            // Ask once, the first time the voice commands are used; buttons keep working either way.
+            if (!prefs.getBoolean("guide_asked_mic", false)) {
+                prefs.edit().putBoolean("guide_asked_mic", true).apply();
+                PermissionCenter.ensure(a, new String[]{Manifest.permission.RECORD_AUDIO}, this::listen, null);
+            }
+            return;
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(a)) return;
+        if (rec == null) {
+            rec = SpeechRecognizer.createSpeechRecognizer(a);
+            rec.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle b) {}
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float v) {}
+                @Override public void onBufferReceived(byte[] b) {}
+                @Override public void onEndOfSpeech() {}
+                @Override public void onError(int e) { if (active && e != SpeechRecognizer.ERROR_CLIENT) a.getWindow().getDecorView().postDelayed(VoiceGuide.this::listen, 600); }
+                @Override public void onPartialResults(Bundle b) {}
+                @Override public void onEvent(int t, Bundle b) {}
+                @Override public void onResults(Bundle b) {
+                    ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String heard = r == null || r.isEmpty() ? "" : r.get(0).toLowerCase(Locale.ROOT);
+                    command(heard);
+                }
+            });
+        }
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        try { rec.startListening(i); } catch (Exception ignored) {}
+    }
+
+    private void command(String heard) {
+        if (!active) return;
+        if (heard.contains("repeat") || heard.contains("again")) show();
+        else if (heard.contains("skip")) { step = STEPS.length - 1; show(); }
+        else if (heard.contains("next") || heard.contains("continue") || heard.contains("okay") || heard.contains("done")) next();
+        else if (heard.contains("do it") || heard.contains("open") || heard.contains("record")) { if (!STEPS[step][2].isEmpty()) doIt(); else next(); }
+        else if (heard.contains("stop") || heard.contains("cancel") || heard.contains("exit")) finish();
+        else if (heard.contains("help")) { speak(HELP_OVERVIEW); }
+        else listen();
+    }
+
+    private void stopListening() {
+        if (rec != null) try { rec.cancel(); } catch (Exception ignored) {}
+    }
+
+    private void finishQuietly() {
+        active = false;
+        stopListening();
+        if (rec != null) { rec.destroy(); rec = null; }
+        if (tts != null) tts.stop();
+        if (dialog != null) { dialog.dismiss(); dialog = null; }
+    }
+
+    void finish() {
+        finishQuietly();
+    }
+
+    void release() {
+        finishQuietly();
+        if (tts != null) { tts.shutdown(); tts = null; }
+    }
+}

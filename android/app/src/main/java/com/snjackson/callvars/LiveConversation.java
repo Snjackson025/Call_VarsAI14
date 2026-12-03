@@ -231,7 +231,8 @@ final class LiveConversation {
         running = true;
         AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
         am.setMode(AudioManager.MODE_IN_COMMUNICATION);
-        am.setSpeakerphoneOn(!am.isWiredHeadsetOn());
+        if (!BluetoothAudio.applyPreferred(ctx, ctx.getSharedPreferences("callvars", Context.MODE_PRIVATE)))
+            am.setSpeakerphoneOn(!am.isWiredHeadsetOn());
         say("Hey, I'm " + name + ". What's on your mind?");
         if (ai.configured()) startFullDuplex();
         else { ui.status("Turn-taking mode (add an AI key in Settings for full duplex)"); main.postDelayed(this::listenOnce, 2500); }
@@ -244,6 +245,7 @@ final class LiveConversation {
         if (recognizer != null) { recognizer.destroy(); recognizer = null; }
         if (audioThread != null) { audioThread.interrupt(); audioThread = null; }
         AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+        BluetoothAudio.release(ctx);
         am.setMode(AudioManager.MODE_NORMAL);
         am.setSpeakerphoneOn(false);
         face.setTalking(false);
@@ -255,6 +257,20 @@ final class LiveConversation {
         stop();
         worker.shutdownNow();
         if (tts != null) tts.shutdown();
+    }
+
+    /**
+     * Says something she noticed on her own (a hazard, a game tip, a screen note). Urgent ones cut in; others
+     * wait if she's mid-sentence. Works during a call and outside one.
+     */
+    void announce(String text, boolean urgent) {
+        if (text == null || text.trim().isEmpty()) return;
+        main.post(() -> {
+            if (replying && !urgent) return;
+            if (urgent) { generation.incrementAndGet(); stopSpeaking(); }
+            ui.caption(name, text);
+            say(text);
+        });
     }
 
     /** A typed message: answered the same way as a spoken one. */
