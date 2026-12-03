@@ -236,6 +236,7 @@ final class Glasses {
 
     /** Android 12+: makes the glasses the call-audio device. True if it did. */
     static boolean routeToGlasses(Context c) {
+        if (Build.VERSION.SDK_INT < 31) return false;
         AudioDeviceInfo g = commDevice(c);
         if (g == null) return false;
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
