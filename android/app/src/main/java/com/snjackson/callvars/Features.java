@@ -62,6 +62,8 @@ final class Features {
     final Projection projection;
     /** 3.7: always listening, voice lock, tell any app, default assistant. */
     final Listening listening;
+    /** 3.8: security cameras (RTSP / ONVIF / Wyze, Ring through its app) and AI watch. */
+    final Cameras cameras;
     private final SelfChange selfChange;
 
     Features(Activity a, Host host) {
@@ -81,6 +83,7 @@ final class Features {
         coach = new GameCoach(a, host, screen, camera);
         apps = new AppConnector(a, host.tools());
         listening = new Listening(a, host, apps);
+        cameras = new Cameras(a, host, apps);
         media = new MediaGen(a, host, prefs);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
@@ -110,6 +113,7 @@ final class Features {
                 "VR mode (phone headset)",
                 (projection.running() ? "Stop showing on the TV" : "Show on a TV / Cast"),
                 "Bluetooth headset",
+                "Security cameras",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -120,6 +124,7 @@ final class Features {
                 case 3: vr.start(); break;
                 case 4: projection.menu(); break;
                 case 5: BluetoothAudio.manage(a, prefs); break;
+                case 6: cameras.page(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -129,6 +134,7 @@ final class Features {
 
     Runnable settingsSection(LinearLayout form) {
         Runnable saveListening = listening.settingsSection(form);
+        cameras.settingsSection(form);
         Ui.header(form, "Permissions and updates");
         Ui.note(form, "Version " + Updater.version(a) + (updater.fromPlay() ? " from Google Play." : " (not from Google Play; updates come from GitHub releases)."));
         form.addView(Ui.buttonRow(a,
@@ -176,6 +182,7 @@ final class Features {
     }
 
     void onDestroy() {
+        cameras.release();
         hazard.stop();
         coach.stop();
         if (screen.running()) screen.stop();
@@ -190,10 +197,10 @@ final class Features {
 
     void schema(JSONArray t) throws Exception {
         t.put(fn("app_help", "Explain how to use a feature of this app, out loud. Use when the user says help or asks how something works.",
-                props("topic", str("Feature, like screen sharing, game coach, hazard, VR, TV, bluetooth, backup, remote, music, apps, updates, permissions; empty for an overview")),
+                props("topic", str("Feature, like screen sharing, game coach, hazard, VR, TV, bluetooth, backup, remote, music, apps, updates, permissions, cameras, wyze, ring; empty for an overview")),
                 (String[]) null));
         t.put(fn("start_mode", "Start or stop a mode for the user: screen_share, game_coach, watch_surroundings, vr, tv. The phone shows its own consent screens.",
-                props("mode", str("screen_share, game_coach, watch_surroundings, vr or tv"), "stop", bool("True to stop it")), "mode"));
+                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv or cameras (the Cameras page)"), "stop", bool("True to stop it")), "mode"));
         t.put(fn("look_at_screen", "Look at the user's shared phone screen right now (only while they share it) and answer a question about it.",
                 props("question", str("What to look for")), (String[]) null));
         t.put(fn("list_remote_machines", "The user's own machines you can reach over SSH (names and addresses).", props(), (String[]) null));
@@ -221,6 +228,7 @@ final class Features {
         t.put(fn("play_store_page", "Open Google Play for an app that isn't installed. Ask first, then call with confirmed=true.",
                 props("name", str("App name or package"), "confirmed", bool("True only after the user said yes")), "name", "confirmed"));
         listening.schema(t);
+        cameras.schema(t);
         t.put(fn("propose_self_change", "Propose a change to your own source code (repo Snjackson025/Call_VarsAI14) as a new branch and a DRAFT pull "
                         + "request. Only when the user asks you to improve yourself. Describe the change and get a yes in the call, then call with "
                         + "confirmed=true; the user approves it again on screen. Give full new contents for each file. Never touch workflows or keystores.",
@@ -250,7 +258,10 @@ final class Features {
             case "send_to_app": return apps.send(a.optString("app", ""), a.optString("path", ""), a.optString("text", ""), a.optBoolean("confirmed", false));
             case "play_store_page": return apps.playStore(a.getString("name"), a.optBoolean("confirmed", false));
             case "propose_self_change": return selfChange.propose(a);
-            default: return listening.run(name, a);
+            default: {
+                String r = cameras.run(name, a);
+                return r != null ? r : listening.run(name, a);
+            }
         }
     }
 
@@ -276,6 +287,7 @@ final class Features {
                 case "watch_surroundings": if (stop) hazard.stop(); else if (!hazard.running()) hazard.toggle(); break;
                 case "vr": if (stop) vr.stop(); else vr.start(); break;
                 case "tv": if (stop) projection.stop(); else projection.menu(); break;
+                case "cameras": if (stop) cameras.watch.stopAll(); else cameras.page(); break;
                 default: break;
             }
         });
@@ -292,6 +304,7 @@ final class Features {
                 + "changes always need the user's yes first; for SSH, paid media and code changes they also tap to approve on screen. ");
         sb.append(screen.promptNote());
         sb.append(listening.promptNote());
+        sb.append(cameras.promptNote());
         if (hazard.running()) sb.append(" Watch my surroundings is on: hazard warnings are spoken automatically.");
         if (coach.running()) sb.append(" Game coach is on: you give tips automatically, and you can still hear the user while their game is in front; keep chat short.");
         return sb.toString();

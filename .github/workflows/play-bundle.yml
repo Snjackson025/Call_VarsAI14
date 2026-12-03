@@ -2,7 +2,7 @@ name: Play Store bundle
 
 on:
   push:
-    branches: [ master, play-store-build, v3.6-features, v3.7-listen ]
+    branches: [ master, play-store-build, v3.6-features, v3.7-listen, v3.8-cams ]
     paths: [ 'android/**', '.github/workflows/play-bundle.yml' ]
   workflow_dispatch:
 
@@ -28,7 +28,7 @@ jobs:
           name: Call_VarsAI14-release-aab
           path: android/app/build/outputs/bundle/release/*.aab
       - name: Share the unsigned bundle for signing
-        if: github.ref != 'refs/heads/v3.7-listen'
+        if: github.ref != 'refs/heads/v3.7-listen' && github.ref != 'refs/heads/v3.8-cams'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: play-bundle-unsigned

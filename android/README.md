@@ -14,6 +14,45 @@ A FaceTime-style live call with an Emma-style AI:
 - **Code workspace**: she writes files, runs JavaScript to test them, and opens HTML she builds full screen.
 - It asks before sending email, adding events, filing issues or committing files.
 
+## New in 3.8: security cameras
+
+**Three dots > Security cameras** (or **Settings > Security cameras**). Still Play-Store-safe: no unofficial camera
+APIs, no new runtime permissions, and she still asks before acting for you.
+
+1. **RTSP / ONVIF cameras**: **+ Add camera** with the camera's `rtsp://` (or `rtsps://`) address, or **Find on Wi-Fi**,
+   which sends an ONVIF WS-Discovery probe on the local network and then asks the chosen camera for its stream address
+   (ONVIF `GetProfiles` / `GetStreamUri` with your camera login). Live video uses AndroidX Media3 ExoPlayer with its RTSP
+   extension (`media3-exoplayer-rtsp` 1.11.1). The Cameras page shows a live grid (first four live, the rest tap to
+   view); tap a camera for full screen with **What's happening?**, **AI watch**, **Sound**, **Show on TV** (HDMI / USB-C /
+   Miracast through the 3.6 external-display support, or Android's screen cast) and **Edit**; hold a tile to edit or
+   delete. User names and passwords are kept in `EncryptedSharedPreferences` (Android Keystore), never in the settings
+   file, the export .zip or Android backups; a password typed inside the URL is moved there too.
+2. **Wyze**: **Wyze** asks for your **Wyze bridge** address and the camera's name and builds
+   `rtsp://<bridge>:8554/<camera-name>` (lower case, dashes for spaces), or takes the address from the camera's own RTSP
+   setting. The in-app help explains both: Wyze added RTSP to the regular firmware of the Wyze Cam v3 and Cam Pan v3 in
+   2026 (rolled out gradually; other models didn't have it when this was written), and
+   [docker-wyze-bridge](https://github.com/mrlt8/docker-wyze-bridge) is a free, unofficial program you run in Docker at
+   home that serves most Wyze cameras over RTSP (it needs a Wyze API key and ID). The app never signs in to Wyze.
+3. **Ring**: Ring has no public API for its video and the app doesn't use unofficial ones. **Ring** (or saying "open
+   Ring") opens the Ring app, or its Google Play page if it isn't installed, and the app explains why.
+4. **AI watch** (per camera, off until you start it): every N seconds (default 10) a frame goes to your AI vision model,
+   the same call as Watch my surroundings, and she speaks, buzzes and posts a notification (with the picture) when she
+   sees a person, a package, fire or smoke, a vehicle, or whatever you typed under **Watch for**. Before it starts, a
+   notice shows how many AI calls it can use (up to 360 an hour per camera at 10 s); **Only ask the AI when the picture
+   changes** (on by default) skips frames that look like the last one sent. It runs only while the app is open: a red
+   bar and a notification with **Stop** show while it's on, the screen stays on, and it pauses when you leave the app.
+   It's a helper, not an alarm system.
+5. **Voice**: "show me the front door", "what's happening on the garage camera" (one picture to the vision model),
+   "watch the driveway for the mail truck" (she tells you the AI usage, gets your yes, then you tap Start on the
+   phone), "stop watching", "open Ring". Tools: `list_cameras`, `show_camera`, `look_at_camera`, `watch_camera`,
+   `stop_camera_watch`, `open_ring`.
+
+New permissions in 3.8: `ACCESS_WIFI_STATE` and `CHANGE_WIFI_MULTICAST_STATE` (normal, granted at install; only for
+finding ONVIF cameras), listed in **Settings > Review permissions**. No new foreground service.
+
+Setup you do once: add your cameras (same Wi-Fi as the phone, or a VPN home), set up the Wyze bridge or the camera's
+own RTSP for Wyze cameras, and have an AI key in Settings for "what's happening" and AI watch.
+
 ## New in 3.7
 
 Still Play-Store-safe: no Accessibility service, no QUERY_ALL_PACKAGES, no input injection, and she still asks before

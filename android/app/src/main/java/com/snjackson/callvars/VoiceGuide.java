@@ -45,12 +45,17 @@ final class VoiceGuide {
 
     static final String HELP_OVERVIEW = "Here's what I can do. Tap Call and just talk. Ask me to write code, check the weather, read "
             + "your calendar or email, use GitHub, draw pictures, or look through the camera. The three dots menu has: share my "
-            + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, and help. In "
+            + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, security cameras, and help. In "
             + "Settings you'll find permissions, check for updates, backup and import, remote machines, and AI video and music. "
             + "Ask me for help with any one of those and I'll explain it.";
 
     static String help(String topic) {
         String t = topic == null ? "" : topic.toLowerCase(Locale.ROOT);
+        // 3.8: security cameras.
+        if (t.contains("wyze")) return Cameras.WYZE_HELP;
+        if (t.matches(".*\\bring\\b.*")) return Cameras.RING_HELP;
+        if (t.contains("security") || t.contains("cameras") || t.contains("rtsp") || t.contains("onvif") || t.contains("cctv")
+                || (t.contains("camera") && !t.contains("surround") && !t.contains("phone"))) return Cameras.HELP;
         if (t.contains("screen") && !t.contains("tv")) return "Screen sharing: open the three dots menu and pick Share my screen. Android asks "
                 + "for your consent every time. A notification and a red bar show while it's on; tap Stop on either. I glance at your "
                 + "screen every few seconds so I can help with what you're looking at.";
