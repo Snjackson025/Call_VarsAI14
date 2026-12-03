@@ -2,7 +2,7 @@ name: Play Store bundle
 
 on:
   push:
-    branches: [ master, play-store-build ]
+    branches: [ master, play-store-build, v3.6-features ]
     paths: [ 'android/**', '.github/workflows/play-bundle.yml' ]
   workflow_dispatch:
 

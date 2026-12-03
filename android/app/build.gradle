@@ -25,8 +25,8 @@ android {
         applicationId 'com.snjackson.callvars'
         minSdk 26
         targetSdk 36
-        versionCode 10
-        versionName '3.5'
+        versionCode 11
+        versionName '3.6'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }
@@ -38,7 +38,8 @@ android {
     }
 
     packaging {
-        resources { excludes += ['META-INF/LICENSE.md', 'META-INF/NOTICE.md', 'META-INF/LICENSE', 'META-INF/NOTICE'] }
+        resources { excludes += ['META-INF/LICENSE.md', 'META-INF/NOTICE.md', 'META-INF/LICENSE', 'META-INF/NOTICE',
+                                 'META-INF/versions/9/OSGI-INF/MANIFEST.MF'] }
     }
 
     compileOptions {
@@ -50,4 +51,12 @@ android {
 dependencies {
     implementation 'com.sun.mail:android-mail:1.6.7'
     implementation 'com.sun.mail:android-activation:1.6.7'
+    // 3.6
+    implementation 'com.google.android.play:app-update:2.1.0'          // self-upgrade through Google Play
+    implementation 'androidx.core:core:1.13.1'                          // FileProvider for sharing backups and media
+    implementation 'androidx.security:security-crypto:1.1.0'           // encrypted SSH credentials and Replicate token
+    implementation 'com.github.mwiede:jsch:0.2.26'                      // SSH to the user's own machines
+    implementation 'androidx.camera:camera-camera2:1.4.2'               // hazard alerts, game coach (console)
+    implementation 'androidx.camera:camera-lifecycle:1.4.2'
+    implementation 'androidx.mediarouter:mediarouter:1.7.0'             // external displays and the Cast button
 }

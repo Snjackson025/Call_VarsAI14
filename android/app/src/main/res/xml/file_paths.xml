@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files the app hands to other apps (backups, generated songs and videos, workspace files) as content:// URIs. -->
+<paths>
+    <cache-path name="exports" path="exports/" />
+    <external-files-path name="workspace" path="workspace/" />
+    <files-path name="files" path="workspace/" />
+</paths>

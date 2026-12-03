@@ -46,6 +46,13 @@ final class FaceVideoView extends FrameLayout {
         talk.release();
     }
 
+    /** The frame showing right now, scaled to w x h (for VR, mirroring and projection). */
+    android.graphics.Bitmap frame(int w, int h) {
+        TextureView v = talking ? talk.view : listen.view;
+        if (!v.isAvailable()) return null;
+        try { return v.getBitmap(w, h); } catch (Exception e) { return null; }
+    }
+
     private static final class Loop implements TextureView.SurfaceTextureListener {
         final TextureView view;
         private MediaPlayer player;

@@ -1,0 +1,291 @@
+package com.snjackson.callvars;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import static com.snjackson.callvars.Tools.bool;
+import static com.snjackson.callvars.Tools.fn;
+import static com.snjackson.callvars.Tools.num;
+import static com.snjackson.callvars.Tools.props;
+import static com.snjackson.callvars.Tools.str;
+
+/**
+ * Version 3.6 features in one place, so MainActivity stays a call screen: self-upgrade and permission review,
+ * backup, remote machines, screen sharing, voice-guided setup and help, AI video and music, Bluetooth, HD
+ * projection and Cast, other apps, hazard alerts, game coach, and VR mode. Adds their AI tools and menus.
+ */
+final class Features {
+    /** What the features need from the call screen. */
+    interface Host {
+        SharedPreferences prefs();
+        AiClient ai();
+        Tools tools();
+        void status(String text);
+        void showCode(String filename, String language, String code);
+        /** Shows (text != null) or removes a red status bar with a Stop button; key identifies the mode. */
+        void banner(String key, String text, Runnable stop);
+        /** She says something on her own (hazard, tip). */
+        void announce(String text, boolean urgent);
+        /** Pauses or resumes the corner selfie camera (the back camera modes need the camera). */
+        void setSelfCamera(boolean on);
+        /** Her face right now, for VR and external displays. */
+        Bitmap faceFrame(int w, int h);
+        String captionNow();
+        void openSettings();
+        void recordFace();
+        /** After an import: reload everything from disk. */
+        void reload();
+    }
+
+    private final Activity a;
+    private final Host host;
+    private final SharedPreferences prefs;
+    final Updater updater;
+    final Backup backup;
+    final RemoteAccess remote;
+    final ScreenShare screen;
+    final CameraWatcher camera;
+    final HazardWatch hazard;
+    final GameCoach coach;
+    final AppConnector apps;
+    final MediaGen media;
+    final VoiceGuide guide;
+    final VrMode vr;
+    final Projection projection;
+    private final SelfChange selfChange;
+
+    Features(Activity a, Host host) {
+        this.a = a;
+        this.host = host;
+        this.prefs = host.prefs();
+        MirrorView.Source face = new MirrorView.Source() {
+            @Override public Bitmap frame(int w, int h) { return host.faceFrame(w, h); }
+            @Override public String caption() { return host.captionNow(); }
+        };
+        updater = new Updater(a);
+        backup = new Backup(a, prefs, host.tools(), host::reload);
+        remote = new RemoteAccess(a, host);
+        screen = new ScreenShare(a, host);
+        camera = new CameraWatcher(a);
+        hazard = new HazardWatch(a, host, prefs, camera);
+        coach = new GameCoach(a, host, screen, camera);
+        apps = new AppConnector(a, host.tools());
+        media = new MediaGen(a, host, prefs);
+        guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
+            @Override public void openSettings() { host.openSettings(); }
+            @Override public void openPermissions() { PermissionCenter.review(a); }
+            @Override public void recordFace() { host.recordFace(); }
+        });
+        vr = new VrMode(a, face);
+        projection = new Projection(a, face, host);
+        selfChange = new SelfChange(a, host.tools());
+    }
+
+    /** When the app opens. */
+    void onStart() {
+        updater.checkOnStart();
+        guide.maybeStart();
+    }
+
+    boolean cameraBusy() { return camera.running(); }
+
+    // ---------- The ⋯ menu ----------
+
+    void moreMenu() {
+        String[] items = {
+                (screen.running() && !coach.running() ? "Stop sharing my screen" : "Share my screen"),
+                (coach.running() ? "Stop game coach" : "Game coach"),
+                (hazard.running() ? "Stop watching my surroundings" : "Watch my surroundings"),
+                "VR mode (phone headset)",
+                (projection.running() ? "Stop showing on the TV" : "Show on a TV / Cast"),
+                "Bluetooth headset",
+                "Help (spoken)",
+        };
+        new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
+            switch (w) {
+                case 0: if (screen.running() && !coach.running()) screen.stop(); else screen.start("Sharing your screen with her", null, null); break;
+                case 1: coach.menu(); break;
+                case 2: hazard.toggle(); break;
+                case 3: vr.start(); break;
+                case 4: projection.menu(); break;
+                case 5: BluetoothAudio.manage(a, prefs); break;
+                default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
+            }
+        }).show();
+    }
+
+    // ---------- Settings section; returns what Save should do ----------
+
+    Runnable settingsSection(LinearLayout form) {
+        Ui.header(form, "Permissions and updates");
+        Ui.note(form, "Version " + Updater.version(a) + (updater.fromPlay() ? " from Google Play." : " (not from Google Play; updates come from GitHub releases)."));
+        form.addView(Ui.buttonRow(a,
+                Ui.pill(a, "Review permissions", 0xFF2D7FF9, v -> PermissionCenter.review(a)),
+                Ui.pill(a, "Check for updates", 0xFF34C759, v -> updater.checkNow())));
+
+        Ui.header(form, "Backup");
+        Ui.note(form, "Her workspace, memory, face and settings in one .zip. Tokens, passwords and keys are never included.");
+        form.addView(Ui.buttonRow(a,
+                Ui.pill(a, "Export / import", 0xFF2D7FF9, v -> backup.menu()),
+                Ui.pill(a, "Source code .zip", 0xFF8E8E93, v -> backup.openSourceZip())));
+
+        Ui.header(form, "Remote machines (SSH)");
+        Ui.note(form, "Your own computers. She shows every command and runs it only when you tap Run.");
+        form.addView(Ui.buttonRow(a, Ui.pill(a, "Remote machines", 0xFF2D7FF9, v -> remote.manage())));
+
+        Ui.header(form, "AI video & music (Replicate)");
+        Ui.note(form, "Songs, short videos and music videos on your own Replicate account (replicate.com/account/api-tokens). "
+                + "She asks before every generation because each one uses your Replicate credits. The token is stored encrypted.");
+        EditText token = Ui.field(form, "Replicate API token", SecureStore.replicateToken(a), true);
+        EditText music = Ui.field(form, "Music model", prefs.getString("replicate_music_model", MediaGen.DEFAULT_MUSIC), false);
+        EditText video = Ui.field(form, "Video model", prefs.getString("replicate_video_model", MediaGen.DEFAULT_VIDEO), false);
+
+        Ui.header(form, "Bluetooth");
+        form.addView(Ui.buttonRow(a, Ui.pill(a, "Bluetooth headset", 0xFF2D7FF9, v -> BluetoothAudio.manage(a, prefs))));
+
+        Ui.header(form, "Setup and help");
+        form.addView(Ui.buttonRow(a,
+                Ui.pill(a, "Setup walkthrough", 0xFF2D7FF9, v -> guide.start()),
+                Ui.pill(a, "Help", 0xFF8E8E93, v -> guide.speakHelp(VoiceGuide.HELP_OVERVIEW))));
+
+        return () -> {
+            SecureStore.get(a).edit().putString("replicate_token", token.getText().toString().trim()).apply();
+            prefs.edit().putString("replicate_music_model", music.getText().toString().trim())
+                    .putString("replicate_video_model", video.getText().toString().trim()).apply();
+        };
+    }
+
+    // ---------- Results and permissions ----------
+
+    boolean onActivityResult(int request, int result, Intent data) {
+        return backup.onResult(request, result, data) || screen.onResult(request, result, data) || request == Updater.REQUEST;
+    }
+
+    void onDestroy() {
+        hazard.stop();
+        coach.stop();
+        if (screen.running()) screen.stop();
+        projection.release();
+        vr.stop();
+        guide.release();
+        updater.release();
+        ScreenShareService.listener = null;
+    }
+
+    // ---------- AI tools ----------
+
+    void schema(JSONArray t) throws Exception {
+        t.put(fn("app_help", "Explain how to use a feature of this app, out loud. Use when the user says help or asks how something works.",
+                props("topic", str("Feature, like screen sharing, game coach, hazard, VR, TV, bluetooth, backup, remote, music, apps, updates, permissions; empty for an overview")),
+                (String[]) null));
+        t.put(fn("start_mode", "Start or stop a mode for the user: screen_share, game_coach, watch_surroundings, vr, tv. The phone shows its own consent screens.",
+                props("mode", str("screen_share, game_coach, watch_surroundings, vr or tv"), "stop", bool("True to stop it")), "mode"));
+        t.put(fn("look_at_screen", "Look at the user's shared phone screen right now (only while they share it) and answer a question about it.",
+                props("question", str("What to look for")), (String[]) null));
+        t.put(fn("list_remote_machines", "The user's own machines you can reach over SSH (names and addresses).", props(), (String[]) null));
+        t.put(fn("remote_run", "Run a shell command on one of the user's machines over SSH. The user sees the exact command on screen and must tap Run "
+                        + "every time; say what you'll run first. Summarize the output briefly; don't read it all.",
+                props("machine", str("Machine name from list_remote_machines"), "command", str("The exact command")), "machine", "command"));
+        t.put(fn("make_song", "Generate a song with the user's Replicate account (uses their Replicate credits; they approve on screen).",
+                props("prompt", str("Style, mood, instruments, tempo"), "seconds", num("Length, 4 to 30")), "prompt"));
+        t.put(fn("make_video", "Generate a short AI video with the user's Replicate account (uses their credits; they approve on screen; takes minutes).",
+                props("prompt", str("What happens in the video")), "prompt"));
+        t.put(fn("make_music_video", "Generate a song and a video and play them together (two paid Replicate generations; they approve on screen).",
+                props("video_prompt", str("What the video shows"), "song_prompt", str("The music, optional"), "seconds", num("Song length, 4 to 30")),
+                "video_prompt"));
+        t.put(fn("bluetooth_audio", "List paired Bluetooth devices, or move call audio to the Bluetooth headset, the speaker or the phone earpiece. "
+                        + "When the user asked for the switch themselves, that is their yes; otherwise ask first.",
+                props("action", str("list, headset, speaker or phone"), "confirmed", bool("True when the user asked for or agreed to the switch")),
+                "action"));
+        t.put(fn("list_apps", "Names of the apps on the phone that can be opened.", props(), (String[]) null));
+        t.put(fn("open_app", "Open an installed app by name. Ask first, then call with confirmed=true.",
+                props("name", str("App name, like CapCut or Spotify"), "confirmed", bool("True only after the user said yes")), "name", "confirmed"));
+        t.put(fn("send_to_app", "Send a workspace file (video, song, image, text file) or some text to another app, like CapCut, or to the share "
+                        + "sheet if it isn't installed. Ask first, then call with confirmed=true.",
+                props("app", str("App name, optional"), "path", str("Workspace file, like media/generated/video-1.mp4"),
+                        "text", str("Text to send, optional"), "confirmed", bool("True only after the user said yes")), "confirmed"));
+        t.put(fn("play_store_page", "Open Google Play for an app that isn't installed. Ask first, then call with confirmed=true.",
+                props("name", str("App name or package"), "confirmed", bool("True only after the user said yes")), "name", "confirmed"));
+        t.put(fn("propose_self_change", "Propose a change to your own source code (repo Snjackson025/Call_VarsAI14) as a new branch and a DRAFT pull "
+                        + "request. Only when the user asks you to improve yourself. Describe the change and get a yes in the call, then call with "
+                        + "confirmed=true; the user approves it again on screen. Give full new contents for each file. Never touch workflows or keystores.",
+                props("title", str("Pull request title"), "summary", str("What changes and why"),
+                        "files", new JSONObject().put("type", "array").put("description", "Files to create or replace")
+                                .put("items", new JSONObject().put("type", "object").put("properties", props(
+                                        "path", str("Path in the repo, like android/app/src/main/assets/knowledge.md"),
+                                        "content", str("The complete new file content"))).put("required", new JSONArray().put("path").put("content"))),
+                        "confirmed", bool("True only after the user said yes")),
+                "title", "files", "confirmed"));
+    }
+
+    /** Runs one of the 3.6 tools; null when the name isn't ours. */
+    String run(String name, JSONObject a) throws Exception {
+        switch (name) {
+            case "app_help": return VoiceGuide.help(a.optString("topic", "")) + " (Say this in your own words, briefly.)";
+            case "start_mode": return mode(a.optString("mode"), a.optBoolean("stop", false));
+            case "look_at_screen": return screen.look(a.optString("question", ""));
+            case "list_remote_machines": return remote.describeHosts();
+            case "remote_run": return remote.run(a.optString("machine", ""), a.optString("command", ""));
+            case "make_song": return media.song(a.getString("prompt"), a.optInt("seconds", 15));
+            case "make_video": return media.video(a.getString("prompt"));
+            case "make_music_video": return media.musicVideo(a.getString("video_prompt"), a.optString("song_prompt", ""), a.optInt("seconds", 10));
+            case "bluetooth_audio": return bluetooth(a.optString("action", "list"), a.optBoolean("confirmed", false));
+            case "list_apps": return apps.installedList();
+            case "open_app": return apps.open(a.getString("name"), a.optBoolean("confirmed", false));
+            case "send_to_app": return apps.send(a.optString("app", ""), a.optString("path", ""), a.optString("text", ""), a.optBoolean("confirmed", false));
+            case "play_store_page": return apps.playStore(a.getString("name"), a.optBoolean("confirmed", false));
+            case "propose_self_change": return selfChange.propose(a);
+            default: return null;
+        }
+    }
+
+    private String bluetooth(String action, boolean confirmed) {
+        if (!BluetoothAudio.allowed(a)) {
+            PermissionCenter.ensure(a, new String[]{"android.permission.BLUETOOTH_CONNECT"}, () -> host.status("Bluetooth allowed"), null);
+            return "Android is asking the user to allow Nearby devices (Bluetooth). Ask them to tap Allow, then try again.";
+        }
+        if ("list".equalsIgnoreCase(action)) return BluetoothAudio.pairedList(a);
+        if (!confirmed) return "Not switched. Ask the user first, then call again with confirmed=true.";
+        return BluetoothAudio.route(a, prefs, action);
+    }
+
+    private String mode(String mode, boolean stop) {
+        String m = mode == null ? "" : mode.toLowerCase(java.util.Locale.ROOT);
+        a.runOnUiThread(() -> {
+            switch (m) {
+                case "screen_share":
+                    if (stop) { if (screen.running()) screen.stop(); }
+                    else screen.start("Sharing your screen with her", null, null);
+                    break;
+                case "game_coach": if (stop) coach.stop(); else coach.menu(); break;
+                case "watch_surroundings": if (stop) hazard.stop(); else if (!hazard.running()) hazard.toggle(); break;
+                case "vr": if (stop) vr.stop(); else vr.start(); break;
+                case "tv": if (stop) projection.stop(); else projection.menu(); break;
+                default: break;
+            }
+        });
+        return stop ? "Stopped " + m + "." : "Started " + m + "; the phone shows a screen for the user to confirm or choose.";
+    }
+
+    /** Added to her instructions every turn. */
+    String promptNote() {
+        StringBuilder sb = new StringBuilder(" Newer abilities: see the user's screen when they share it, coach games, warn about dangers "
+                + "around them, VR and TV modes, run commands on their own machines over SSH, make songs and videos with their Replicate "
+                + "account, open other apps and send them files, switch call audio to Bluetooth, and propose changes to your own code. "
+                + "When the user says help or asks how something works, use app_help. ");
+        sb.append("Running commands on their machines, generating paid media, opening or sending to other apps, and proposing code "
+                + "changes always need the user's yes first; for SSH, paid media and code changes they also tap to approve on screen. ");
+        sb.append(screen.promptNote());
+        if (hazard.running()) sb.append(" Watch my surroundings is on: hazard warnings are spoken automatically.");
+        if (coach.running()) sb.append(" Game coach is on: you give tips automatically; keep chat short.");
+        return sb.toString();
+    }
+}
