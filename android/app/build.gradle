@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'com.snjackson.callvars'
-    compileSdk 34
+    compileSdk 36
 
     signingConfigs {
         // Fixed debug key so every build installs over the last one.
@@ -15,10 +15,16 @@ android {
             keyPassword 'android'
         }
     }
+    buildTypes {
+        release {
+            // Left unsigned here; the Play upload key signs the bundle outside the repo.
+            minifyEnabled false
+        }
+    }
     defaultConfig {
         applicationId 'com.snjackson.callvars'
         minSdk 26
-        targetSdk 34
+        targetSdk 36
         versionCode 10
         versionName '3.5'
         externalNativeBuild {
