@@ -1,0 +1,37 @@
+name: Play Store bundle
+
+on:
+  push:
+    branches: [ master, play-store-build ]
+    paths: [ 'android/**', '.github/workflows/play-bundle.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: Build phone APK check and release bundle (unsigned)
+        run: gradle -p android assembleDebug bundleRelease --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Call_VarsAI14-release-aab
+          path: android/app/build/outputs/bundle/release/*.aab
+      - name: Share the unsigned bundle for signing
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: play-bundle-unsigned
+          name: Play bundle (unsigned, for signing)
+          prerelease: true
+          files: android/app/build/outputs/bundle/release/*.aab
+          body: Unsigned release bundle. It gets signed with the private upload key before it goes to Google Play. Not for installing.
