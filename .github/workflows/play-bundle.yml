@@ -2,7 +2,7 @@ name: Play Store bundle
 
 on:
   push:
-    branches: [ master, play-store-build, v3.6-features, v3.7-listen, v3.8-cams, v3.9-glasses, v4.0-store ]
+    branches: [ master, play-store-build, v3.6-features, v3.7-listen, v3.8-cams, v3.9-glasses, v4.0-store, play-share ]
     paths: [ 'android/**', '.github/workflows/play-bundle.yml' ]
   workflow_dispatch:
 
@@ -22,7 +22,7 @@ jobs:
         with:
           gradle-version: '8.11.1'
       - name: Build phone APK check and release bundle (unsigned)
-        run: gradle -p android assembleDebug bundleRelease --no-daemon --stacktrace
+        run: gradle -p android assembleDebug bundleRelease assembleRelease --no-daemon --stacktrace
       - name: Phone APK for testing (artifact only)
         uses: actions/upload-artifact@v4
         with:
@@ -32,8 +32,12 @@ jobs:
         with:
           name: Call_VarsAI14-release-aab
           path: android/app/build/outputs/bundle/release/*.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Call_VarsAI14-release-apk-unsigned
+          path: android/app/build/outputs/apk/release/*.apk
       - name: Share the unsigned bundle for signing
-        if: github.ref != 'refs/heads/v3.7-listen' && github.ref != 'refs/heads/v3.8-cams' && github.ref != 'refs/heads/v3.9-glasses' && github.ref != 'refs/heads/v4.0-store'
+        if: github.ref != 'refs/heads/v3.7-listen' && github.ref != 'refs/heads/v3.8-cams' && github.ref != 'refs/heads/v3.9-glasses' && github.ref != 'refs/heads/v4.0-store' && github.ref != 'refs/heads/play-share'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: play-bundle-unsigned
