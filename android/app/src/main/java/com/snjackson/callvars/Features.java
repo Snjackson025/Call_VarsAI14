@@ -60,6 +60,8 @@ final class Features {
     final VoiceGuide guide;
     final VrMode vr;
     final Projection projection;
+    /** 3.7: always listening, voice lock, tell any app, default assistant. */
+    final Listening listening;
     private final SelfChange selfChange;
 
     Features(Activity a, Host host) {
@@ -78,6 +80,7 @@ final class Features {
         hazard = new HazardWatch(a, host, prefs, camera);
         coach = new GameCoach(a, host, screen, camera);
         apps = new AppConnector(a, host.tools());
+        listening = new Listening(a, host, apps);
         media = new MediaGen(a, host, prefs);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
@@ -125,6 +128,7 @@ final class Features {
     // ---------- Settings section; returns what Save should do ----------
 
     Runnable settingsSection(LinearLayout form) {
+        Runnable saveListening = listening.settingsSection(form);
         Ui.header(form, "Permissions and updates");
         Ui.note(form, "Version " + Updater.version(a) + (updater.fromPlay() ? " from Google Play." : " (not from Google Play; updates come from GitHub releases)."));
         form.addView(Ui.buttonRow(a,
@@ -157,6 +161,7 @@ final class Features {
                 Ui.pill(a, "Help", 0xFF8E8E93, v -> guide.speakHelp(VoiceGuide.HELP_OVERVIEW))));
 
         return () -> {
+            saveListening.run();
             SecureStore.get(a).edit().putString("replicate_token", token.getText().toString().trim()).apply();
             prefs.edit().putString("replicate_music_model", music.getText().toString().trim())
                     .putString("replicate_video_model", video.getText().toString().trim()).apply();
@@ -166,7 +171,8 @@ final class Features {
     // ---------- Results and permissions ----------
 
     boolean onActivityResult(int request, int result, Intent data) {
-        return backup.onResult(request, result, data) || screen.onResult(request, result, data) || request == Updater.REQUEST;
+        return backup.onResult(request, result, data) || screen.onResult(request, result, data) || listening.onResult(request, result, data)
+                || request == Updater.REQUEST;
     }
 
     void onDestroy() {
@@ -214,6 +220,7 @@ final class Features {
                         "text", str("Text to send, optional"), "confirmed", bool("True only after the user said yes")), "confirmed"));
         t.put(fn("play_store_page", "Open Google Play for an app that isn't installed. Ask first, then call with confirmed=true.",
                 props("name", str("App name or package"), "confirmed", bool("True only after the user said yes")), "name", "confirmed"));
+        listening.schema(t);
         t.put(fn("propose_self_change", "Propose a change to your own source code (repo Snjackson025/Call_VarsAI14) as a new branch and a DRAFT pull "
                         + "request. Only when the user asks you to improve yourself. Describe the change and get a yes in the call, then call with "
                         + "confirmed=true; the user approves it again on screen. Give full new contents for each file. Never touch workflows or keystores.",
@@ -243,7 +250,7 @@ final class Features {
             case "send_to_app": return apps.send(a.optString("app", ""), a.optString("path", ""), a.optString("text", ""), a.optBoolean("confirmed", false));
             case "play_store_page": return apps.playStore(a.getString("name"), a.optBoolean("confirmed", false));
             case "propose_self_change": return selfChange.propose(a);
-            default: return null;
+            default: return listening.run(name, a);
         }
     }
 
@@ -284,8 +291,9 @@ final class Features {
         sb.append("Running commands on their machines, generating paid media, opening or sending to other apps, and proposing code "
                 + "changes always need the user's yes first; for SSH, paid media and code changes they also tap to approve on screen. ");
         sb.append(screen.promptNote());
+        sb.append(listening.promptNote());
         if (hazard.running()) sb.append(" Watch my surroundings is on: hazard warnings are spoken automatically.");
-        if (coach.running()) sb.append(" Game coach is on: you give tips automatically; keep chat short.");
+        if (coach.running()) sb.append(" Game coach is on: you give tips automatically, and you can still hear the user while their game is in front; keep chat short.");
         return sb.toString();
     }
 }

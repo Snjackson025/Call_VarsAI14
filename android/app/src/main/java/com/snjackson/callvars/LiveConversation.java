@@ -73,6 +73,30 @@ final class LiveConversation {
     /** Until this time, the mic is ignored so her own "mm-hm" isn't taken for you talking. */
     private volatile long echoUntil = 0;
 
+    // ---- 3.7: voice lock, spoken commands, wake-word calls that end on their own ----
+    /** Voice lock: returns false for speech that isn't the enrolled user's (null = everyone). */
+    private volatile java.util.function.Predicate<short[]> speakerGate;
+    /** Spoken commands handled on the phone before the AI (returns her reply, or null to pass through). */
+    private volatile java.util.function.Function<String, String> interceptor;
+    /** Called once each time a running conversation stops. */
+    private volatile Runnable onStopped;
+    /** When above 0, the conversation ends after this long with nobody talking (wake-word calls). */
+    private volatile long autoEndMs;
+    private volatile long lastActivity;
+
+    void setSpeakerGate(java.util.function.Predicate<short[]> gate) { speakerGate = gate; }
+    void setInterceptor(java.util.function.Function<String, String> f) { interceptor = f; }
+    void setOnStopped(Runnable r) { onStopped = r; }
+    /** Ends the conversation after ms of quiet (0 = never), for calls started by the wake word. */
+    void setAutoEnd(long ms) { autoEndMs = ms; lastActivity = System.currentTimeMillis(); }
+
+    private void touch() { lastActivity = System.currentTimeMillis(); }
+
+    private boolean idleTooLong() {
+        long ms = autoEndMs;
+        return ms > 0 && !replying && System.currentTimeMillis() - lastActivity > ms;
+    }
+
     void setVolume(float v, boolean useBackchannels) { volume = Math.max(0f, Math.min(1f, v)); backchannels = useBackchannels; }
 
     LiveConversation(Context ctx, Avatar face, Ui ui, AiClient ai, String name) {
@@ -226,20 +250,26 @@ final class LiveConversation {
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, "preview");
     }
 
-    void start() {
+    void start() { start(null); }
+
+    /** Starts the call; greeting replaces her usual hello (e.g. a short "Yes?" after the wake word). */
+    void start(String greeting) {
         if (running) return;
         running = true;
+        touch();
         AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
         am.setMode(AudioManager.MODE_IN_COMMUNICATION);
         if (!BluetoothAudio.applyPreferred(ctx, ctx.getSharedPreferences("callvars", Context.MODE_PRIVATE)))
             am.setSpeakerphoneOn(!am.isWiredHeadsetOn());
-        say("Hey, I'm " + name + ". What's on your mind?");
+        say(greeting != null ? greeting : "Hey, I'm " + name + ". What's on your mind?");
         if (ai.configured()) startFullDuplex();
         else { ui.status("Turn-taking mode (add an AI key in Settings for full duplex)"); main.postDelayed(this::listenOnce, 2500); }
     }
 
     void stop() {
+        boolean was = running;
         running = false;
+        autoEndMs = 0;
         generation.incrementAndGet();
         stopSpeaking();
         if (recognizer != null) { recognizer.destroy(); recognizer = null; }
@@ -251,6 +281,8 @@ final class LiveConversation {
         face.setTalking(false);
         face.setMood(FaceView.IDLE);
         ui.status("Tap Call to start");
+        Runnable r = onStopped;
+        if (was && r != null) r.run();
     }
 
     void shutdown() {
@@ -287,6 +319,7 @@ final class LiveConversation {
         currentReply = text;
         buildCaptions(text);
         spokenChars = 0;
+        touch();
         replying = true;
         face.setMood(FaceView.SPEAKING);
         face.setTalking(true);
@@ -422,6 +455,7 @@ final class LiveConversation {
         }
 
         private void finished() {
+            touch();
             spokenChars = currentReply.length();
             replying = false;
             main.postDelayed(() -> { if (!replying) ui.liveCaption(""); }, 900);
@@ -453,14 +487,7 @@ final class LiveConversation {
             main.post(() -> ui.status("Microphone unavailable"));
             return;
         }
-        if (AcousticEchoCanceler.isAvailable()) {
-            AcousticEchoCanceler aec = AcousticEchoCanceler.create(rec.getAudioSessionId());
-            if (aec != null) aec.setEnabled(true);
-        }
-        if (NoiseSuppressor.isAvailable()) {
-            NoiseSuppressor ns = NoiseSuppressor.create(rec.getAudioSessionId());
-            if (ns != null) ns.setEnabled(true);
-        }
+        VoiceLock.effects(rec.getAudioSessionId());   // noise suppressor, echo canceler, automatic gain control
         TurnTaker turns = new TurnTaker();
         short[] frame = new short[320];
         rec.startRecording();
@@ -470,8 +497,10 @@ final class LiveConversation {
             if (!replying && (System.currentTimeMillis() < echoUntil || speaking()))
                 java.util.Arrays.fill(frame, 0, n, (short) 0);   // her own little sounds, not you
             int e = turns.feed(frame, n, replying);
+            if (e == TurnTaker.NONE && idleTooLong()) { main.post(this::stop); break; }
             switch (e) {
                 case TurnTaker.USER_STARTED:
+                    touch();
                     main.post(() -> face.setMood(FaceView.LISTENING));
                     break;
                 case TurnTaker.BARGE_IN: {
@@ -504,6 +533,12 @@ final class LiveConversation {
     }
 
     private void handleTurn(short[] pcm, int gen, TurnTaker turns) {
+        java.util.function.Predicate<short[]> gate = speakerGate;
+        if (gate != null && !gate.test(pcm)) {
+            main.post(() -> { ui.status("Not the enrolled voice, so I ignored it"); face.setMood(FaceView.LISTENING); });
+            return;
+        }
+        touch();
         String heard;
         try {
             heard = ai.transcribe(AiClient.wav(pcm, TurnTaker.SAMPLE_RATE));
@@ -526,6 +561,14 @@ final class LiveConversation {
             if (gen == generation.get() && !replying && running) backchannel(FILLERS[rnd.nextInt(FILLERS.length)]);
         }, 2500);
 
+        java.util.function.Function<String, String> cmd = interceptor;
+        String local = null;
+        if (cmd != null) try { local = cmd.apply(heard); } catch (Exception ignored) { }
+        if (local != null) {
+            String l = local;
+            main.post(() -> { ui.caption(name, l); say(l); });
+            return;
+        }
         String reply = ai.hasAttachments() ? "" : NativeEngine.solve(heard);
         if (reply.isEmpty()) {
             if (!ai.configured()) reply = "I heard you say: " + heard + ". Add an AI key in Settings and I can really talk.";
@@ -558,13 +601,17 @@ final class LiveConversation {
                 @Override public void onRmsChanged(float v) {}
                 @Override public void onBufferReceived(byte[] b) {}
                 @Override public void onEndOfSpeech() { face.nod(); face.setMood(FaceView.THINKING); }
-                @Override public void onError(int error) { if (running && !replying) main.postDelayed(LiveConversation.this::listenOnce, 400); }
+                @Override public void onError(int error) {
+                    if (running && idleTooLong()) { stop(); return; }
+                    if (running && !replying) main.postDelayed(LiveConversation.this::listenOnce, 400);
+                }
                 @Override public void onPartialResults(Bundle b) { if (rnd.nextInt(4) == 0) face.nod(); }
                 @Override public void onEvent(int t, Bundle b) {}
                 @Override public void onResults(Bundle b) {
                     ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (r == null || r.isEmpty()) { listenOnce(); return; }
                     String heard = r.get(0);
+                    touch();
                     int gen = generation.incrementAndGet();
                     worker.execute(() -> answer(heard, gen));
                 }

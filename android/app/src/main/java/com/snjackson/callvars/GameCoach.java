@@ -57,7 +57,8 @@ final class GameCoach {
         game = g;
         viaCamera = false;
         on = true;
-        screen.start("Game coach is watching your screen", this::frame, () -> { on = false; host.banner("coach", null, null); });
+        ListenService.hold(a, "coach", true);   // keeps the mic open while the game is in front (microphone foreground service)
+        screen.start("Game coach is watching your screen", this::frame, () -> { on = false; ListenService.hold(a, "coach", false); host.banner("coach", null, null); });
         host.banner("coach", "🎮 Game coach (phone) · switch to your game", this::stop);
     }
 
@@ -67,6 +68,7 @@ final class GameCoach {
             game = g;
             viaCamera = true;
             on = true;
+            ListenService.hold(a, "coach", true);
             host.setSelfCamera(false);
             camera.start(6000, this::frame, err -> a.runOnUiThread(() -> { stop(); Toast.makeText(a, "Camera error: " + err, Toast.LENGTH_LONG).show(); }));
             host.banner("coach", "🎮 Game coach · point the back camera at the TV", this::stop);
@@ -77,6 +79,7 @@ final class GameCoach {
     void stop() {
         if (!on) return;
         on = false;
+        ListenService.hold(a, "coach", false);
         if (viaCamera) { camera.stop(); host.setSelfCamera(true); }
         else if (screen.running()) screen.stop();
         host.banner("coach", null, null);

@@ -3,12 +3,16 @@ package com.snjackson.callvars;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 
 import androidx.core.content.FileProvider;
+
+import org.json.JSONObject;
 
 import java.io.File;
 import java.util.HashMap;
@@ -56,28 +60,168 @@ final class AppConnector {
         this.tools = tools;
     }
 
-    /** Installed launcher apps whose label matches, best first. Returns null when none. */
+    /** Lower case, letters and digits only: "AiXcore", "AIX Core" and "aixcore" all become "aixcore"; "Yo Yo" is "yoyo". */
+    static String key(String s) {
+        return s == null ? "" : s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+    }
+
+    // ---------- 3.7: shortcuts the user saves ("Yo Yo" -> the app they picked) ----------
+
+    private SharedPreferences prefs() { return a.getSharedPreferences("callvars", Context.MODE_PRIVATE); }
+
+    /** Saved shortcuts: spoken name -> package. */
+    Map<String, String> aliases() {
+        Map<String, String> out = new java.util.TreeMap<>();
+        try {
+            JSONObject o = new JSONObject(prefs().getString("app_aliases", "{}"));
+            java.util.Iterator<String> it = o.keys();
+            while (it.hasNext()) { String k = it.next(); out.put(k, o.getString(k)); }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    void setAlias(String spoken, String pkg) {
+        try {
+            JSONObject o = new JSONObject(prefs().getString("app_aliases", "{}"));
+            if (pkg == null) o.remove(spoken); else o.put(spoken.trim(), pkg);
+            prefs().edit().putString("app_aliases", o.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private String aliasPackage(String name) {
+        String want = key(name);
+        for (Map.Entry<String, String> e : aliases().entrySet()) if (key(e.getKey()).equals(want)) return e.getValue();
+        return null;
+    }
+
+    /** Installed launcher apps whose label matches, best first: saved shortcut, package, exact, prefix, contains, then fuzzy. */
     private ResolveInfo find(String name) {
         String want = name == null ? "" : name.toLowerCase(Locale.ROOT).trim();
         if (want.isEmpty()) return null;
+        String wantKey = key(want);
         PackageManager pm = a.getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> apps = pm.queryIntentActivities(main, 0);
         ResolveInfo best = null;
         int bestScore = 0;
         String knownPkg = KNOWN.get(want);
+        String aliasPkg = aliasPackage(want);
         for (ResolveInfo r : apps) {
             String label = String.valueOf(r.loadLabel(pm)).toLowerCase(Locale.ROOT);
+            String labelKey = key(label);
             String pkg = r.activityInfo.packageName;
             int score = 0;
-            if (pkg.equals(want) || pkg.equals(knownPkg)) score = 100;
+            if (pkg.equals(aliasPkg)) score = 120;
+            else if (pkg.equals(want) || pkg.equals(knownPkg)) score = 100;
             else if (label.equals(want)) score = 90;
-            else if (label.startsWith(want)) score = 70;
-            else if (label.contains(want)) score = 50;
+            else if (!wantKey.isEmpty() && labelKey.equals(wantKey)) score = 85;
+            else if (label.startsWith(want) || (!wantKey.isEmpty() && labelKey.startsWith(wantKey))) score = 70;
+            else if (label.contains(want) || (wantKey.length() > 2 && labelKey.contains(wantKey))) score = 50;
             else if (want.contains(label) && label.length() > 3) score = 30;
+            else if (wantKey.length() > 3 && labelKey.length() > 2) {
+                double sim = WakeWord.similarity(labelKey, wantKey);
+                if (sim >= 0.75) score = (int) (20 + 20 * sim);   // 35..40: "Yoyo" for "Yo-Yo", "AIXCor" for "AIXCore"
+            }
             if (score > bestScore) { bestScore = score; best = r; }
         }
         return best;
+    }
+
+    /** All launcher apps as label -> package, sorted by label, for picking a shortcut. */
+    java.util.TreeMap<String, String> launcherApps() {
+        PackageManager pm = a.getPackageManager();
+        java.util.TreeMap<String, String> out = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
+            if (r.activityInfo.packageName.equals(a.getPackageName())) continue;
+            out.put(String.valueOf(r.loadLabel(pm)), r.activityInfo.packageName);
+        }
+        return out;
+    }
+
+    /** Settings > App shortcuts: list, add ("Yo Yo" -> a chosen app) and remove. */
+    void shortcutsDialog() {
+        Map<String, String> al = aliases();
+        java.util.List<String> rows = new java.util.ArrayList<>();
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        PackageManager pm = a.getPackageManager();
+        for (Map.Entry<String, String> e : al.entrySet()) {
+            String label = e.getValue();
+            try { label = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(e.getValue(), 0))); } catch (Exception ignored) { }
+            rows.add("\u201C" + e.getKey() + "\u201D \u2192 " + label + "   (tap to remove)");
+            keys.add(e.getKey());
+        }
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(a).setTitle("App shortcuts")
+                .setPositiveButton("Add shortcut", (d, w) -> addShortcut())
+                .setNegativeButton("Close", null);
+        if (rows.isEmpty()) b.setMessage("Say a name, she opens the app you pick. For example \u201CYo Yo\u201D or \u201CAIXCore\u201D \u2192 the app on your phone.");
+        else b.setItems(rows.toArray(new String[0]), (d, w) -> {
+            setAlias(keys.get(w), null);
+            shortcutsDialog();
+        });
+        b.show();
+    }
+
+    private void addShortcut() {
+        android.widget.EditText name = new android.widget.EditText(a);
+        name.setSingleLine(true);
+        name.setHint("What you'll say, like Yo Yo");
+        android.widget.FrameLayout box = new android.widget.FrameLayout(a);
+        int p = Ui.dp(a, 20);
+        box.setPadding(p, 0, p, 0);
+        box.addView(name);
+        new android.app.AlertDialog.Builder(a).setTitle("New shortcut").setView(box)
+                .setPositiveButton("Pick the app", (d, w) -> {
+                    String spoken = name.getText().toString().trim();
+                    if (spoken.isEmpty()) return;
+                    java.util.TreeMap<String, String> apps = launcherApps();
+                    String[] labels = apps.keySet().toArray(new String[0]);
+                    new android.app.AlertDialog.Builder(a).setTitle("\u201C" + spoken + "\u201D opens...")
+                            .setItems(labels, (d2, w2) -> {
+                                setAlias(spoken, apps.get(labels[w2]));
+                                shortcutsDialog();
+                            }).show();
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    /**
+     * tell_app: hands a message to an app. ACTION_SEND aimed at its package when it accepts text, else
+     * ACTION_PROCESS_TEXT when it offers that, else opens the app with the message copied, ready to paste.
+     */
+    String tell(String app, String message, boolean confirmed) {
+        if (message == null || message.trim().isEmpty()) return "What should I tell " + app + "?";
+        if (!confirmed) return "Not sent. Read the message to the user, say it goes to " + app + ", get a yes, then call again with confirmed=true.";
+        ResolveInfo r = find(app);
+        if (r == null) return app + " isn't installed (or I can't find it by that name). Offer list_apps, a saved shortcut in Settings, or play_store_page.";
+        PackageManager pm = a.getPackageManager();
+        String pkg = r.activityInfo.packageName;
+        String label = String.valueOf(r.loadLabel(pm));
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message).setPackage(pkg);
+        if (!pm.queryIntentActivities(send, 0).isEmpty()) {
+            launch(send);
+            return "Handed the message to " + label + " (its share screen is open). The user may need to tap Send there.";
+        }
+        Intent process = new Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+                .putExtra(Intent.EXTRA_PROCESS_TEXT, message).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true).setPackage(pkg);
+        if (!pm.queryIntentActivities(process, 0).isEmpty()) {
+            launch(process);
+            return "Handed the message to " + label + " through its text action.";
+        }
+        Intent open = pm.getLaunchIntentForPackage(pkg);
+        a.runOnUiThread(() -> {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Message for " + label, message));
+        });
+        if (open == null) return label + " can't be opened, but the message is copied: it's pasted-ready.";
+        launch(open);
+        return "Opened " + label + " and copied the message. Tell the user it's pasted-ready: long-press the message box and tap Paste.";
+    }
+
+    private void launch(Intent i) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        a.runOnUiThread(() -> {
+            try { a.startActivity(i); } catch (Exception ignored) { }
+        });
     }
 
     String installedList() {

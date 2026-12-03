@@ -14,6 +14,41 @@ A FaceTime-style live call with an Emma-style AI:
 - **Code workspace**: she writes files, runs JavaScript to test them, and opens HTML she builds full screen.
 - It asks before sending email, adding events, filing issues or committing files.
 
+## New in 3.7
+
+Still Play-Store-safe: no Accessibility service, no QUERY_ALL_PACKAGES, no input injection, and she still asks before
+acting for you. Speech models are downloaded as data (never code) into the app's own storage.
+
+1. **Always listening (like Alexa)**: **Settings > Always listening** (off until you turn it on; asks for the
+   microphone and notifications then). Say the wake phrase, default **"Hey Call Vars"** (change it under *Wake phrase*),
+   and she answers with "Yes?" and a normal live conversation; after 30 seconds of quiet she goes back to waiting for the
+   phrase. It runs as a foreground service of type *microphone* with a notification that has **Mute** and **Stop**.
+   The wake phrase is heard on the phone by the free, offline [Vosk](https://alphacephei.com/vosk/) small English model
+   (about 40 MB, downloaded once; the recognizer only listens for the phrase), with Android's speech recognizer as the
+   fallback if the model can't load. After a restart it comes back only if you turned it on: Android 11+ doesn't let a
+   service started at boot use the microphone, so there you get a **Tap to resume listening** notification instead.
+   When the app is in the background she starts talking right away; if Android has closed the app, a "Tap to talk"
+   notification appears. Battery: an always-open mic uses some battery all day, so mute it when you don't need her.
+   The same microphone service lets **Game coach** keep hearing you while the game is in front.
+2. **Voice lock**: **Settings > Voice lock > Teach her my voice** (read three short sentences). Her voice print of you is
+   a Vosk speaker x-vector kept only on this phone (never in backups). With **Only listen to me** on, speech that doesn't
+   match the active voice (cosine similarity; **Voice match strictness** slider) is ignored, for the wake phrase and in
+   calls. Say **"only listen to me"** / **"listen to everyone"**, **"add a new voice"**, or **"switch to Sam's voice"**;
+   or **Choose the active voice** in Settings. The microphone uses the voice-communication source with Android's noise
+   suppressor, echo canceler and automatic gain control.
+3. **Connect to AIXCore, Yo Yo and any app**: "tell AIXCore ..." hands the text to that app with a share intent aimed at
+   it (or its text action, `PROCESS_TEXT`); apps that take neither open with the message copied, ready to paste. "Open
+   Yo Yo" works with close spellings (AiXcore, AIX Core, Yoyo). **Settings > App shortcuts** maps any spoken name to
+   the app you pick. **Make her my assistant** asks Android to make her the default digital assistant (or opens
+   *Default apps > Digital assistant app*), so holding Home or the assistant gesture opens her.
+
+New permissions in 3.7: `FOREGROUND_SERVICE_MICROPHONE`, `RECEIVE_BOOT_COMPLETED` (both listed with what they're for in
+**Settings > Review permissions**). Play Console needs the foreground-service declaration for *microphone* (Always
+listening and Game coach, both started by the user, with a notification and Stop).
+
+Setup you do once: turn on Always listening, teach her your voice if you want voice lock, add shortcuts for app names
+she mishears, and make her your digital assistant if you like.
+
 ## New in 3.6
 
 Everything here is Play-Store-safe: no Accessibility service, no QUERY_ALL_PACKAGES, no installing or running
