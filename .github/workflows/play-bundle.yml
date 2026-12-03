@@ -6,6 +6,9 @@ on:
     paths: [ 'android/**', '.github/workflows/play-bundle.yml' ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   aab:
     runs-on: ubuntu-latest
@@ -24,3 +27,11 @@ jobs:
         with:
           name: Call_VarsAI14-release-aab
           path: android/app/build/outputs/bundle/release/*.aab
+      - name: Share the unsigned bundle for signing
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: play-bundle-unsigned
+          name: Play bundle (unsigned, for signing)
+          prerelease: true
+          files: android/app/build/outputs/bundle/release/*.aab
+          body: Unsigned release bundle. It gets signed with the private upload key before it goes to Google Play. Not for installing.
