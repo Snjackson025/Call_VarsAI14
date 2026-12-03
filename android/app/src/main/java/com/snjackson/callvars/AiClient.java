@@ -96,7 +96,14 @@ final class AiClient {
     interface ToolNotice { void using(String toolName); }
     ToolNotice notice;
 
-    synchronized String ask(String userText) throws Exception {
+    synchronized String ask(String userText) throws Exception { return ask(userText, null); }
+
+    /**
+     * One conversation turn. With onText set (3.9 Response speed), the reply is streamed and each piece of text is handed
+     * over as it arrives, so she can start speaking at the first sentence. Falls back to a normal request when the service
+     * doesn't stream.
+     */
+    synchronized String ask(String userText, java.util.function.Consumer<String> onText) throws Exception {
         int mark = history.size();
         int images = pendingImages.size();
         String fullText = pendingText.length() > 0 ? pendingText + userText : userText;
@@ -114,14 +121,24 @@ final class AiClient {
                         .format(new java.util.Date());
                 messages.put(msg("system", systemPrompt + " Right now it is " + now + "."
                         + (tools != null ? tools.agencyNote() : "")
-                        + (brain != null ? brain.promptSection() : "")));
+                        + (brain != null ? brain.promptSection() : "")
+                        + ResponseSpeed.promptNote()));
                 int from = Math.max(0, history.size() - 40);
                 while (from > 0 && from < history.size() && !"user".equals(history.get(from).optString("role"))) from--;
                 for (int i = from; i < history.size(); i++) messages.put(history.get(i));
-                JSONObject body = new JSONObject().put("model", model).put("messages", messages);
+                String useModel = ResponseSpeed.chatModel(this);
+                JSONObject body = new JSONObject().put("model", useModel).put("messages", messages);
                 if (tools != null) body.put("tools", tools.schema());
-                String response = post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8));
-                JSONObject message = new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+                JSONObject message;
+                try {
+                    message = turn(body, onText);
+                } catch (Exception e) {
+                    String m = String.valueOf(e.getMessage());
+                    if (useModel.equals(model) || !(m.startsWith("HTTP 400") || m.startsWith("HTTP 404"))) throw e;
+                    ResponseSpeed.fastModelBroken = true;   // that model name doesn't work here: use the main model
+                    body.put("model", model);
+                    message = turn(body, onText);
+                }
                 JSONArray calls = message.optJSONArray("tool_calls");
                 if (calls != null && calls.length() > 0 && tools != null) {
                     JSONObject keep = new JSONObject().put("role", "assistant").put("tool_calls", calls);
@@ -150,6 +167,109 @@ final class AiClient {
             while (history.size() > mark) history.remove(history.size() - 1);
             throw e;
         }
+    }
+
+    private volatile boolean noStreaming;
+
+    /** One request of a turn: streamed when onText is set and the service streams, else a normal request. */
+    private JSONObject turn(JSONObject body, java.util.function.Consumer<String> onText) throws Exception {
+        if (onText != null && !noStreaming) {
+            boolean[] spoke = {false};
+            try {
+                return postStream(body, t -> { spoke[0] = true; onText.accept(t); });
+            } catch (Exception e) {
+                if (spoke[0]) throw e;
+                String m = String.valueOf(e.getMessage());
+                if (m.startsWith("HTTP 400") || m.startsWith("HTTP 404")) {
+                    if (m.toLowerCase(java.util.Locale.ROOT).contains("model")) throw e;
+                }
+                noStreaming = true;   // this service doesn't stream; use normal requests from now on
+            }
+        }
+        String response = post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8));
+        JSONObject message = new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        if (onText != null) {
+            JSONArray calls = message.optJSONArray("tool_calls");
+            if ((calls == null || calls.length() == 0) && !message.isNull("content")) onText.accept(message.optString("content", ""));
+        }
+        return message;
+    }
+
+    /** Server-sent events (stream: true): passes text deltas on and rebuilds the full message, tool calls included. */
+    private JSONObject postStream(JSONObject body, java.util.function.Consumer<String> onText) throws Exception {
+        JSONObject req = new JSONObject(body.toString()).put("stream", true);
+        HttpURLConnection c = (HttpURLConnection) new URL(chatUrl).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(120000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Accept", "text/event-stream");
+        c.setRequestProperty("Authorization", "Bearer " + key.trim());
+        try (OutputStream o = c.getOutputStream()) { o.write(req.toString().getBytes(StandardCharsets.UTF_8)); }
+        int code = c.getResponseCode();
+        if (code >= 400) {
+            String text = "";
+            InputStream es = c.getErrorStream();
+            if (es != null) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = es.read(buf)) > 0) out.write(buf, 0, n);
+                es.close();
+                text = out.toString("UTF-8");
+            }
+            throw new Exception("HTTP " + code + ": " + (text.length() > 200 ? text.substring(0, 200) : text));
+        }
+        String ctype = String.valueOf(c.getContentType());
+        StringBuilder content = new StringBuilder();
+        java.util.TreeMap<Integer, JSONObject> calls = new java.util.TreeMap<>();
+        boolean sawEvent = false;
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (!line.startsWith("data:")) continue;
+                String data = line.substring(5).trim();
+                if (data.equals("[DONE]")) break;
+                if (data.isEmpty()) continue;
+                sawEvent = true;
+                JSONArray choices = new JSONObject(data).optJSONArray("choices");
+                if (choices == null || choices.length() == 0) continue;
+                JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
+                if (delta == null) continue;
+                if (!delta.isNull("content")) {
+                    String t = delta.optString("content", "");
+                    if (!t.isEmpty()) { content.append(t); onText.accept(t); }
+                }
+                JSONArray tc = delta.optJSONArray("tool_calls");
+                if (tc != null) for (int i = 0; i < tc.length(); i++) {
+                    JSONObject d = tc.getJSONObject(i);
+                    int idx = d.optInt("index", i);
+                    JSONObject call = calls.get(idx);
+                    if (call == null) {
+                        call = new JSONObject().put("id", "").put("type", "function")
+                                .put("function", new JSONObject().put("name", "").put("arguments", ""));
+                        calls.put(idx, call);
+                    }
+                    if (d.has("id") && !d.isNull("id")) call.put("id", d.getString("id"));
+                    JSONObject f = d.optJSONObject("function");
+                    if (f != null) {
+                        JSONObject cf = call.getJSONObject("function");
+                        if (f.has("name") && !f.isNull("name")) cf.put("name", cf.getString("name") + f.getString("name"));
+                        if (f.has("arguments") && !f.isNull("arguments")) cf.put("arguments", cf.getString("arguments") + f.getString("arguments"));
+                    }
+                }
+            }
+        }
+        if (!sawEvent) throw new Exception("not a stream (" + ctype + ")");
+        JSONObject message = new JSONObject().put("role", "assistant");
+        message.put("content", content.length() == 0 ? JSONObject.NULL : content.toString());
+        if (!calls.isEmpty()) {
+            JSONArray arr = new JSONArray();
+            for (JSONObject call : calls.values()) arr.put(call);
+            message.put("tool_calls", arr);
+        }
+        return message;
     }
 
     /** After an interruption, keep only what was actually heard of the last reply. */
