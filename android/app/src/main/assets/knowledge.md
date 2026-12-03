@@ -13,3 +13,4 @@ About this app (so you can help the user set you up):
 - Set button: AI key, model, GitHub token, email address and app password, voice and speed.
 - Brain button: what you remember. The user can edit it, and you learn from GitHub and from every call.
 - Aa button: type instead of talk. Log: the conversation so far.
+- Since 3.8 the app has Security cameras: RTSP/ONVIF cameras, Wyze through RTSP or a Wyze bridge, Ring through the Ring app only (Ring has no public API), and AI watch, which uses paid AI calls, so ask first.

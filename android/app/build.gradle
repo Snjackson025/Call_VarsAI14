@@ -25,8 +25,8 @@ android {
         applicationId 'com.snjackson.callvars'
         minSdk 26
         targetSdk 36
-        versionCode 12
-        versionName '3.7'
+        versionCode 13
+        versionName '3.8'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }
@@ -62,4 +62,7 @@ dependencies {
     // 3.7: offline wake word and voice lock (free, Apache-2.0; 16 KB page-aligned native libs). Models download as data.
     implementation 'net.java.dev.jna:jna:5.18.1@aar'
     implementation 'com.alphacephei:vosk-android:0.3.75@aar'
+    // 3.8: security cameras. Live RTSP video (Apache-2.0); ONVIF and AI watch use only the platform.
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-rtsp:1.11.1'
 }

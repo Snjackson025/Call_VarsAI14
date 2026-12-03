@@ -96,7 +96,7 @@ final class HazardWatch {
             if (r.equalsIgnoreCase(lastAlert) && now - lastAlertAt < 15000) return;
             lastAlert = r;
             lastAlertAt = now;
-            vibrate();
+            vibrate(a);
             host.announce(r, true);
         } catch (Exception ignored) {
         } finally {
@@ -104,8 +104,9 @@ final class HazardWatch {
         }
     }
 
+    /** The hazard buzz; 3.8 camera watch alerts use it too. */
     @SuppressWarnings("deprecation")
-    private void vibrate() {
+    static void vibrate(Context a) {
         try {
             Vibrator v = Build.VERSION.SDK_INT >= 31
                     ? ((VibratorManager) a.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator()

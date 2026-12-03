@@ -32,14 +32,17 @@ final class PermissionCenter {
             {"Calendar", "Read and add events", Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR},
             {"Photos and videos", "Share pictures and videos with her", "android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO"},
             {"Music and audio", "Share audio files with her", "android.permission.READ_MEDIA_AUDIO"},
-            {"Notifications", "Let her alert you, the screen-sharing and Always listening notices, and Tap to resume listening", "android.permission.POST_NOTIFICATIONS"},
+            {"Notifications", "Let her alert you, camera alerts and the AI watch notice, the screen-sharing and Always listening notices, and Tap to resume listening", "android.permission.POST_NOTIFICATIONS"},
             {"Nearby devices (Bluetooth)", "List your paired headsets and route call audio to one", "android.permission.BLUETOOTH_CONNECT"},
     };
 
     private static final Map<String, String> WHY = new HashMap<>();
     static {
         for (String[] g : GROUPS) for (int i = 2; i < g.length; i++) WHY.put(g[i], g[0] + ": " + g[1]);
-        WHY.put(Manifest.permission.INTERNET, "Network: the AI service, weather, email, GitHub, Replicate, SSH");
+        WHY.put(Manifest.permission.INTERNET, "Network: the AI service, weather, email, GitHub, Replicate, SSH, your security cameras");
+        WHY.put(Manifest.permission.ACCESS_WIFI_STATE, "Security cameras: find ONVIF cameras on your Wi-Fi");
+        WHY.put(Manifest.permission.CHANGE_WIFI_MULTICAST_STATE, "Security cameras: receive the answers when finding ONVIF cameras on your Wi-Fi");
+        WHY.put(Manifest.permission.ACCESS_NETWORK_STATE, "Know whether the phone is online (video player)");
         WHY.put(Manifest.permission.MODIFY_AUDIO_SETTINGS, "Call audio: speaker, earpiece and Bluetooth routing");
         WHY.put(Manifest.permission.VIBRATE, "Vibrate on hazard alerts");
         WHY.put("android.permission.FOREGROUND_SERVICE", "Keep screen sharing and Always listening running while you use other apps");
