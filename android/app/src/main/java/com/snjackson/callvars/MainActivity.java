@@ -67,6 +67,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private Runnable refreshPermissions;
     private final StringBuilder transcript = new StringBuilder();
     private Features features;
+    private Button speedButton;
     private LinearLayout banners;
     private final java.util.Map<String, View> bannerViews = new java.util.HashMap<>();
 
@@ -112,6 +113,15 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(dp(56), dp(40), Gravity.TOP | Gravity.END);
         mp.setMargins(0, dp(22), dp(14), 0);
         root.addView(more, mp);
+
+        // 3.9 Response speed: quick controls on the call screen.
+        ResponseSpeed.load(prefs);
+        speedButton = pill("\u26A1 " + ResponseSpeed.label(), 0x55FFFFFF);
+        speedButton.setTextSize(13);
+        speedButton.setOnClickListener(v -> ResponseSpeed.quickDialog(this, prefs, this::speedChanged));
+        FrameLayout.LayoutParams spl = new FrameLayout.LayoutParams(-2, dp(40), Gravity.TOP | Gravity.END);
+        spl.setMargins(0, dp(22), dp(78), 0);
+        root.addView(speedButton, spl);
 
         // Red bars for anything running (screen sharing, hazard watch, game coach, TV), each with Stop.
         banners = new LinearLayout(this);
@@ -257,6 +267,18 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private void handleLaunch(Intent i) {
         if (i == null || live == null) return;
         String act = i.getAction();
+        // 3.9: "Share to Call_Vars" (photos and videos, for example from the AIXcore glasses app), forwarded by ShareActivity.
+        if (Intent.ACTION_SEND.equals(act) || Intent.ACTION_SEND_MULTIPLE.equals(act)) {
+            i.setAction(Intent.ACTION_MAIN);
+            incomingShare(i, Intent.ACTION_SEND_MULTIPLE.equals(act));
+            return;
+        }
+        String glassesLook = i.getStringExtra(Glasses.EXTRA_LOOK);
+        if (glassesLook != null) {
+            i.removeExtra(Glasses.EXTRA_LOOK);
+            features.glasses.lookAt(Uri.parse(glassesLook));
+            return;
+        }
         boolean wake = i.getBooleanExtra(ListenService.EXTRA_WAKE, false);
         boolean resume = i.getBooleanExtra(ListenService.EXTRA_RESUME, false);
         boolean assist = Intent.ACTION_ASSIST.equals(act) || Intent.ACTION_VOICE_COMMAND.equals(act);
@@ -359,7 +381,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         nameLabel.setText(name);
         live = new LiveConversation(this, this, this, ai, name);
         live.setSpeakerGate(pcm -> VoiceLock.accepts(this, pcm));
-        live.setInterceptor(heard -> features == null ? null : features.listening.intercept(heard));
+        live.setInterceptor(heard -> features == null ? null : features.intercept(heard));
         live.setOnStopped(this::callEnded);
     }
 
@@ -564,11 +586,12 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         if (sel > 0) voice.setSelection(sel);
         form.addView(voice);
         note(form, "AI voices sound most natural and need your AI key. Male voices are listed first.");
-        int[] rate = {Math.round(prefs.getFloat("rate", 1.0f) * 10)};
-        slider(form, "Speaking speed", 15, rate[0] - 5, v -> String.format(java.util.Locale.US, "%.1fx", (v + 5) / 10f), v -> rate[0] = v + 5);
         android.widget.Switch bc = toggleRow(form, "Little reactions while you talk (mm-hm, yeah)", prefs.getBoolean("backchannels", true));
         Button test = pill("Test the voice", 0xFF34C759);
         form.addView(test);
+
+        // 3.9: Response speed (silence wait, presets, streaming, interrupting, speaking speed). Saves as you change it.
+        ResponseSpeed.section(this, form, prefs, this::speedChanged);
 
         // Volume
         header(form, "Volume");
@@ -587,7 +610,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             prefs.edit().putInt("volume", vol[0]).putBoolean("backchannels", bc.isChecked()).apply();
             applyAudioSettings();
             String vn = voice.getSelectedItemPosition() > 0 ? (String) voice.getSelectedItem() : "";
-            live.setVoice(vn, rate[0] / 10f);
+            live.setVoice(vn, ResponseSpeed.rate);
             live.preview("Hi, I'm " + name.getText().toString().trim() + ". This is how I sound.");
         });
 
@@ -646,6 +669,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         EditText key = field(form, "API key (OpenAI-compatible)", prefs.getString("key", ""), true);
         EditText url = field(form, "Chat URL", prefs.getString("url", "https://api.openai.com/v1/chat/completions"), false);
         EditText model = field(form, "Model (a vision model like gpt-4o-mini can see photos)", prefs.getString("model", "gpt-4o-mini"), false);
+        Runnable saveSpeedModels = ResponseSpeed.modelFields(form, prefs);
 
         // Accounts
         header(form, "Accounts");
@@ -684,7 +708,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             String vn = voice.getSelectedItemPosition() > 0 ? (String) voice.getSelectedItem() : "";
             String newName = name.getText().toString().trim().isEmpty() ? "Emma" : name.getText().toString().trim();
             boolean renamed = !newName.equals(prefs.getString("name", "Emma"));
-            float r = rate[0] / 10f;
+            float r = ResponseSpeed.rate;
             prefs.edit()
                     .putString("name", newName)
                     .putString("voice", vn)
@@ -705,6 +729,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                     .putString("mail_host", mailHost.getText().toString().trim().isEmpty() ? "gmail.com" : mailHost.getText().toString().trim())
                     .apply();
             saveFeatures.run();
+            saveSpeedModels.run();
             loadSettings();
             learnGitHub(false);
             live.setVoice(vn, r);
@@ -1010,69 +1035,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         status("Getting it ready...");
         learner.execute(() -> {
             try {
-                String what;
-                if (code == ADD_IMAGE) {
-                    Bitmap bmp = null;
-                    String fname = "photo-" + System.currentTimeMillis() + ".jpg";
-                    if (data.getData() != null) bmp = decodeUri(data.getData(), 1024);
-                    else if (data.getExtras() != null) bmp = (Bitmap) data.getExtras().get("data");
-                    if (bmp == null) throw new Exception("couldn't open that picture");
-                    byte[] jpg = jpeg(bmp, 82);
-                    saveMedia(fname, jpg);
-                    logEntry(new Entry("You", "image", extra, new File(new File(tools.workspace(), "media"), fname).getAbsolutePath()));
-                    ai.attachImage("data:image/jpeg;base64," + android.util.Base64.encodeToString(jpg, android.util.Base64.NO_WRAP));
-                    what = "I'm sharing a photo with you (saved as media/" + fname + ").";
-                } else if (code == ADD_VIDEO) {
-                    Uri uri = data.getData();
-                    String fname = displayName(uri, "video.mp4");
-                    android.media.MediaMetadataRetriever mr = new android.media.MediaMetadataRetriever();
-                    mr.setDataSource(this, uri);
-                    long ms = 0;
-                    try { ms = Long.parseLong(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)); } catch (Exception ignored) {}
-                    int frames = 0;
-                    for (int k = 1; k <= 4; k++) {
-                        Bitmap f = mr.getFrameAtTime(ms * 1000L * (2 * k - 1) / 8, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-                        if (f == null) continue;
-                        ai.attachImage("data:image/jpeg;base64," + android.util.Base64.encodeToString(jpeg(scale(f, 640), 75), android.util.Base64.NO_WRAP));
-                        frames++;
-                    }
-                    mr.release();
-                    byte[] bytes = readUri(uri, 24 * 1024 * 1024);
-                    String heard = "";
-                    if (bytes != null) {
-                        saveMedia(fname, bytes);
-                        if (ai.configured()) {
-                            status("Listening to the video...");
-                            try { heard = ai.transcribeFile(bytes, "video.mp4", "video/mp4"); } catch (Exception ignored) {}
-                        }
-                    }
-                    if (!heard.isEmpty()) ai.attachText("What's said in the video: " + heard);
-                    what = "I'm sharing a video (" + (ms / 1000) + " seconds, " + frames + " frames attached"
-                            + (heard.isEmpty() ? "" : ", with its audio transcribed") + ").";
-                } else if (code == ADD_AUDIO) {
-                    Uri uri = data.getData();
-                    String fname = displayName(uri, "audio.m4a");
-                    byte[] bytes = readUri(uri, 24 * 1024 * 1024);
-                    if (bytes == null) throw new Exception("that audio is over 24 MB");
-                    saveMedia(fname, bytes);
-                    if (!ai.configured()) throw new Exception("add an AI key in Settings so she can listen to audio");
-                    status("Listening to it...");
-                    String mime = getContentResolver().getType(uri);
-                    String heard = ai.transcribeFile(bytes, fname, mime == null ? "audio/mpeg" : mime);
-                    ai.attachText("Transcript of the audio file " + fname + ": " + heard);
-                    what = "I'm sharing an audio recording, " + fname + ".";
-                } else {
-                    Uri uri = data.getData();
-                    String fname = displayName(uri, "file.txt");
-                    byte[] bytes = readUri(uri, 2 * 1024 * 1024);
-                    if (bytes == null) throw new Exception("that file is over 2 MB");
-                    File dest = new File(tools.workspace(), fname);
-                    try (FileOutputStream o = new FileOutputStream(dest)) { o.write(bytes); }
-                    String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
-                    if (text.length() > 30000) text = text.substring(0, 30000) + "\n[truncated]";
-                    ai.attachText("File " + fname + " (saved in your workspace):\n" + text);
-                    what = "I'm sharing a file, " + fname + ".";
-                }
+                Bitmap thumb = null;
+                if (code == ADD_IMAGE && data.getData() == null && data.getExtras() != null) thumb = (Bitmap) data.getExtras().get("data");
+                String what = shareOne(code, data.getData(), thumb, extra, false);
                 String msg = extra.isEmpty() ? what + " Take a look." : what + " " + extra;
                 runOnUiThread(() -> {
                     status("Shared");
@@ -1082,6 +1047,124 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                 status("Couldn't share it: " + e.getMessage());
             }
         });
+    }
+
+    /** 3.9: photos and videos shared from another app (Share > Call_Vars), up to six at a time. */
+    @SuppressWarnings("deprecation")
+    private void incomingShare(Intent i, boolean multiple) {
+        java.util.LinkedHashSet<Uri> uris = new java.util.LinkedHashSet<>();
+        try {
+            if (multiple) {
+                ArrayList<Uri> many = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (many != null) for (Uri u : many) if (u != null) uris.add(u);
+            } else {
+                Uri one = i.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (one != null) uris.add(one);
+            }
+        } catch (Exception ignored) { }
+        if (i.getClipData() != null)
+            for (int k = 0; k < i.getClipData().getItemCount(); k++) {
+                Uri u = i.getClipData().getItemAt(k).getUri();
+                if (u != null) uris.add(u);
+            }
+        if (uris.isEmpty()) { status("Nothing to look at in that share"); return; }
+        String type = i.getType() == null ? "" : i.getType();
+        String referrer = i.getStringExtra(ShareActivity.EXTRA_REFERRER);
+        boolean fromGlasses = Glasses.REFERRER_PKG.equals(referrer) || Glasses.on(this);
+        CharSequence said = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        String extra = said == null ? "" : said.toString().trim();
+        status("Getting it ready...");
+        learner.execute(() -> {
+            StringBuilder what = new StringBuilder();
+            int n = 0;
+            for (Uri u : uris) {
+                if (n >= 6) break;
+                String mime = getContentResolver().getType(u);
+                if (mime == null) mime = type;
+                boolean video = mime.startsWith("video");
+                try {
+                    what.append(shareOne(video ? ADD_VIDEO : ADD_IMAGE, u, null, extra, fromGlasses)).append(' ');
+                    n++;
+                } catch (Exception e) {
+                    what.append("(One item couldn't be opened: ").append(e.getMessage()).append(".) ");
+                }
+            }
+            if (n == 0) { status("Couldn't open what was shared"); return; }
+            String src = Glasses.REFERRER_PKG.equals(referrer) ? " from my smart glasses (AIXcore)" : fromGlasses ? " (probably from my smart glasses)" : "";
+            String msg = what.toString().trim() + (src.isEmpty() ? "" : " It came" + src + ", so it's what I was looking at.")
+                    + (extra.isEmpty() ? " Describe it briefly and tell me anything useful." : " " + extra);
+            runOnUiThread(() -> {
+                status("Shared");
+                live.typed(msg);
+            });
+        });
+    }
+
+    /** Prepares one photo or video for her (saved to her workspace, attached to the next message); returns what to tell her. */
+    private String shareOne(int code, Uri uri, Bitmap thumb, String extra, boolean fromGlasses) throws Exception {
+        String what;
+        if (code == ADD_IMAGE) {
+            Bitmap bmp = thumb;
+            String fname = "photo-" + System.currentTimeMillis() + ".jpg";
+            if (uri != null) bmp = decodeUri(uri, 1024);
+            if (bmp == null) throw new Exception("couldn't open that picture");
+            byte[] jpg = jpeg(bmp, 82);
+            saveMedia(fname, jpg);
+            File saved = new File(new File(tools.workspace(), "media"), fname);
+            logEntry(new Entry("You", "image", extra, saved.getAbsolutePath()));
+            ai.attachImage("data:image/jpeg;base64," + android.util.Base64.encodeToString(jpg, android.util.Base64.NO_WRAP));
+            if (fromGlasses) Glasses.noteMedia(this, Uri.fromFile(saved).toString(), false);
+            what = "I'm sharing a photo with you (saved as media/" + fname + ").";
+        } else if (code == ADD_VIDEO) {
+            String fname = displayName(uri, "video.mp4");
+            android.media.MediaMetadataRetriever mr = new android.media.MediaMetadataRetriever();
+            mr.setDataSource(this, uri);
+            long ms = 0;
+            try { ms = Long.parseLong(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)); } catch (Exception ignored) {}
+            int frames = 0;
+            for (int k = 1; k <= 4; k++) {
+                Bitmap f = mr.getFrameAtTime(ms * 1000L * (2 * k - 1) / 8, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (f == null) continue;
+                ai.attachImage("data:image/jpeg;base64," + android.util.Base64.encodeToString(jpeg(scale(f, 640), 75), android.util.Base64.NO_WRAP));
+                frames++;
+            }
+            mr.release();
+            byte[] bytes = readUri(uri, 24 * 1024 * 1024);
+            String heard = "";
+            if (bytes != null) {
+                saveMedia(fname, bytes);
+                if (fromGlasses) Glasses.noteMedia(this, Uri.fromFile(new File(new File(tools.workspace(), "media"), fname)).toString(), true);
+                if (ai.configured()) {
+                    status("Listening to the video...");
+                    try { heard = ai.transcribeFile(bytes, "video.mp4", "video/mp4"); } catch (Exception ignored) {}
+                }
+            }
+            if (!heard.isEmpty()) ai.attachText("What's said in the video: " + heard);
+            what = "I'm sharing a video (" + (ms / 1000) + " seconds, " + frames + " frames attached"
+                    + (heard.isEmpty() ? "" : ", with its audio transcribed") + ").";
+        } else if (code == ADD_AUDIO) {
+            String fname = displayName(uri, "audio.m4a");
+            byte[] bytes = readUri(uri, 24 * 1024 * 1024);
+            if (bytes == null) throw new Exception("that audio is over 24 MB");
+            saveMedia(fname, bytes);
+            if (!ai.configured()) throw new Exception("add an AI key in Settings so she can listen to audio");
+            status("Listening to it...");
+            String mime = getContentResolver().getType(uri);
+            String heard = ai.transcribeFile(bytes, fname, mime == null ? "audio/mpeg" : mime);
+            ai.attachText("Transcript of the audio file " + fname + ": " + heard);
+            what = "I'm sharing an audio recording, " + fname + ".";
+        } else {
+            String fname = displayName(uri, "file.txt");
+            byte[] bytes = readUri(uri, 2 * 1024 * 1024);
+            if (bytes == null) throw new Exception("that file is over 2 MB");
+            File dest = new File(tools.workspace(), fname);
+            try (FileOutputStream o = new FileOutputStream(dest)) { o.write(bytes); }
+            String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+            if (text.length() > 30000) text = text.substring(0, 30000) + "\n[truncated]";
+            ai.attachText("File " + fname + " (saved in your workspace):\n" + text);
+            what = "I'm sharing a file, " + fname + ".";
+        }
+        return what;
     }
 
     private void saveMedia(String name, byte[] bytes) throws Exception {
@@ -1590,6 +1673,37 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         live.shutdown();
         videoFace.release();
         super.onDestroy();
+    }
+
+    /** 3.9: Response speed changed (Settings or the call screen). */
+    private void speedChanged() {
+        ResponseSpeed.load(prefs);
+        if (speedButton != null) speedButton.setText("\u26A1 " + ResponseSpeed.label());
+        if (live != null) live.setVoice(prefs.getString("voice", ""), ResponseSpeed.rate);
+    }
+
+    // ---------- 3.9 Smart glasses (Features.Host) ----------
+
+    /** The glasses button: start talking, or stop her if she's talking. */
+    @Override
+    public boolean talkNow() {
+        runOnUiThread(() -> {
+            if (live == null) return;
+            if (live.isRunning()) { if (live.isSpeaking()) live.hush(); return; }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                beginCall("Yes?", Listening.WAKE_IDLE_MS);
+            else toggle();
+        });
+        return true;
+    }
+
+    @Override public void hush() { if (live != null) live.hush(); }
+
+    /** Attaches pictures and asks her about them, spoken (a glasses photo or video). */
+    @Override
+    public void askAbout(java.util.List<String> dataUrls, String text) {
+        for (String d : dataUrls) ai.attachImage(d);
+        runOnUiThread(() -> { if (live != null) live.typed(text); });
     }
 
     // ---------- Features.Host (the 3.6 features) ----------

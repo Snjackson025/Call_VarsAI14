@@ -115,6 +115,7 @@ public final class ListenService extends Service {
     public void onCreate() {
         super.onCreate();
         instance = this;
+        Glasses.attach(this, "service");   // 3.9: glasses buttons and the glasses media watcher keep working with the app closed
     }
 
     @Override
@@ -168,6 +169,7 @@ public final class ListenService extends Service {
 
     @Override
     public void onDestroy() {
+        Glasses.detach(this, "service");
         stopWake();
         running = false;
         if (instance == this) instance = null;
@@ -211,7 +213,7 @@ public final class ListenService extends Service {
         SpeakerModel spk = VoiceLock.ready(this, true) ? VoskModels.speaker(this) : null;
         Recognizer rec = null;
         AudioRecord mic = null;
-        boolean fire = false;
+        boolean fire = false, glassesMic = false;
         try {
             rec = new Recognizer(model, 16000f, WakeWord.grammar(phrase));
             if (spk != null) rec.setSpeakerModel(spk);
@@ -222,6 +224,7 @@ public final class ListenService extends Service {
                 main.postDelayed(() -> { if (wakeThread == me) { wakeThread = null; update(); } }, 5000);
                 return;
             }
+            glassesMic = Glasses.useForWake(this, mic);   // 3.9: listen through the glasses' microphone (opt-in)
             mic.startRecording();
             short[] buf = new short[1600];
             while (wakeRunning && !Thread.currentThread().isInterrupted()) {
@@ -246,6 +249,7 @@ public final class ListenService extends Service {
             main.post(() -> { if (wakeThread != null) { wakeThread = null; startFallback(); } });
         } finally {
             if (mic != null) { try { mic.stop(); } catch (Exception ignored) { } mic.release(); }
+            if (glassesMic) Glasses.releaseWake(this);
             if (rec != null) try { rec.close(); } catch (Throwable ignored) { }
         }
         if (fire && wakeRunning) main.post(this::woke);
@@ -388,6 +392,14 @@ public final class ListenService extends Service {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             if (nm != null) nm.notify(NOTE_TAP, n);
         } catch (Exception ignored) { }
+    }
+
+    /** 3.9 glasses button with the call screen closed: open it to talk (Android may only allow the notification). */
+    static void tapToTalk(Context c) {
+        Intent open = new Intent(c, MainActivity.class).putExtra(EXTRA_WAKE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        try { c.startActivity(open); } catch (Exception ignored) { }
+        postTap(c, "Tap to talk to " + prefs(c).getString("name", "Emma") + ".", EXTRA_WAKE);
     }
 
     static void clearTap(Context c) {

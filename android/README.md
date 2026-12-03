@@ -14,6 +14,80 @@ A FaceTime-style live call with an Emma-style AI:
 - **Code workspace**: she writes files, runs JavaScript to test them, and opens HTML she builds full screen.
 - It asks before sending email, adding events, filing issues or committing files.
 
+## New in 3.9: smart glasses, response speed, Wyze
+
+Still Play-Store-safe: no new permissions, no new foreground service, no unofficial access to the glasses' app, and she
+still asks before acting for you or spending AI calls on her own.
+
+### Smart glasses (AIXcore glasses, like the gs-98 / OLOIU ECHO094 kind)
+
+**Three dots > Smart glasses** (or **Settings > Smart glasses**). These white-label glasses work as a Bluetooth headset,
+take photos and videos with their own button, and hand them to the phone through the AIXcore app
+(`com.legend.smartwatch.aigadgets`) over the glasses' own Wi-Fi. They have no public SDK and no live video for other apps;
+the app doesn't touch AIXcore's private protocol.
+
+1. **Her ears and voice**: **Choose my glasses** (from your paired Bluetooth devices) and turn on **Glasses mode**. When the
+   glasses connect she says "Glasses connected" (an `AudioDeviceCallback`, no extra permission), calls with her go to the
+   glasses (the 3.6 Bluetooth routing, `setCommunicationDevice` on Android 12+), and, if you turn it on, Always listening
+   hears you through the glasses' microphone (keeps the glasses in headset mode while listening, so it's off by default).
+2. **Touchpad button**: while Glasses mode is on, a `MediaSession` takes the glasses' media buttons: tap (play / pause /
+   headset hook) = talk to her, next = "what am I looking at", previous = stop talking, each changeable. Glasses mode off
+   (or the glasses disconnected) means no session, so media buttons are left alone. Android sends buttons to the app that
+   played sound last; she claims them when Glasses mode turns on and whenever she speaks.
+3. **See what the glasses capture**:
+   - **Share > Call_Vars AI14** from AIXcore's album (or any app): one or several photos and videos; she describes them and
+     you can ask about them (videos: frames plus the transcribed audio, the 3.6 media pipeline). A new invisible
+     `ShareActivity` forwards the share into the app's own task.
+   - **Watch for new glasses media** (opt-in, cost notice first): a `ContentObserver` on the gallery (the existing Photos and
+     videos permission), optionally only the album AIXcore saves into, while the app or Always listening runs. Each new
+     photo or video gets one AI look and a spoken description (or only a notification, if you choose), capped at 30 an hour.
+   - **Voice**: "what am I looking at" / "what did my glasses just see" (`glasses_look`, newest glasses photo),
+     "open AIXcore" (`open_aixcore`), "take a picture with my glasses" (`glasses_take_picture`: she explains there's no
+     remote shutter, you press the button, and she looks at the next photo that arrives within five minutes),
+     `glasses_watch`, `glasses_status`.
+4. **Help** explains honestly: no live video from these glasses to other apps; photos arrive after AIXcore syncs them over the
+   glasses' Wi-Fi; how to share from AIXcore or save to the gallery and pick that album.
+
+### Response speed
+
+**Settings > Response speed**, or the **⚡** button on the call screen. Applies to calls and to wake-word (Always
+listening) conversations.
+
+- **Wait after you stop talking**: 0.30 to 2.00 s. The default dropped from 0.65 s (3.8, fixed) to **0.50 s** (Balanced).
+- **Presets**: **Fast** (0.35 s wait, replies up to 2 sentences, a smaller model: `gpt-4.1-nano` on OpenAI, or the quick
+  model you type for another service; falls back to your main model if that name doesn't work), **Balanced** (default:
+  0.50 s, up to 3 sentences, your main model), **Thorough** (0.90 s, longer replies allowed, optionally a different model).
+  Reply length is a spoken-length instruction to the model; code and tool calls are never cut.
+- **Start talking at her first sentence** (new default **on**): the reply is streamed (`stream: true`) and spoken sentence
+  by sentence, with phone voices and AI voices (each sentence's audio is fetched while the one before plays). Services that
+  don't stream fall back to the whole reply automatically.
+- **Interrupt her by talking** (default on, as before): off means she finishes and ignores the mic while she speaks.
+- **Speaking speed** slider (0.5x to 2.0x), the same setting as before, now also on the call screen.
+
+### Wyze, easy to find
+
+A big **Wyze cameras** tile on the Security cameras screen, **Three dots > Wyze cameras**, **Settings > Security cameras >
+Wyze**, and saying "show my Wyze cameras" (`show_wyze_cameras`; also handled on the phone without an AI key).
+
+1. **Sign in to Wyze** (optional): your Wyze email and password plus an API Key ID and API Key from
+   [developer-api-console.wyze.com](https://developer-api-console.wyze.com), the same sign-in docker-wyze-bridge and wyze-sdk
+   use (unofficial; Wyze can change it). Stored only in `EncryptedSharedPreferences` (email, API key, tokens and Wyze's
+   hashed form of the password; the plain password is never stored) and never logged. Lists every camera with name, model,
+   online / offline and its thumbnail; **Events** shows the last 24 hours (motion, person, vehicle, package...) with
+   snapshots, **Play clip**, and **Describe** (one AI vision call). Voice: `wyze_latest_event`, `open_wyze_app`.
+2. **Watch live** per camera: the camera's own RTSP if you added it (guided steps: Wyze app > camera > Settings > Advanced
+   Settings > RTSP; Cam v3 firmware 4.36.16+ and Pan v3 4.50.16+), or your docker-wyze-bridge address, otherwise **Open in
+   the Wyze app**. RTSP and bridge cameras work without signing in.
+3. **Sign-in help** covers wrong password (and Google / Apple sign-up accounts), API key problems, two-step verification
+   (this app can't enter codes; RTSP, the bridge and the Wyze app still work) and rate limits.
+
+New permissions in 3.9: **none** (the Review permissions screen describes the new uses of Photos and videos, Nearby
+devices and the microphone service). Package visibility added for AIXcore and the Wyze app.
+
+Setup you do once: pair the glasses in Android Bluetooth settings, then Smart glasses > Choose my glasses and Glasses mode;
+in AIXcore, sync and share photos to Call_Vars AI14 (or save them to the gallery and pick that album + Watch for new glasses
+media); for Wyze, create an API key at developer-api-console.wyze.com and sign in, and/or turn on RTSP / run a bridge.
+
 ## New in 3.8: security cameras
 
 **Three dots > Security cameras** (or **Settings > Security cameras**). Still Play-Store-safe: no unofficial camera

@@ -43,6 +43,12 @@ final class Features {
         void recordFace();
         /** After an import: reload everything from disk. */
         void reload();
+        /** 3.9 glasses button: start a conversation, or stop her if she's talking. */
+        boolean talkNow();
+        /** 3.9: stop her talking now. */
+        void hush();
+        /** 3.9: attach pictures (data: URLs) and ask her about them; she answers out loud. */
+        void askAbout(java.util.List<String> dataUrls, String text);
     }
 
     private final Activity a;
@@ -64,6 +70,8 @@ final class Features {
     final Listening listening;
     /** 3.8: security cameras (RTSP / ONVIF / Wyze, Ring through its app) and AI watch. */
     final Cameras cameras;
+    /** 3.9: smart glasses (AIXcore glasses as headset, touchpad button, photos and videos). */
+    final SmartGlasses glasses;
     private final SelfChange selfChange;
 
     Features(Activity a, Host host) {
@@ -84,6 +92,7 @@ final class Features {
         apps = new AppConnector(a, host.tools());
         listening = new Listening(a, host, apps);
         cameras = new Cameras(a, host, apps);
+        glasses = new SmartGlasses(a, host, apps);
         media = new MediaGen(a, host, prefs);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
@@ -114,6 +123,9 @@ final class Features {
                 (projection.running() ? "Stop showing on the TV" : "Show on a TV / Cast"),
                 "Bluetooth headset",
                 "Security cameras",
+                "Wyze cameras",
+                "Smart glasses",
+                "Response speed",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -125,6 +137,9 @@ final class Features {
                 case 4: projection.menu(); break;
                 case 5: BluetoothAudio.manage(a, prefs); break;
                 case 6: cameras.page(); break;
+                case 7: cameras.wyze.page(); break;
+                case 8: glasses.page(); break;
+                case 9: ResponseSpeed.quickDialog(a, prefs, null); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -135,6 +150,7 @@ final class Features {
     Runnable settingsSection(LinearLayout form) {
         Runnable saveListening = listening.settingsSection(form);
         cameras.settingsSection(form);
+        glasses.settingsSection(form);
         Ui.header(form, "Permissions and updates");
         Ui.note(form, "Version " + Updater.version(a) + (updater.fromPlay() ? " from Google Play." : " (not from Google Play; updates come from GitHub releases)."));
         form.addView(Ui.buttonRow(a,
@@ -182,6 +198,7 @@ final class Features {
     }
 
     void onDestroy() {
+        glasses.release();
         cameras.release();
         hazard.stop();
         coach.stop();
@@ -200,7 +217,7 @@ final class Features {
                 props("topic", str("Feature, like screen sharing, game coach, hazard, VR, TV, bluetooth, backup, remote, music, apps, updates, permissions, cameras, wyze, ring; empty for an overview")),
                 (String[]) null));
         t.put(fn("start_mode", "Start or stop a mode for the user: screen_share, game_coach, watch_surroundings, vr, tv. The phone shows its own consent screens.",
-                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv or cameras (the Cameras page)"), "stop", bool("True to stop it")), "mode"));
+                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page) or glasses (the Smart glasses page)"), "stop", bool("True to stop it")), "mode"));
         t.put(fn("look_at_screen", "Look at the user's shared phone screen right now (only while they share it) and answer a question about it.",
                 props("question", str("What to look for")), (String[]) null));
         t.put(fn("list_remote_machines", "The user's own machines you can reach over SSH (names and addresses).", props(), (String[]) null));
@@ -229,6 +246,7 @@ final class Features {
                 props("name", str("App name or package"), "confirmed", bool("True only after the user said yes")), "name", "confirmed"));
         listening.schema(t);
         cameras.schema(t);
+        glasses.schema(t);
         t.put(fn("propose_self_change", "Propose a change to your own source code (repo Snjackson025/Call_VarsAI14) as a new branch and a DRAFT pull "
                         + "request. Only when the user asks you to improve yourself. Describe the change and get a yes in the call, then call with "
                         + "confirmed=true; the user approves it again on screen. Give full new contents for each file. Never touch workflows or keystores.",
@@ -260,6 +278,7 @@ final class Features {
             case "propose_self_change": return selfChange.propose(a);
             default: {
                 String r = cameras.run(name, a);
+                if (r == null) r = glasses.run(name, a);
                 return r != null ? r : listening.run(name, a);
             }
         }
@@ -288,10 +307,22 @@ final class Features {
                 case "vr": if (stop) vr.stop(); else vr.start(); break;
                 case "tv": if (stop) projection.stop(); else projection.menu(); break;
                 case "cameras": if (stop) cameras.watch.stopAll(); else cameras.page(); break;
+                case "wyze": if (!stop) cameras.wyze.page(); break;
+                case "glasses": if (!stop) glasses.page(); break;
                 default: break;
             }
         });
         return stop ? "Stopped " + m + "." : "Started " + m + "; the phone shows a screen for the user to confirm or choose.";
+    }
+
+    /** 3.9: spoken commands handled on the phone first (work without an AI key). Her reply, or null. */
+    String intercept(String heard) {
+        String h = heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
+        if (h.split(" ").length <= 8 && h.matches(".*\\b(show|open|see|pull up|bring up)\\b.*\\bwyze\\b.*")) {
+            a.runOnUiThread(cameras.wyze::page);
+            return "Here are your Wyze cameras.";
+        }
+        return listening.intercept(heard);
     }
 
     /** Added to her instructions every turn. */
@@ -305,6 +336,7 @@ final class Features {
         sb.append(screen.promptNote());
         sb.append(listening.promptNote());
         sb.append(cameras.promptNote());
+        sb.append(glasses.promptNote());
         if (hazard.running()) sb.append(" Watch my surroundings is on: hazard warnings are spoken automatically.");
         if (coach.running()) sb.append(" Game coach is on: you give tips automatically, and you can still hear the user while their game is in front; keep chat short.");
         return sb.toString();

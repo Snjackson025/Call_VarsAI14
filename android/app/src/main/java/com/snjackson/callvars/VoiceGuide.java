@@ -45,12 +45,20 @@ final class VoiceGuide {
 
     static final String HELP_OVERVIEW = "Here's what I can do. Tap Call and just talk. Ask me to write code, check the weather, read "
             + "your calendar or email, use GitHub, draw pictures, or look through the camera. The three dots menu has: share my "
-            + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, security cameras, and help. In "
+            + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, security cameras, Wyze cameras, smart glasses, response speed, and help. In "
             + "Settings you'll find permissions, check for updates, backup and import, remote machines, and AI video and music. "
             + "Ask me for help with any one of those and I'll explain it.";
 
     static String help(String topic) {
         String t = topic == null ? "" : topic.toLowerCase(Locale.ROOT);
+        // 3.9: smart glasses, Wyze sign-in, response speed.
+        if (t.contains("glasses") || t.contains("aixcore")) return SmartGlasses.HELP;
+        if (t.contains("wyze") && (t.contains("sign") || t.contains("login") || t.contains("api"))) return Wyze.SIGN_IN_HELP;
+        if (t.contains("speed") || t.contains("slow") || t.contains("fast") || t.contains("response") || t.contains("interrupt"))
+            return "Response speed: Settings, Response speed, or the lightning button on the call screen. Fast waits about a third of "
+                    + "a second after you stop talking, keeps my replies to two sentences and uses a quicker model. Balanced waits half a "
+                    + "second, Thorough almost a second and lets me say more. You can also slide the wait time, change how fast I talk, "
+                    + "let me start talking at my first sentence, and turn interrupting me by talking on or off.";
         // 3.8: security cameras.
         if (t.contains("wyze")) return Cameras.WYZE_HELP;
         if (t.matches(".*\\bring\\b.*")) return Cameras.RING_HELP;

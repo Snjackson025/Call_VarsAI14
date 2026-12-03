@@ -47,7 +47,7 @@ final class LiveConversation {
         void setWord(String word);
     }
 
-    private static final String REPLY = "reply", BACKCHANNEL = "bc";
+    private static final String REPLY = "reply", BACKCHANNEL = "bc", PART = "part:";
     private static final String[] BACKCHANNELS = {"mm-hm", "yeah", "right", "mhm", "okay", "oh"};
     private static final String[] FILLERS = {"Let me think.", "One sec.", "Good question."};
 
@@ -156,7 +156,8 @@ final class LiveConversation {
             if (mp == null || !replying) return;
             try {
                 int dur = Math.max(1, mp.getDuration());
-                int chars = (int) ((long) currentReply.length() * mp.getCurrentPosition() / dur);
+                int chars = partLen > 0 ? partOffset + (int) ((long) partLen * mp.getCurrentPosition() / dur)
+                        : (int) ((long) currentReply.length() * mp.getCurrentPosition() / dur);
                 spokenChars = chars;
                 ui.liveCaption(captionAt(chars));
             } catch (Exception ignored) { }
@@ -181,6 +182,11 @@ final class LiveConversation {
     }
 
     private void stopSpeaking() {
+        partsPending = 0;
+        streamOpen = false;
+        aiPlaying = false;
+        for (AiPart part : aiParts) part.file.cancel(true);
+        aiParts.clear();
         if (tts != null) tts.stop();
         android.media.MediaPlayer mp = player;
         player = null;
@@ -288,6 +294,7 @@ final class LiveConversation {
     void shutdown() {
         stop();
         worker.shutdownNow();
+        ttsFetch.shutdownNow();
         if (tts != null) tts.shutdown();
     }
 
@@ -335,6 +342,7 @@ final class LiveConversation {
 
     /** Speaks with a natural AI voice; falls back to the phone voice if it fails. */
     private void sayWithAi(String text) {
+        partLen = 0;
         int gen = generation.get();
         String voice = aiVoice;
         new Thread(() -> {
@@ -431,11 +439,13 @@ final class LiveConversation {
     private final class Progress extends UtteranceProgressListener {
         @Override public void onStart(String id) {
             if (REPLY.equals(id)) ui.liveCaption(captionAt(0));
+            else if (id != null && id.startsWith(PART)) ui.liveCaption(captionAt(partStart(id)));
         }
 
         @Override public void onDone(String id) {
             if (BACKCHANNEL.equals(id) || "preview".equals(id)) echoUntil = System.currentTimeMillis() + 400;
             if (REPLY.equals(id)) finished();
+            else if (id != null && id.startsWith(PART)) main.post(LiveConversation.this::partDone);
         }
 
         @Override public void onStop(String id, boolean interrupted) {
@@ -444,17 +454,31 @@ final class LiveConversation {
 
         @Override public void onError(String id) {
             if (REPLY.equals(id)) finished();
+            else if (id != null && id.startsWith(PART)) main.post(LiveConversation.this::partDone);
         }
 
         @Override public void onRangeStart(String id, int start, int end, int frame) {
-            if (!REPLY.equals(id)) return;
+            if (id != null && id.startsWith(PART)) {
+                int off = partStart(id);
+                start += off;
+                end += off;
+            } else if (!REPLY.equals(id)) return;
             spokenChars = end;
             String r = currentReply;
             if (start < end && end <= r.length()) face.setWord(r.substring(start, end));
             ui.liveCaption(captionAt(start));
         }
 
-        private void finished() {
+        private void finished() { replyFinished(); }
+    }
+
+    private static int partStart(String id) {
+        try { return Integer.parseInt(id.substring(PART.length())); } catch (Exception e) { return 0; }
+    }
+
+    /** Her reply (whole or streamed) is fully spoken. */
+    private void replyFinished() {
+        {
             touch();
             spokenChars = currentReply.length();
             replying = false;
@@ -494,8 +518,11 @@ final class LiveConversation {
         while (running && !Thread.currentThread().isInterrupted()) {
             int n = rec.read(frame, 0, frame.length);
             if (n <= 0) continue;
+            turns.endOfTurnMs = ResponseSpeed.silenceMs;   // 3.9 Response speed: how long a pause ends your turn
             if (!replying && (System.currentTimeMillis() < echoUntil || speaking()))
                 java.util.Arrays.fill(frame, 0, n, (short) 0);   // her own little sounds, not you
+            if (replying && !ResponseSpeed.bargeIn)
+                java.util.Arrays.fill(frame, 0, n, (short) 0);   // interrupting is off: she finishes first
             int e = turns.feed(frame, n, replying);
             if (e == TurnTaker.NONE && idleTooLong()) { main.post(this::stop); break; }
             switch (e) {
@@ -570,6 +597,7 @@ final class LiveConversation {
             return;
         }
         String reply = ai.hasAttachments() ? "" : NativeEngine.solve(heard);
+        if (reply.isEmpty() && ai.configured() && ResponseSpeed.stream) { answerStreaming(heard, gen); return; }
         if (reply.isEmpty()) {
             if (!ai.configured()) reply = "I heard you say: " + heard + ". Add an AI key in Settings and I can really talk.";
             else {
@@ -587,6 +615,205 @@ final class LiveConversation {
             if (bye) main.postDelayed(this::stop, 4000);
         });
     }
+
+    // ---- 3.9: streamed replies, spoken sentence by sentence ----
+
+    /** Asks with streaming and starts speaking at the first complete sentence. Runs on the worker thread. */
+    private void answerStreaming(String heard, int gen) {
+        StringBuilder buf = new StringBuilder();
+        boolean[] started = {false};
+        java.util.function.Consumer<String> onText = t -> {
+            if (gen != generation.get()) return;
+            buf.append(t);
+            String sentence;
+            while ((sentence = nextSentence(buf, !started[0])) != null) {
+                String s = sentence;
+                if (!started[0]) { started[0] = true; main.post(() -> beginStream(gen)); }
+                main.post(() -> speakPart(gen, s));
+            }
+        };
+        String full;
+        try {
+            full = ai.ask(heard, onText);
+        } catch (Exception e) {
+            full = null;
+        }
+        if (gen != generation.get()) { if (!started[0]) carryOver = heard; return; }
+        String rest = buf.toString().trim();
+        if (full == null && !started[0]) {
+            String sorry = "Sorry, my connection hiccupped. Could you say that again?";
+            main.post(() -> { ui.caption(name, sorry); say(sorry); });
+            return;
+        }
+        if (!rest.isEmpty()) {
+            if (!started[0]) { started[0] = true; main.post(() -> beginStream(gen)); }
+            main.post(() -> speakPart(gen, rest));
+        }
+        String r = full != null ? full : "";
+        String lower = heard.toLowerCase(Locale.ROOT);
+        boolean bye = lower.contains("goodbye") || lower.equals("bye") || lower.equals("bye.");
+        main.post(() -> {
+            if (!started[0] && !r.isEmpty()) { ui.caption(name, r); say(r); return; }
+            if (!r.isEmpty()) ui.caption(name, r);
+            endStream(gen);
+            if (bye) main.postDelayed(this::stop, 4000);
+        });
+    }
+
+    /**
+     * Takes the next complete sentence off the front of buf, or null. The very first piece may end at a comma once it's
+     * long enough, so she starts talking sooner.
+     */
+    static String nextSentence(StringBuilder buf, boolean first) {
+        int n = buf.length();
+        for (int i = 0; i < n; i++) {
+            char ch = buf.charAt(i);
+            boolean end = false;
+            if (ch == '\n') end = true;
+            else if ((ch == '.' || ch == '!' || ch == '?' || ch == '\u2026') && i + 1 < n && Character.isWhitespace(buf.charAt(i + 1))) {
+                end = !(ch == '.' && i >= 1 && Character.isDigit(buf.charAt(i - 1)) && i + 2 < n && Character.isDigit(buf.charAt(i + 2)));
+                if (ch == '.' && i >= 2) {   // e.g. / i.e. / Mr.
+                    String tail = buf.substring(Math.max(0, i - 4), i + 1).toLowerCase(Locale.ROOT);
+                    if (tail.endsWith("e.g.") || tail.endsWith("i.e.") || tail.endsWith("mr.") || tail.endsWith("dr.") || tail.endsWith("ms.")) end = false;
+                }
+            } else if (first && i >= 60 && (ch == ',' || ch == ';' || ch == ':') && i + 1 < n && buf.charAt(i + 1) == ' ') end = true;
+            if (end) {
+                String s = buf.substring(0, i + 1).trim();
+                buf.delete(0, i + 1);
+                if (s.length() < 2) { n = buf.length(); i = -1; continue; }
+                return s;
+            }
+        }
+        return null;
+    }
+
+    private static final class AiPart {
+        final java.util.concurrent.Future<java.io.File> file;
+        final String text;
+        final int offset;
+        AiPart(java.util.concurrent.Future<java.io.File> file, String text, int offset) { this.file = file; this.text = text; this.offset = offset; }
+    }
+
+    private final java.util.ArrayDeque<AiPart> aiParts = new java.util.ArrayDeque<>();
+    private final ExecutorService ttsFetch = Executors.newSingleThreadExecutor();
+    private volatile boolean streamOpen, aiPlaying;
+    private int partsPending;
+    private volatile int partOffset, partLen;
+
+    /** Main thread: a streamed reply starts. */
+    private void beginStream(int gen) {
+        if (gen != generation.get()) return;
+        stopSpeaking();
+        currentReply = "";
+        spokenChars = 0;
+        streamOpen = true;
+        replying = true;
+        touch();
+        face.setMood(FaceView.SPEAKING);
+        face.setTalking(true);
+    }
+
+    /** Main thread: speaks one sentence of a streamed reply, queued after the ones before it. */
+    private void speakPart(int gen, String text) {
+        if (gen != generation.get() || !streamOpen) return;
+        if (!ttsReady && aiVoice.isEmpty()) { main.postDelayed(() -> speakPart(gen, text), 200); return; }
+        int offset = currentReply.isEmpty() ? 0 : currentReply.length() + 1;
+        currentReply = currentReply.isEmpty() ? text : currentReply + " " + text;
+        buildCaptions(currentReply);
+        touch();
+        partsPending++;
+        if (!aiVoice.isEmpty() && ai.configured()) {
+            String voice = aiVoice;
+            java.util.concurrent.Future<java.io.File> f = ttsFetch.submit(() -> {
+                byte[] mp3 = ai.speech(text, voice);
+                java.io.File out = java.io.File.createTempFile("part", ".mp3", ctx.getCacheDir());
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(out)) { o.write(mp3); }
+                return out;
+            });
+            aiParts.add(new AiPart(f, text, offset));
+            playNextAi(gen);
+        } else {
+            speakPhonePart(text, offset);
+        }
+    }
+
+    private void speakPhonePart(String text, int offset) {
+        if (!ttsReady) { main.postDelayed(() -> speakPhonePart(text, offset), 200); return; }
+        Bundle p = new Bundle();
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
+        tts.speak(text, TextToSpeech.QUEUE_ADD, p, PART + offset);
+    }
+
+    /** Main thread: plays the next natural-voice sentence once it's ready (each is fetched while the one before plays). */
+    private void playNextAi(int gen) {
+        if (aiPlaying || aiParts.isEmpty() || gen != generation.get()) return;
+        AiPart part = aiParts.poll();
+        aiPlaying = true;
+        new Thread(() -> {
+            java.io.File file = null;
+            try { file = part.file.get(60, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) { }
+            java.io.File f = file;
+            main.post(() -> {
+                if (gen != generation.get() || !replying) { if (f != null) f.delete(); return; }
+                if (f == null) { speakPhonePart(part.text, part.offset); return; }   // partDone() continues the queue
+                try {
+                    android.media.MediaPlayer mp = new android.media.MediaPlayer();
+                    mp.setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                    mp.setDataSource(f.getAbsolutePath());
+                    mp.setVolume(volume, volume);
+                    try { mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(Math.max(0.5f, Math.min(2f, speechRate)))); } catch (Exception ignored) { }
+                    mp.setOnCompletionListener(m -> {
+                        f.delete();
+                        if (player == m) { player = null; m.release(); }
+                        main.removeCallbacks(captionTick);
+                        spokenChars = part.offset + part.text.length();
+                        partDone();
+                    });
+                    mp.prepare();
+                    partOffset = part.offset;
+                    partLen = part.text.length();
+                    player = mp;
+                    mp.start();
+                    main.removeCallbacks(captionTick);
+                    main.post(captionTick);
+                } catch (Exception e) {
+                    f.delete();
+                    speakPhonePart(part.text, part.offset);
+                }
+            });
+        }, "say-part").start();
+    }
+
+    /** Main thread: one sentence finished. */
+    private void partDone() {
+        if (partsPending > 0) partsPending--;
+        aiPlaying = false;
+        if (!aiParts.isEmpty()) { playNextAi(generation.get()); return; }
+        if (partsPending <= 0 && !streamOpen && replying) replyFinished();
+    }
+
+    /** Main thread: the AI has sent everything; finish when the last sentence has been spoken. */
+    private void endStream(int gen) {
+        if (gen != generation.get()) return;
+        streamOpen = false;
+        if (partsPending <= 0 && aiParts.isEmpty() && !aiPlaying && replying) replyFinished();
+    }
+
+    /** 3.9: stops her talking right now (glasses button, call screen). */
+    void hush() {
+        main.post(() -> {
+            generation.incrementAndGet();
+            stopSpeaking();
+            replying = false;
+            ui.liveCaption("");
+            face.setTalking(false);
+            face.setMood(running ? FaceView.LISTENING : FaceView.IDLE);
+        });
+    }
+
+    boolean isSpeaking() { return replying || speaking(); }
 
     // ---- Turn-taking with Android's recognizer (no AI key) ----
 
@@ -620,6 +847,9 @@ final class LiveConversation {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        // 3.9 Response speed: a hint to the recognizer (some phones ignore it).
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, (long) ResponseSpeed.silenceMs);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, (long) ResponseSpeed.silenceMs);
         recognizer.startListening(i);
     }
 }

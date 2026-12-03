@@ -1,0 +1,208 @@
+package com.snjackson.callvars;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import java.util.Locale;
+
+/**
+ * 3.9 Response speed: how quickly she answers on calls (and after the wake word). Presets Fast / Balanced / Thorough set
+ * the silence wait, how long her spoken replies are and which model answers; the user can then fine-tune the silence wait,
+ * streaming (speak the first sentence while the rest is still coming), interrupting her by talking, and speaking speed.
+ * Values live in the app settings and are mirrored in static fields so the audio loop can read them every frame.
+ */
+final class ResponseSpeed {
+    static final String FAST = "fast", BALANCED = "balanced", THOROUGH = "thorough", CUSTOM = "custom";
+    /** Silence wait limits (ms). 3.8 always waited 650 ms. */
+    static final int MIN_SILENCE = 300, MAX_SILENCE = 2000;
+    static final String DEFAULT_FAST_MODEL = "gpt-4.1-nano";
+
+    static volatile String preset = BALANCED;
+    static volatile int silenceMs = 500;
+    static volatile int maxSentences = 3;
+    static volatile boolean stream = true;
+    static volatile boolean bargeIn = true;
+    static volatile float rate = 1.0f;
+    static volatile String fastModel = DEFAULT_FAST_MODEL;
+    static volatile String thoroughModel = "";
+    /** Set when the fast model failed (wrong name for this AI service): fall back to the main model for this session. */
+    static volatile boolean fastModelBroken;
+
+    private ResponseSpeed() {}
+
+    static void load(SharedPreferences p) {
+        preset = p.getString("speed_preset", BALANCED);
+        silenceMs = clamp(p.getInt("speed_silence_ms", defaultSilence(preset)), MIN_SILENCE, MAX_SILENCE);
+        maxSentences = p.getInt("speed_max_sentences", defaultSentences(preset));
+        stream = p.getBoolean("speed_stream", true);
+        bargeIn = p.getBoolean("speed_barge_in", true);
+        rate = p.getFloat("rate", 1.0f);
+        fastModel = p.getString("speed_fast_model", DEFAULT_FAST_MODEL).trim();
+        thoroughModel = p.getString("speed_thorough_model", "").trim();
+    }
+
+    static int defaultSilence(String preset) {
+        switch (preset) {
+            case FAST: return 350;
+            case THOROUGH: return 900;
+            default: return 500;
+        }
+    }
+
+    static int defaultSentences(String preset) {
+        switch (preset) {
+            case FAST: return 2;
+            case THOROUGH: return 0;   // no limit beyond her usual short turns
+            default: return 3;
+        }
+    }
+
+    /** Applies a preset: silence wait, reply length and (through chatModel) the model. Streaming stays as the user set it. */
+    static void applyPreset(SharedPreferences p, String which) {
+        p.edit().putString("speed_preset", which)
+                .putInt("speed_silence_ms", defaultSilence(which))
+                .putInt("speed_max_sentences", defaultSentences(which)).apply();
+        load(p);
+    }
+
+    static String label() {
+        switch (preset) {
+            case FAST: return "Fast";
+            case THOROUGH: return "Thorough";
+            case CUSTOM: return "Custom";
+            default: return "Balanced";
+        }
+    }
+
+    /** The model a conversation turn uses. Fast uses the small model on OpenAI (or the one the user typed); Thorough the one they chose. */
+    static String chatModel(AiClient ai) {
+        if (FAST.equals(preset) && !fastModelBroken && !fastModel.isEmpty()) {
+            boolean openai = ai.chatUrl != null && ai.chatUrl.contains("api.openai.com");
+            if (openai || !DEFAULT_FAST_MODEL.equals(fastModel)) return fastModel;
+        }
+        if (THOROUGH.equals(preset) && !thoroughModel.isEmpty()) return thoroughModel;
+        return ai.model;
+    }
+
+    /** Added to her instructions on each conversation turn. */
+    static String promptNote() {
+        int n = maxSentences;
+        if (n <= 0) return " Spoken replies can run longer when the question needs it, but stay conversational.";
+        return " Response speed is " + label() + ": keep each spoken reply to at most " + n + (n == 1 ? " sentence" : " short sentences")
+                + ", and put the answer in the first sentence. (Code in show_code and other tool arguments aren't limited.)";
+    }
+
+    private static int clamp(int v, int lo, int hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    // ---------- UI: the same controls in Settings and on the call screen ----------
+
+    /** Builds the Response speed controls into form. Changes save at once; onChange runs after each one (may be null). */
+    static void section(Activity a, LinearLayout form, SharedPreferences p, Runnable onChange) {
+        load(p);
+        Ui.header(form, "Response speed");
+        Ui.note(form, "How quickly she answers on calls and after the wake word. Fast waits less after you stop talking, keeps "
+                + "replies to two sentences and uses a smaller, quicker model. Thorough waits longer and lets her say more.");
+        TextView now = Ui.note(form, "");
+        Button fast = Ui.pill(a, "Fast", 0xFF34C759), bal = Ui.pill(a, "Balanced", 0xFF2D7FF9), thor = Ui.pill(a, "Thorough", 0xFF8E5CF6);
+        form.addView(Ui.buttonRow(a, fast, bal, thor));
+
+        TextView silenceLabel = Ui.label(a, "", 14, 0xFF222222);
+        form.addView(silenceLabel);
+        SeekBar silence = new SeekBar(a);
+        silence.setMax((MAX_SILENCE - MIN_SILENCE) / 50);
+        form.addView(silence);
+
+        TextView rateLabel = Ui.label(a, "", 14, 0xFF222222);
+        form.addView(rateLabel);
+        SeekBar rateBar = new SeekBar(a);
+        rateBar.setMax(15);   // 0.5x to 2.0x
+        form.addView(rateBar);
+
+        Switch streamSw = toggle(form, "Start talking at her first sentence (don't wait for the whole reply)", stream);
+        Switch bargeSw = toggle(form, "Interrupt her by talking (she stops when you speak)", bargeIn);
+        Ui.note(form, "With interrupting off, she finishes what she's saying and ignores the microphone until she's done.");
+
+        Runnable[] show = new Runnable[1];
+        show[0] = () -> {
+            load(p);
+            silence.setProgress((silenceMs - MIN_SILENCE) / 50);
+            silenceLabel.setText(String.format(Locale.US, "Wait after you stop talking: %.2f s", silenceMs / 1000f));
+            rateBar.setProgress(Math.round(rate * 10) - 5);
+            rateLabel.setText(String.format(Locale.US, "Speaking speed: %.1fx", rate));
+            String m = FAST.equals(preset) ? "a quicker model (" + fastModel + ")" : THOROUGH.equals(preset) && !thoroughModel.isEmpty()
+                    ? thoroughModel : "your main model";
+            now.setText("Now: " + label() + " · " + (maxSentences <= 0 ? "longer replies allowed" : "up to " + maxSentences + " sentences")
+                    + " · " + m);
+            if (onChange != null) onChange.run();
+        };
+        fast.setOnClickListener(v -> { applyPreset(p, FAST); show[0].run(); });
+        bal.setOnClickListener(v -> { applyPreset(p, BALANCED); show[0].run(); });
+        thor.setOnClickListener(v -> { applyPreset(p, THOROUGH); show[0].run(); });
+        silence.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
+                if (user) silenceLabel.setText(String.format(Locale.US, "Wait after you stop talking: %.2f s", (MIN_SILENCE + v * 50) / 1000f));
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) {
+                p.edit().putInt("speed_silence_ms", MIN_SILENCE + s.getProgress() * 50).putString("speed_preset", CUSTOM).apply();
+                show[0].run();
+            }
+        });
+        rateBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int v, boolean user) {
+                if (user) rateLabel.setText(String.format(Locale.US, "Speaking speed: %.1fx", (v + 5) / 10f));
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) {}
+            @Override public void onStopTrackingTouch(SeekBar s) {
+                p.edit().putFloat("rate", (s.getProgress() + 5) / 10f).apply();
+                show[0].run();
+            }
+        });
+        streamSw.setOnCheckedChangeListener((b, on) -> { p.edit().putBoolean("speed_stream", on).apply(); show[0].run(); });
+        bargeSw.setOnCheckedChangeListener((b, on) -> { p.edit().putBoolean("speed_barge_in", on).apply(); show[0].run(); });
+        show[0].run();
+    }
+
+    /** Settings only: which models the presets use. Returns what Save should do. */
+    static Runnable modelFields(LinearLayout form, SharedPreferences p) {
+        EditText fastM = Ui.field(form, "Fast model (OpenAI: gpt-4.1-nano; with another AI service, type one of its quick models)",
+                p.getString("speed_fast_model", DEFAULT_FAST_MODEL), false);
+        EditText thorM = Ui.field(form, "Thorough model (empty = your main model)", p.getString("speed_thorough_model", ""), false);
+        return () -> {
+            String f = fastM.getText().toString().trim();
+            p.edit().putString("speed_fast_model", f.isEmpty() ? DEFAULT_FAST_MODEL : f)
+                    .putString("speed_thorough_model", thorM.getText().toString().trim()).apply();
+            fastModelBroken = false;
+            load(p);
+        };
+    }
+
+    /** The quick panel from the call screen's speed button. */
+    static void quickDialog(Activity a, SharedPreferences p, Runnable onChange) {
+        LinearLayout form = new LinearLayout(a);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(Ui.dp(a, 20), 0, Ui.dp(a, 20), Ui.dp(a, 8));
+        section(a, form, p, onChange);
+        ScrollView sv = new ScrollView(a);
+        sv.addView(form);
+        new AlertDialog.Builder(a).setView(sv).setPositiveButton("Done", null).show();
+    }
+
+    private static Switch toggle(LinearLayout form, String label, boolean on) {
+        Switch s = new Switch(form.getContext());
+        s.setText(label);
+        s.setTextSize(14);
+        s.setChecked(on);
+        s.setPadding(0, Ui.dp(form.getContext(), 6), 0, Ui.dp(form.getContext(), 6));
+        form.addView(s);
+        return s;
+    }
+}

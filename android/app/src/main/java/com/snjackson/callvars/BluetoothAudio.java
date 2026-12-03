@@ -104,8 +104,15 @@ final class BluetoothAudio {
     /** Called when a call starts: puts audio on the Bluetooth headset if the user chose that. True if it did. */
     @SuppressWarnings("deprecation")
     static boolean applyPreferred(Context c, SharedPreferences prefs) {
-        if (!"bluetooth".equals(prefs.getString("bt_route", "")) || !allowed(c)) return false;
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        // 3.9: with Glasses mode on and the chosen glasses connected, calls with her use the glasses.
+        if (Glasses.routeCalls(c)) {
+            if (Build.VERSION.SDK_INT >= 31) { if (Glasses.routeToGlasses(c)) return true; }
+            else if (Glasses.connected(c) && am.isBluetoothScoAvailableOffCall()) {
+                try { am.setSpeakerphoneOn(false); am.startBluetoothSco(); am.setBluetoothScoOn(true); return true; } catch (Exception ignored) { }
+            }
+        }
+        if (!"bluetooth".equals(prefs.getString("bt_route", "")) || !allowed(c)) return false;
         try {
             if (Build.VERSION.SDK_INT >= 31) {
                 for (AudioDeviceInfo d : am.getAvailableCommunicationDevices())

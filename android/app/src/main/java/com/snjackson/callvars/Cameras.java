@@ -74,8 +74,11 @@ final class Cameras {
             + "support site) and shares each camera on your home network at rtsp://<computer>:8554/<camera-name>, using the "
             + "camera's name from the Wyze app in lower case with dashes for spaces. It works with most Wyze cameras but not "
             + "all of them; its README lists which. Don't forward its ports to the internet.\n\n"
-            + "Either way, the phone needs to be on the same home network (or a VPN to it). This app only plays the stream: it "
-            + "never signs in to your Wyze account.";
+            + "Either way, the phone needs to be on the same home network (or a VPN to it).\n\n"
+            + "3. Sign in to Wyze (new in 3.9, optional): on the Wyze cameras page, with your Wyze email and password plus an API "
+            + "Key ID and API Key you create at developer-api-console.wyze.com, she lists all your Wyze cameras (online or not) "
+            + "and their latest motion and person events with snapshots and clips, and can describe them. Live video still comes "
+            + "through RTSP or a bridge; otherwise Watch live opens the Wyze app.";
 
     static final String RING_HELP = "Ring doesn't offer a public way for other apps to show its cameras, and this app doesn't use "
             + "unofficial workarounds, which go against Ring's terms and can put your account at risk. So your Ring cameras stay in "
@@ -99,6 +102,8 @@ final class Cameras {
     private final AppConnector apps;
     final CameraStore store;
     final CameraWatch watch;
+    /** 3.9: the Wyze page (account sign-in, cameras, events, Watch live). */
+    final Wyze wyze;
     private Dialog pageDialog;
     private final List<ExoPlayer> tilePlayers = new ArrayList<>();
     private volatile CameraStore.Cam viewerCam;
@@ -112,6 +117,7 @@ final class Cameras {
         this.apps = apps;
         store = new CameraStore(a, host.prefs());
         watch = new CameraWatch(a, host, store);
+        wyze = new Wyze(a, host, this, apps);
     }
 
     // ---------- The Cameras page ----------
@@ -125,11 +131,18 @@ final class Cameras {
         Ui.note(form, "Cameras on your home network (RTSP or ONVIF), Wyze through RTSP or a Wyze bridge, and Ring through the Ring "
                 + "app. Tap a camera for full screen; hold it to edit. User names and passwords are stored encrypted on this phone "
                 + "and are never in backups.");
+        // 3.9: Wyze is its own big tile, so it's easy to find.
+        android.widget.Button wyzeTile = Ui.pill(a, "Wyze cameras  \u203A", 0xFF1BB76E, v -> wyze.page());
+        wyzeTile.setTextSize(17);
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(-1, Ui.dp(a, 56));
+        wl.setMargins(0, Ui.dp(a, 10), 0, Ui.dp(a, 4));
+        form.addView(wyzeTile, wl);
+        Ui.note(form, "Sign in to Wyze to see all your Wyze cameras and their events, and watch them live through RTSP, a Wyze "
+                + "bridge, or the Wyze app.");
         form.addView(Ui.buttonRow(a,
                 Ui.pill(a, "+ Add camera", 0xFF2D7FF9, v -> edit(null, CameraStore.KIND_RTSP, "", "")),
                 Ui.pill(a, "Find on Wi-Fi", 0xFF2D7FF9, v -> discover())));
         form.addView(Ui.buttonRow(a,
-                Ui.pill(a, "Wyze", 0xFF34C759, v -> wyze()),
                 Ui.pill(a, "Ring", 0xFF1C9AD6, v -> ring()),
                 Ui.pill(a, "Help", 0xFF8E8E93, v -> info("Security cameras", HELP))));
         if (watch.any()) {
@@ -138,7 +151,7 @@ final class Cameras {
         }
         List<CameraStore.Cam> cams = store.all();
         if (cams.isEmpty()) {
-            Ui.note(form, "\nNo cameras yet. Tap + Add camera, Find on Wi-Fi, or Wyze.");
+            Ui.note(form, "\nNo cameras yet. Tap Wyze cameras, + Add camera, or Find on Wi-Fi.");
         }
         LinearLayout row = null;
         for (int i = 0; i < cams.size(); i++) {
@@ -650,7 +663,7 @@ final class Cameras {
                 + "uses paid AI calls.");
         form.addView(Ui.buttonRow(a,
                 Ui.pill(a, "Cameras", 0xFF2D7FF9, v -> page()),
-                Ui.pill(a, "Wyze help", 0xFF8E8E93, v -> info("Wyze cameras", WYZE_HELP)),
+                Ui.pill(a, "Wyze", 0xFF1BB76E, v -> wyze.page()),
                 Ui.pill(a, "Ring", 0xFF1C9AD6, v -> ring())));
     }
 
@@ -685,6 +698,7 @@ final class Cameras {
                         + "so this is how the user sees Ring cameras. When the user asked for it themselves, that is their yes; "
                         + "otherwise ask first.",
                 props("confirmed", bool("True when the user asked for it or agreed")), "confirmed"));
+        wyze.schema(t);
     }
 
     /** Runs a camera tool; null when the name isn't ours. Called off the main thread. */
@@ -725,7 +739,7 @@ final class Cameras {
             case "open_ring":
                 if (!args.optBoolean("confirmed", false)) return "Not opened. Ask the user first, then call again with confirmed=true.";
                 return openRing() + " (Ring doesn't let other apps show its cameras, so they're watched in the Ring app.)";
-            default: return null;
+            default: return wyze.run(name, args);
         }
     }
 
@@ -787,6 +801,7 @@ final class Cameras {
             sb.append("The user's cameras: ").append(String.join(", ", names)).append(". ");
         }
         if (watch.any()) sb.append("AI watch is on for: ").append(String.join("; ", watch.names())).append(". ");
+        sb.append(wyze.promptNote());
         return sb.toString();
     }
 

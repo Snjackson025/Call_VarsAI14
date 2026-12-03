@@ -75,6 +75,9 @@
         <package android:name="com.android.vending" />
         <!-- 3.8: the Ring entry opens the Ring app (Ring has no public API for its video). -->
         <package android:name="com.ringapp" />
+        <!-- 3.9: open the AIXcore smart-glasses app and the Wyze app (package visibility only, not permissions). -->
+        <package android:name="com.legend.smartwatch.aigadgets" />
+        <package android:name="com.hualai" />
     </queries>
 
     <application
@@ -102,6 +105,28 @@
             <intent-filter>
                 <action android:name="android.intent.action.VOICE_COMMAND" />
                 <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- 3.9: "Share to Call_Vars" for photos and videos (for example from the AIXcore glasses app's album). Invisible;
+             it hands the share to the call screen in the app's own task. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter android:label="Ask Call_Vars AI14">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter android:label="Ask Call_Vars AI14">
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
 
