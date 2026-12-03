@@ -25,8 +25,8 @@ android {
         applicationId 'com.snjackson.callvars'
         minSdk 26
         targetSdk 36
-        versionCode 11
-        versionName '3.6'
+        versionCode 12
+        versionName '3.7'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }
@@ -59,4 +59,7 @@ dependencies {
     implementation 'androidx.camera:camera-camera2:1.4.2'               // hazard alerts, game coach (console)
     implementation 'androidx.camera:camera-lifecycle:1.4.2'
     implementation 'androidx.mediarouter:mediarouter:1.7.0'             // external displays and the Cast button
+    // 3.7: offline wake word and voice lock (free, Apache-2.0; 16 KB page-aligned native libs). Models download as data.
+    implementation 'net.java.dev.jna:jna:5.18.1@aar'
+    implementation 'com.alphacephei:vosk-android:0.3.75@aar'
 }

@@ -56,6 +56,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private Tools tools;
     private Brain brain;
     private int callStartIndex;
+    private boolean resumed;
+    private final ListenService.WakeListener wakeHook = this::onWake;
     private final java.util.concurrent.ExecutorService learner = java.util.concurrent.Executors.newSingleThreadExecutor();
     private LiveConversation live;
     private EditText input;
@@ -238,6 +240,72 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         status("Tap Call to start");
         learnGitHub(false);
         features.onStart();
+        // 3.7: the wake word starts a conversation here; launches from the assistant gesture or a notification.
+        ListenService.wakeListener = wakeHook;
+        if (ListenService.enabled(this)) ListenService.start(this);
+        if (saved == null) handleLaunch(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleLaunch(intent);
+    }
+
+    /** Wake word, "Tap to talk", "Tap to resume listening", or the phone's assistant gesture (ACTION_ASSIST / VOICE_COMMAND). */
+    private void handleLaunch(Intent i) {
+        if (i == null || live == null) return;
+        String act = i.getAction();
+        boolean wake = i.getBooleanExtra(ListenService.EXTRA_WAKE, false);
+        boolean resume = i.getBooleanExtra(ListenService.EXTRA_RESUME, false);
+        boolean assist = Intent.ACTION_ASSIST.equals(act) || Intent.ACTION_VOICE_COMMAND.equals(act);
+        if (!wake && !resume && !assist) return;
+        i.removeExtra(ListenService.EXTRA_WAKE);
+        i.removeExtra(ListenService.EXTRA_RESUME);
+        i.setAction(Intent.ACTION_MAIN);
+        ListenService.clearTap(this);
+        if (resume) {
+            if (ListenService.enabled(this)) { ListenService.start(this); status("Listening for \u201C" + WakeWord.phrase(prefs) + "\u201D"); }
+            return;
+        }
+        if (live.isRunning()) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+            beginCall(wake ? "Yes?" : "Hi, what can I do for you?", wake ? Listening.WAKE_IDLE_MS : 0);
+        else toggle();
+    }
+
+    /** ListenService heard the wake phrase. Starts the conversation in place, even with another app in front. */
+    private boolean onWake() {
+        if (live == null || isFinishing() || isDestroyed()) return false;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false;
+        if (!live.isRunning()) beginCall("Yes?", Listening.WAKE_IDLE_MS);
+        return true;
+    }
+
+    /** Starts the live conversation: takes the mic from the wake word, then hands it back when the call ends. */
+    private void beginCall(String greeting, long autoEndMs) {
+        ListenService.hold(this, "live", true);
+        if (resumed && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && !features.cameraBusy()) self.start();
+        live.setVoice(prefs.getString("voice", ""), prefs.getFloat("rate", 1.0f));
+        callStartIndex = transcript.length();
+        live.setAutoEnd(autoEndMs);
+        live.start(greeting);
+        setRoundColor(callButton, 0xFFFF3B30);
+        callButton.setText("End");
+    }
+
+    /** Every way a call ends (End, "bye", quiet after a wake-word call): reset the screen, learn, give the mic back. */
+    private void callEnded() {
+        runOnUiThread(() -> {
+            String thisCall = transcript.substring(Math.min(callStartIndex, transcript.length()));
+            learner.execute(() -> brain.learnFromCall(ai, thisCall));
+            self.stop();
+            caption.setText("");
+            setRoundColor(callButton, 0xFF34C759);
+            callButton.setText("Call");
+            ListenService.hold(this, "live", false);
+        });
     }
 
     private void learnGitHub(boolean force) {
@@ -290,6 +358,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         String name = prefs.getString("name", "Emma");
         nameLabel.setText(name);
         live = new LiveConversation(this, this, this, ai, name);
+        live.setSpeakerGate(pcm -> VoiceLock.accepts(this, pcm));
+        live.setInterceptor(heard -> features == null ? null : features.listening.intercept(heard));
+        live.setOnStopped(this::callEnded);
     }
 
     private static String toolStatus(String tool) {
@@ -686,13 +757,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
     private void toggle() {
         if (live.isRunning()) {
-            live.stop();
-            String thisCall = transcript.substring(Math.min(callStartIndex, transcript.length()));
-            learner.execute(() -> brain.learnFromCall(ai, thisCall));
-            self.stop();
-            caption.setText("");
-            setRoundColor(callButton, 0xFF34C759);
-            callButton.setText("Call");
+            live.stop();   // callEnded() resets the screen, learns from the call and gives the mic back
             return;
         }
         if (!clip("listen.mp4").exists() && !prefs.getBoolean("asked_clips", false)) {
@@ -714,12 +779,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             requestPermissions(want.toArray(new String[0]), PERMS);
             return;
         }
-        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && !features.cameraBusy()) self.start();
-        live.setVoice(prefs.getString("voice", ""), prefs.getFloat("rate", 1.0f));
-        callStartIndex = transcript.length();
-        live.start();
-        setRoundColor(callButton, 0xFFFF3B30);
-        callButton.setText("End");
+        beginCall(null, 0);
     }
 
     @Override
@@ -1506,12 +1566,14 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
         self.stop();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         if (refreshPermissions != null) refreshPermissions.run();
         if (PermissionCenter.reviewRefresh != null) PermissionCenter.reviewRefresh.run();
         if (live != null && live.isRunning() && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -1521,6 +1583,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
     @Override
     protected void onDestroy() {
+        if (ListenService.wakeListener == wakeHook) ListenService.wakeListener = null;
+        live.setOnStopped(null);
+        ListenService.hold(this, "live", false);
         features.onDestroy();
         live.shutdown();
         videoFace.release();
