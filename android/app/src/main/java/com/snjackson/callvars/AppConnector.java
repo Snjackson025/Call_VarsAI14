@@ -95,7 +95,7 @@ final class AppConnector {
     }
 
     /** Installed launcher apps whose label matches, best first: saved shortcut, package, exact, prefix, contains, then fuzzy. */
-    private ResolveInfo find(String name) {
+    ResolveInfo find(String name) {
         String want = name == null ? "" : name.toLowerCase(Locale.ROOT).trim();
         if (want.isEmpty()) return null;
         String wantKey = key(want);

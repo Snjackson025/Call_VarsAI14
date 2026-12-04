@@ -73,6 +73,8 @@ final class Features {
     /** 3.9: smart glasses (AIXcore glasses as headset, touchpad button, photos and videos). */
     final SmartGlasses glasses;
     private final SelfChange selfChange;
+    /** 4.0: autonomous e-commerce store agent (Practice store + real platforms), App links. */
+    final StoreHub store;
 
     Features(Activity a, Host host) {
         this.a = a;
@@ -93,6 +95,7 @@ final class Features {
         listening = new Listening(a, host, apps);
         cameras = new Cameras(a, host, apps);
         glasses = new SmartGlasses(a, host, apps);
+        store = new StoreHub(a, host, apps);
         media = new MediaGen(a, host, prefs);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
@@ -126,6 +129,8 @@ final class Features {
                 "Wyze cameras",
                 "Smart glasses",
                 "Response speed",
+                "\uD83D\uDED2 My store agent",
+                "App links",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -140,6 +145,8 @@ final class Features {
                 case 7: cameras.wyze.page(); break;
                 case 8: glasses.page(); break;
                 case 9: ResponseSpeed.quickDialog(a, prefs, null); break;
+                case 10: store.page(); break;
+                case 11: store.links.page(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -149,6 +156,9 @@ final class Features {
 
     Runnable settingsSection(LinearLayout form) {
         Runnable saveListening = listening.settingsSection(form);
+        Ui.header(form, "Store agent");
+        Ui.note(form, "Runs your online store (starts on the built-in Practice store: no real money or customers). Daily check, approvals, reports, voice guide.");
+        form.addView(Ui.buttonRow(a, Ui.pill(a, "My store agent", 0xFF2D7FF9, v -> store.page()), Ui.pill(a, "App links", 0xFF8E8E93, v -> store.links.page())));
         cameras.settingsSection(form);
         glasses.settingsSection(form);
         Ui.header(form, "Permissions and updates");
@@ -194,10 +204,12 @@ final class Features {
 
     boolean onActivityResult(int request, int result, Intent data) {
         return backup.onResult(request, result, data) || screen.onResult(request, result, data) || listening.onResult(request, result, data)
+                || store.onResult(request, result, data)
                 || request == Updater.REQUEST;
     }
 
     void onDestroy() {
+        store.release();
         glasses.release();
         cameras.release();
         hazard.stop();
@@ -217,7 +229,7 @@ final class Features {
                 props("topic", str("Feature, like screen sharing, game coach, hazard, VR, TV, bluetooth, backup, remote, music, apps, updates, permissions, cameras, wyze, ring; empty for an overview")),
                 (String[]) null));
         t.put(fn("start_mode", "Start or stop a mode for the user: screen_share, game_coach, watch_surroundings, vr, tv. The phone shows its own consent screens.",
-                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page) or glasses (the Smart glasses page)"), "stop", bool("True to stop it")), "mode"));
+                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page), glasses (the Smart glasses page), store (the store agent) or app_links"), "stop", bool("True to stop it")), "mode"));
         t.put(fn("look_at_screen", "Look at the user's shared phone screen right now (only while they share it) and answer a question about it.",
                 props("question", str("What to look for")), (String[]) null));
         t.put(fn("list_remote_machines", "The user's own machines you can reach over SSH (names and addresses).", props(), (String[]) null));
@@ -247,6 +259,7 @@ final class Features {
         listening.schema(t);
         cameras.schema(t);
         glasses.schema(t);
+        store.schema(t);
         t.put(fn("propose_self_change", "Propose a change to your own source code (repo Snjackson025/Call_VarsAI14) as a new branch and a DRAFT pull "
                         + "request. Only when the user asks you to improve yourself. Describe the change and get a yes in the call, then call with "
                         + "confirmed=true; the user approves it again on screen. Give full new contents for each file. Never touch workflows or keystores.",
@@ -277,7 +290,8 @@ final class Features {
             case "play_store_page": return apps.playStore(a.getString("name"), a.optBoolean("confirmed", false));
             case "propose_self_change": return selfChange.propose(a);
             default: {
-                String r = cameras.run(name, a);
+                String r = store.run(name, a);
+                if (r == null) r = cameras.run(name, a);
                 if (r == null) r = glasses.run(name, a);
                 return r != null ? r : listening.run(name, a);
             }
@@ -309,6 +323,8 @@ final class Features {
                 case "cameras": if (stop) cameras.watch.stopAll(); else cameras.page(); break;
                 case "wyze": if (!stop) cameras.wyze.page(); break;
                 case "glasses": if (!stop) glasses.page(); break;
+                case "store": if (!stop) store.page(); break;
+                case "app_links": if (!stop) store.links.page(); break;
                 default: break;
             }
         });
@@ -322,7 +338,18 @@ final class Features {
             a.runOnUiThread(cameras.wyze::page);
             return "Here are your Wyze cameras.";
         }
+        String st = store.intercept(heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replace("\u2019", "'"));
+        if (st != null) return st;
         return listening.intercept(heard);
+    }
+
+    /** 4.0: opens the screen a notification points at. True when handled. */
+    boolean openFromIntent(android.content.Intent i) {
+        String page = i.getStringExtra(StorePolicy.EXTRA_OPEN);
+        if (page == null) return false;
+        i.removeExtra(StorePolicy.EXTRA_OPEN);
+        a.getWindow().getDecorView().post(() -> store.open(page));
+        return true;
     }
 
     /** Added to her instructions every turn. */
@@ -337,6 +364,7 @@ final class Features {
         sb.append(listening.promptNote());
         sb.append(cameras.promptNote());
         sb.append(glasses.promptNote());
+        sb.append(store.promptNote());
         if (hazard.running()) sb.append(" Watch my surroundings is on: hazard warnings are spoken automatically.");
         if (coach.running()) sb.append(" Game coach is on: you give tips automatically, and you can still hear the user while their game is in front; keep chat short.");
         return sb.toString();

@@ -279,6 +279,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             features.glasses.lookAt(Uri.parse(glassesLook));
             return;
         }
+        // 4.0: notifications from the store agent (approvals, daily report) and other 4.0 screens.
+        if (features.openFromIntent(i)) return;
         boolean wake = i.getBooleanExtra(ListenService.EXTRA_WAKE, false);
         boolean resume = i.getBooleanExtra(ListenService.EXTRA_RESUME, false);
         boolean assist = Intent.ACTION_ASSIST.equals(act) || Intent.ACTION_VOICE_COMMAND.equals(act);
