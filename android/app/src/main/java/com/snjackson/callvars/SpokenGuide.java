@@ -45,7 +45,7 @@ final class SpokenGuide {
     private AlertDialog dialog;
     private TextView body;
     private int index;
-    private boolean active, ready;
+    private boolean active, ready, askedMic;
 
     SpokenGuide(Activity a, String name, List<Step> steps, Commands commands) {
         this.a = a;
@@ -148,7 +148,8 @@ final class SpokenGuide {
     private void listen() {
         if (!active) return;
         if (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            PermissionCenter.ensure(a, new String[]{Manifest.permission.RECORD_AUDIO}, this::listen, null);
+            // Ask once per guide; the buttons keep working without the microphone.
+            if (!askedMic) { askedMic = true; PermissionCenter.ensure(a, new String[]{Manifest.permission.RECORD_AUDIO}, this::listen, null); }
             return;
         }
         if (!SpeechRecognizer.isRecognitionAvailable(a)) return;

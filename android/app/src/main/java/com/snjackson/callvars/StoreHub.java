@@ -100,6 +100,8 @@ final class StoreHub {
             // First visit: turn on the daily cycle at 9:00 AM on the Practice store (the owner can change or turn it off in Settings).
             prefs.edit().putBoolean("store_seen", true).apply();
             StoreCycle.setTime(a, true, StoreCycle.hour(a), StoreCycle.minute(a));
+            if (android.os.Build.VERSION.SDK_INT >= 33)
+                PermissionCenter.ensure(a, new String[]{"android.permission.POST_NOTIFICATIONS"}, () -> { }, null);
         }
         if (hubDialog != null) hubDialog.dismiss();
         Dialog[] d = new Dialog[1];

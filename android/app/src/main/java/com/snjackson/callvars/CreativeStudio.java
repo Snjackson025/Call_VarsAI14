@@ -34,6 +34,7 @@ import java.util.concurrent.Executors;
  * -> generated shots -> assembled cinematic cut with music, voiceover and titles. Assembly and on-device renders are free; cloud
  * generation uses the owner's Replicate credits and asks first with an estimated cost. Exports to the gallery and App links.
  */
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 final class CreativeStudio {
     static final String HONEST = "About dimensions: video is always 2D pictures over time. Here \u201C3D\u201D means real 3D scenes (x, y, z) with camera moves; "
             + "\u201C4D\u201D means 3D plus time with real physics (gravity, collisions, particles, cloth, fluid, motion blur, a physical camera); "
