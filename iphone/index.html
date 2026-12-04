@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>Call_Vars AI</title>
+<title>Call_Vars AI 3.9</title>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -23,7 +23,7 @@ button.gray{background:#8E8E93}button.green{background:#34C759}button.red{backgr
 #self{position:absolute;top:calc(env(safe-area-inset-top) + 14px);right:14px;width:96px;height:132px;border-radius:14px;object-fit:cover;background:#222;transform:scaleX(-1);display:none}
 #topbar{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:16px;right:120px}
 #who{font-size:22px;font-weight:700;text-shadow:0 1px 4px #000}#status{font-size:13px;color:#ddd;text-shadow:0 1px 3px #000}
-#captions{position:absolute;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 112px);text-align:center;pointer-events:none}
+#captions{position:absolute;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 158px);text-align:center;pointer-events:none}
 #cap{display:inline-block;background:rgba(0,0,0,.55);padding:8px 12px;border-radius:14px;font-size:17px;max-height:30vh;overflow:hidden}
 #cap:empty,#you:empty{display:none}
 #you{display:inline-block;margin-top:6px;background:rgba(45,127,249,.6);padding:6px 10px;border-radius:12px;font-size:14px}
@@ -57,6 +57,28 @@ button.gray{background:#8E8E93}button.green{background:#34C759}button.red{backgr
 #viewer.open{display:flex}#viewer .bar{background:#111;color:#fff}
 #viewer iframe{flex:1;border:0;background:#fff;width:100%}
 #viewer img{flex:1;object-fit:contain;width:100%;min-height:0}
+.mini{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 100px);width:46px;height:46px;border-radius:50%;padding:0;font-size:19px;background:rgba(255,255,255,.25);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#bSpeed{left:16px}#bMore{right:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.tile{position:relative;background:#111;border-radius:10px;overflow:hidden;aspect-ratio:16/9;color:#fff}
+.tile img,.tile video,.tile iframe{width:100%;height:100%;object-fit:cover;display:block;border:0}
+.tile .nm{position:absolute;left:6px;bottom:4px;font-size:12px;text-shadow:0 1px 2px #000;pointer-events:none}
+.tile .ph{display:flex;align-items:center;justify-content:center;height:100%;font-size:12px;color:#bbb;text-align:center;padding:6px}
+.seg{display:flex;gap:6px;margin:8px 0}.seg button{flex:1;padding:9px 4px;opacity:.55}.seg button.on{opacity:1;box-shadow:0 0 0 3px #111 inset}
+.form .big{display:block;width:100%;margin:8px 0;padding:14px;font-size:17px;border-radius:14px;text-align:left}
+.form a.btn{display:inline-block;background:#2D7FF9;color:#fff;border-radius:22px;padding:8px 14px;text-decoration:none;margin:4px 4px 0 0;font-size:15px}
+.form p,.form li{font-size:14px;line-height:1.4;color:#333}.form ol,.form ul{padding-left:20px;margin:6px 0}
+.form code{font:12px Menlo,monospace;background:#F0F0F3;padding:1px 4px;border-radius:4px;word-break:break-all}
+.ver{display:inline-block;background:#111;color:#fff;border-radius:10px;padding:2px 8px;font-size:12px}
+#watchBar{position:fixed;top:0;left:0;right:0;z-index:40;background:#FF3B30;color:#fff;display:none;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 6px) 12px 6px;font-size:14px}
+#watchBar span{flex:1}#watchBar button{background:#fff;color:#FF3B30;padding:4px 12px}
+.camfull{flex:1;display:flex;flex-direction:column;min-height:0;width:100%}
+.camfull .media{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#000}
+.camfull .media img,.camfull .media video,.camfull .media iframe{width:100%;height:100%;object-fit:contain;border:0}
+.camfull .acts{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px calc(env(safe-area-inset-bottom) + 10px);background:#111}
+.camfull .acts button{padding:8px 12px;font-size:14px}
+.camfull .out{color:#fff;padding:8px 12px;font-size:15px;background:#111;max-height:30vh;overflow:auto}
+.camfull .out:empty{display:none}
 #toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;padding:8px 14px;border-radius:16px;font-size:14px;display:none;z-index:30}
 </style>
 </head>
@@ -68,6 +90,8 @@ button.gray{background:#8E8E93}button.green{background:#34C759}button.red{backgr
   <video id="self" playsinline muted autoplay></video>
   <div id="topbar"><div id="who">Emma</div><div id="status">Ready</div></div>
   <div id="captions"><div id="cap"></div><br><div id="you"></div></div>
+  <button class="mini" id="bSpeed" aria-label="Response speed">&#9889;</button>
+  <button class="mini" id="bMore" aria-label="More">&#8943;</button>
   <div id="controls">
     <button class="round" id="bChat">Chat</button>
     <button class="round" id="bAdd">+</button>
@@ -93,9 +117,17 @@ button.gray{background:#8E8E93}button.green{background:#34C759}button.red{backgr
   <div class="scroll form" id="setForm"></div>
 </div>
 
+<div class="sheet" id="pg">
+  <div class="bar"><button class="gray" id="pgClose">Close</button><h2 id="pgTitle"></h2><button id="pgAct" style="visibility:hidden">Help</button></div>
+  <div class="scroll form" id="pgBody"></div>
+</div>
+
 <div id="viewer"><div class="bar"><button class="gray" id="vClose">Close</button><h2 id="vTitle"></h2><button id="vAct">Share</button></div><div id="vBody" style="flex:1;display:flex;min-height:0"></div></div>
 <div id="toast"></div>
+<div id="watchBar"><span id="watchText"></span><button id="watchStop">Stop</button></div>
 <input type="file" id="filePick" hidden>
+<input type="file" id="glassPick" accept="image/*,video/*" multiple hidden>
+<input type="file" id="jsonPick" accept="application/json,.json" hidden>
 <input type="file" id="clipPick" accept="video/*,image/*" capture="user" hidden>
 
 <script>
@@ -105,10 +137,18 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
+const CV_VERSION = "3.9";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
-  autoPublish: false, allowRun: true };
+  autoPublish: false, allowRun: true,
+  // 3.9 Response speed (same presets as the Android app)
+  speedPreset: "balanced", silenceMs: 500, maxSent: 3, stream: true, bargeIn: false,
+  fastModel: "gpt-4.1-nano", thoroughModel: "",
+  // 3.9 cameras / watchers
+  watchEvery: 30, watchFor: "a person, a package, a vehicle, fire or smoke" };
 const cfg = Object.assign({}, DEF, S.get("cfg", {}));
+cfg.rate = Math.min(2, Math.max(0.5, +cfg.rate || 1));
+function saveCfg() { S.set("cfg", cfg); }
 let facts = S.get("facts", []);
 let apps = S.get("apps", []);
 const chatLog = [];
@@ -132,7 +172,7 @@ const DB = (() => {
 const $ = (id) => document.getElementById(id);
 function toast(t) { const e = $("toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 1800); }
 function setStatus(t) { $("status").textContent = t || (live ? "Live" : "Ready"); }
-function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 async function copy(t) { try { await navigator.clipboard.writeText(t); } catch (e) { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); } toast("Copied"); }
 function openSheet(id) { $(id).classList.add("open"); }
 function closeSheet(id) { $(id).classList.remove("open"); }
@@ -156,6 +196,9 @@ function entryView(e) {
   } else if (e.kind === "image") {
     const i = document.createElement("img"); i.src = e.extra; i.onclick = () => showImage(e.extra, e.text); d.appendChild(i);
     if (e.text) { const t = document.createElement("div"); t.className = "w"; t.textContent = e.text; d.appendChild(t); }
+  } else if (e.kind === "link") {
+    const b = document.createElement("a"); b.className = "bub"; b.textContent = e.text; b.href = e.extra; b.target = "_blank"; b.rel = "noopener";
+    b.style.cssText = "background:#2D7FF9;color:#fff;text-decoration:none"; d.appendChild(b);
   } else if (e.kind === "app") {
     const b = document.createElement("div"); b.className = "bub"; b.textContent = "Made an app: " + e.text + " (tap to open)";
     b.onclick = () => openApp(e.extra); d.appendChild(b);
@@ -200,36 +243,58 @@ const player = new Audio(); player.playsInline = true;
 let speaking = false, speakQueue = Promise.resolve();
 const MALE = ["onyx", "echo", "ash", "ballad", "verse", "fable"], FEMALE = ["nova", "shimmer", "coral", "sage", "alloy"];
 function unlockAudio() { player.src = "data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQxAADB8AhSmxhIIEVCSiJrDCQBTcu3UrAIwUdkRgQbFAZC1CQEwTJ9mjRvBA4UOLD8nKVOWfh+UlK3z/177OXrfOdKl7pyn3Xf//WreyTRUoAWgBgkOAGbZHBgG1OF6zM82DWbZaUmMBptgQhGjsyYqc9ae9XFz280948NMBWInljyzsNRFLPWdnZGWrddDsjK1unuSrVN9jJsK8KuQtQCtMBjCEtImISdNKJOopIpBFpNSMbIHCSRpRR5iakjTiyzLhchUUBwCgyKiweBv/7UsQbg8isVNoMPMjAAAA0gAAABEVFGmgqK////9bP/6XCykxBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"; player.play().catch(() => {}); try { speechSynthesis.speak(new SpeechSynthesisUtterance("")); } catch (e) {} }
+function cleanSpeech(text) { return String(text || "").replace(/```[\s\S]*?(```|$)/g, " ").replace(/[*#_`>]/g, "").trim(); }
+function aiVoice() { return !!cfg.key && (MALE.includes(cfg.voice) || FEMALE.includes(cfg.voice)); }
+async function ttsFetch(text) {
+  const base = cfg.url.includes("/chat/completions") ? cfg.url.replace("/chat/completions", "/audio/speech") : "https://api.openai.com/v1/audio/speech";
+  const r = await fetch(base, { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "gpt-4o-mini-tts", voice: cfg.voice, input: text, speed: cfg.rate,
+      instructions: "Speak naturally and warmly, like a real person on a video call." }) });
+  if (!r.ok) throw new Error("tts " + r.status);
+  return r.blob();
+}
+// 3.9: each sentence's AI audio is fetched as soon as it's queued, so the next one is ready while this one plays.
+let speakGen = 0, speakPending = 0, currentSpeech = "";
 function speak(text) {
-  text = String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/[*#_`>]/g, "").trim();
+  text = cleanSpeech(text);
   if (!text) return speakQueue;
-  speakQueue = speakQueue.then(() => speakNow(text));
+  const gen = speakGen; speakPending++;
+  const audioP = aiVoice() ? ttsFetch(text).catch((e) => { console.warn(e); return null; }) : Promise.resolve(null);
+  speakQueue = speakQueue.then(() => gen === speakGen ? speakNow(text, audioP, gen) : null).catch(() => {}).then(() => {
+    speakPending = Math.max(0, speakPending - 1);
+    if (!speakPending) { speaking = false; currentSpeech = ""; setTalking(false); if (!cfg.bargeIn) resumeListening(); }
+  });
   return speakQueue;
 }
-async function speakNow(text) {
-  speaking = true; pauseListening(); setTalking(true);
-  try {
-    if (cfg.key && (MALE.includes(cfg.voice) || FEMALE.includes(cfg.voice))) {
-      try {
-        const base = cfg.url.includes("/chat/completions") ? cfg.url.replace("/chat/completions", "/audio/speech") : "https://api.openai.com/v1/audio/speech";
-        const r = await fetch(base, { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" },
-          body: JSON.stringify({ model: "gpt-4o-mini-tts", voice: cfg.voice, input: text, speed: cfg.rate,
-            instructions: "Speak naturally and warmly, like a real person on a video call." }) });
-        if (!r.ok) throw new Error("tts " + r.status);
-        const url = URL.createObjectURL(await r.blob());
-        await new Promise((res) => { player.onended = res; player.onerror = res; player.src = url; player.play().catch(res); });
-        URL.revokeObjectURL(url);
-        return;
-      } catch (e) { console.warn(e); }
-    }
-    await new Promise((res) => {
-      const u = new SpeechSynthesisUtterance(text); u.rate = cfg.rate;
-      const vs = speechSynthesis.getVoices(); const pref = vs.find(v => /en/i.test(v.lang) && /(Daniel|Aaron|Arthur|Fred|Gordon|Rishi|male)/i.test(v.name));
-      if (pref) u.voice = pref; u.onend = res; u.onerror = res; speechSynthesis.speak(u);
-    });
-  } finally { speaking = false; setTalking(false); resumeListening(); }
+async function speakNow(text, audioP, gen) {
+  if (!speaking) { speaking = true; if (!cfg.bargeIn) pauseListening(); setTalking(true); }
+  currentSpeech = text;
+  const blob = await audioP;
+  if (gen !== speakGen) return;
+  if (blob) {
+    const url = URL.createObjectURL(blob);
+    await new Promise((res) => { player.onended = res; player.onerror = res; player.src = url; player.play().catch(res); });
+    URL.revokeObjectURL(url);
+    return;
+  }
+  await new Promise((res) => {
+    const u = new SpeechSynthesisUtterance(text); u.rate = cfg.rate;
+    const vs = speechSynthesis.getVoices(); const pref = vs.find(v => /en/i.test(v.lang) && /(Daniel|Aaron|Arthur|Fred|Gordon|Rishi|male)/i.test(v.name));
+    if (pref) u.voice = pref; u.onend = res; u.onerror = res; speechSynthesis.speak(u);
+  });
 }
-function stopSpeaking() { try { player.pause(); player.onended && player.onended(); } catch (e) {} try { speechSynthesis.cancel(); } catch (e) {} }
+function stopSpeaking() {
+  speakGen++;
+  if (streamAbort) try { streamAbort.abort(); } catch (e) {}
+  try { player.pause(); player.onended && player.onended(); } catch (e) {} try { speechSynthesis.cancel(); } catch (e) {}
+}
+// Barge-in: ignore what the mic hears if it's mostly her own words (the iPhone speaker echo).
+function isBargeIn(said) {
+  const w = (said.toLowerCase().match(/[a-z0-9']+/g) || []); if (w.length < 2) return false;
+  const cur = " " + (currentSpeech || "").toLowerCase().replace(/[^a-z0-9' ]+/g, " ") + " ";
+  const echo = w.filter(x => cur.includes(" " + x + " ")).length;
+  return echo / w.length < 0.6;
+}
 
 // ---------------- Face ----------------
 let clips = { listen: null, talk: null, photo: null };
@@ -281,28 +346,32 @@ function startListening() {
   listenWanted = true; if (rec) return;
   rec = new SR(); rec.lang = navigator.language || "en-US"; rec.continuous = true; rec.interimResults = true;
   rec.onresult = (ev) => {
-    if (speaking) return;
     let fin = "", interim = "";
     for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; (r.isFinal ? (fin += r[0].transcript) : (interim += r[0].transcript)); }
+    if (speaking) {
+      if (!cfg.bargeIn || !isBargeIn((fin || interim).trim())) return;
+      stopSpeaking(); toast("Listening");
+    }
     $("you").textContent = (heard + " " + (fin || interim)).trim();
     if (fin) { heard = (heard + " " + fin).trim(); }
     clearTimeout(heardTimer);
-    heardTimer = setTimeout(() => { const t = (heard || interim).trim(); heard = ""; if (t) userSaid(t); }, fin ? 900 : 1600);
+    // 3.9: the wait after you stop talking comes from Response speed (Balanced 0.5 s). Unfinished (interim) words get a little longer.
+    heardTimer = setTimeout(() => { const t = (heard || interim).trim(); heard = ""; if (t) userSaid(t); }, fin ? cfg.silenceMs : Math.round(cfg.silenceMs * 1.6) + 250);
   };
-  rec.onend = () => { rec = null; if (listenWanted && !speaking && live) setTimeout(startListening, 250); };
+  rec.onend = () => { rec = null; if (listenWanted && (!speaking || cfg.bargeIn) && live) setTimeout(startListening, 250); };
   rec.onerror = (e) => { if (e.error === "not-allowed") { setStatus("Microphone blocked. Allow it in Safari settings."); listenWanted = false; } };
   try { rec.start(); } catch (e) {}
 }
 function pauseListening() { listenWanted = false; if (rec) try { rec.abort(); } catch (e) {} rec = null; }
-function resumeListening() { if (live) setTimeout(() => { if (!speaking) { listenWanted = true; startListening(); } }, 300); }
+function resumeListening() { if (live) setTimeout(() => { if (!speaking || cfg.bargeIn) { listenWanted = true; startListening(); } }, 300); }
 
 $("bCall").onclick = async () => {
   unlockAudio();
-  if (live) { live = false; pauseListening(); stopSpeaking(); stopCam(); $("self").style.display = "none"; $("bCall").textContent = "Call"; $("bCall").className = "round big green"; setStatus("Call ended"); learnFromCall(); return; }
+  if (live) { live = false; pauseListening(); stopSpeaking(); stopWatch(); stopCam(); $("self").style.display = "none"; $("bCall").textContent = "Call"; $("bCall").className = "round big green"; setStatus("Call ended"); learnFromCall(); return; }
   if (!cfg.key) { toast("Add your AI key in Settings first"); openSettings(); return; }
   live = true; $("bCall").textContent = "End"; $("bCall").className = "round big red"; setStatus("Live");
   startCam("user").catch(() => {});
-  startListening();
+  listenWanted = true; startListening();
   const hello = facts.length ? "Hey, good to see you again." : "Hey! I'm " + cfg.name + ". What are we working on?";
   logEntry({ who: cfg.name, kind: "text", text: hello }); $("cap").textContent = hello; speak(hello);
 };
@@ -312,8 +381,9 @@ $("call").addEventListener("click", (e) => { if (e.target.id === "face" || e.tar
 let hist = [];
 function persona() {
   return "You are " + cfg.name + ", Saul's AI on a live video call, face to face, like FaceTime. Talk like a real person: warm, quick, a little playful, short turns of one to three sentences, contractions and plain words. Everything you say is spoken aloud, so never use lists, markdown, emojis or URLs in speech. "
-    + "You can do things with tools: show_code for any code (never read code aloud), make_app to build a working app (a complete single-file HTML app) the user can open, publish as a link and share, create_image for example pictures, sketches, drafts, blueprints and diagrams, look_around to see through the camera, where_am_i for GPS, weather, ask_ai to ask ChatGPT or Gemini, run_javascript to compute or test, remember and forget for lasting facts. Use a tool whenever it beats guessing, then say in one sentence what you did. "
+    + "You can do things with tools: show_code for any code (never read code aloud), make_app to build a working app (a complete single-file HTML app) the user can open, publish as a link and share, create_image for example pictures, sketches, drafts, blueprints and diagrams, look_around to see through the camera, where_am_i for GPS, weather, ask_ai to ask ChatGPT or Gemini, run_javascript to compute or test, remember and forget for lasting facts, glasses_look for the latest photo from the user's smart glasses (there is no live video from them), list_cameras / look_at_camera / show_cameras for home security cameras, show_wyze for Wyze help, open_app_link to give a button that opens AIXcore, Wyze or Ring, set_response_speed when the user wants faster or more thorough answers, and app_help when the user says help or asks how something works. Use a tool whenever it beats guessing, then say in one sentence what you did. "
     + "Before publishing anything online, the app asks the user itself, so just call the tool. Saul builds AI engines in C++ (Call_VarsAI14, AIDoors9, ForceFieldAI9, BlackLawAI, ScanLinkAI and more) under GitHub Snjackson025. Today is " + new Date().toDateString() + "."
+    + (live ? speedNote() : "")
     + (facts.length ? "\n\nWhat you remember about the user (use naturally, never recite):\n- " + facts.join("\n- ") : "");
 }
 const TOOLS = [
@@ -328,29 +398,48 @@ const TOOLS = [
   fn("ask_ai", "Ask another AI: chatgpt or gemini.", { which: str("chatgpt or gemini"), question: str("Full question") }, ["which", "question"]),
   fn("run_javascript", "Run JavaScript in a sandbox and get what it logs and returns.", { code: str("JavaScript code") }, ["code"]),
   fn("remember", "Save a lasting fact about the user.", { fact: str("The fact") }, ["fact"]),
-  fn("forget", "Forget facts containing this text.", { text: str("Text to match") }, ["text"])
+  fn("forget", "Forget facts containing this text.", { text: str("Text to match") }, ["text"]),
+  fn("glasses_look", "Look at the newest photo from the user's smart glasses (AIXcore glasses). Use for 'what am I looking at' or 'what did my glasses see'. There is no live video; it's the last photo the user picked in Glasses.", { question: str("What the user wants to know, optional") }, []),
+  fn("list_cameras", "List the user's security cameras saved in this app.", {}, []),
+  fn("look_at_camera", "Get one picture from a saved security camera and describe it (one AI vision call). Only when the user asks.", { name: str("Camera name"), question: str("What to look for, optional") }, ["name"]),
+  fn("show_cameras", "Open the Security cameras screen.", {}, []),
+  fn("show_wyze", "Open the Wyze cameras help screen (RTSP, bridge, or the Wyze app).", {}, []),
+  fn("open_app_link", "Put a button in the chat that opens another app's App Store page (it shows Open when installed). Web apps can't open other apps by themselves.", { app: str("aixcore, wyze or ring") }, ["app"]),
+  fn("set_response_speed", "Change how quickly she answers: fast, balanced or thorough.", { preset: str("fast, balanced or thorough") }, ["preset"]),
+  fn("app_help", "Explain how a feature of this iPhone app works. Topics: overview, speed, glasses, cameras, wyze, watch, backup, iphone.", { topic: str("Topic") }, [])
 ];
 function fn(name, description, props, required) { return { type: "function", function: { name, description, parameters: { type: "object", properties: props, required } } }; }
 function str(d) { return { type: "string", description: d }; }
 
 let pendingImages = [];
-let busy = false;
+let busy = false, queued = [];
 async function userSaid(text) {
   logEntry({ who: "You", kind: "text", text });
   $("you").textContent = text; setTimeout(() => { if ($("you").textContent === text) $("you").textContent = ""; }, 5000);
   if (!cfg.key) { toast("Add your AI key in Settings"); return; }
-  if (busy) { hist.push({ role: "user", content: text }); return; }
+  if (busy) { queued.push(text); return; }
+  await runTurn(text);
+}
+const LOOKING = /what am i looking at|what (did|do|does) my glasses|what('s| is) (on|in) my glasses|look through my glasses/i;
+async function runTurn(text) {
   busy = true; setStatus("Thinking...");
   try {
+    if (LOOKING.test(text) && glassesLast && !pendingImages.length) { pendingImages.push(glassesLast); text += " [Attached: the latest photo from my smart glasses.]"; }
     let content = text;
-    if (pendingImages.length) { content = [{ type: "text", text }].concat(pendingImages.map(u => ({ type: "image_url", image_url: { url: u, detail: "low" } }))); pendingImages = []; }
+    if (pendingImages.length) { content = [{ type: "text", text }].concat(pendingImages.slice(0, 10).map(u => ({ type: "image_url", image_url: { url: u, detail: "low" } }))); pendingImages = []; }
     hist.push({ role: "user", content });
-    if (hist.length > 40) hist = hist.slice(-40);
+    if (hist.length > 40) { hist = hist.slice(-40); while (hist.length && hist[0].role === "tool") hist.shift(); }
     for (let step = 0; step < 12; step++) {
-      const msg = await chat([{ role: "system", content: persona() }].concat(hist), TOOLS);
+      const sp = live && cfg.stream ? sentenceSpeaker() : null;
+      const msg = await ask([{ role: "system", content: persona() }].concat(hist), TOOLS, sp && sp.feed);
+      const aborted = msg._aborted; delete msg._aborted;
+      if (aborted) msg.content = (msg.content || "") + " [interrupted by the user]";
       hist.push(msg);
+      const spoken = !!(sp && sp.used);
+      if (spoken) sp.flush();
+      if (aborted) { logSaid(msg.content); break; }
       if (msg.tool_calls && msg.tool_calls.length) {
-        if (msg.content) say(msg.content);
+        if (msg.content) { if (spoken) logSaid(msg.content); else say(msg.content); }
         for (const tc of msg.tool_calls) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || "{}"); } catch (e) {}
           setStatus(TOOL_LABEL[tc.function.name] || "Working...");
@@ -359,23 +448,106 @@ async function userSaid(text) {
         }
         continue;
       }
-      say(msg.content || "");
+      if (spoken) logSaid(msg.content || ""); else say(msg.content || "");
       break;
     }
   } catch (e) { say("Hmm, I hit a snag: " + e.message); }
   finally { busy = false; setStatus(); }
   // collapse image content in hist to save tokens
   hist.forEach(m => { if (Array.isArray(m.content)) m.content = m.content.filter(p => p.type === "text").map(p => p.text).join(" ") + " [shared a picture]"; });
+  if (queued.length) { const t = queued.splice(0).join(" "); runTurn(t); }
 }
 function say(t) { t = (t || "").trim(); if (!t) return; logEntry({ who: cfg.name, kind: "text", text: t }); $("cap").textContent = t; if (live) speak(t); }
-const TOOL_LABEL = { show_code: "Writing code...", make_app: "Building the app...", publish_app: "Publishing...", create_image: "Drawing...", look_around: "Looking...", where_am_i: "Finding you...", weather: "Checking weather...", ask_ai: "Asking...", run_javascript: "Running code..." };
+function logSaid(t) { t = (t || "").trim(); if (!t) return; logEntry({ who: cfg.name, kind: "text", text: t }); $("cap").textContent = cleanSpeech(t); }
+// 3.9: speaks a streamed reply sentence by sentence while it's still arriving.
+function sentenceSpeaker() {
+  let full = "", done = 0;
+  const o = { used: false };
+  o.feed = (text) => {
+    o.used = true; full = text; $("cap").textContent = cleanSpeech(full);
+    for (;;) {
+      if (((full.slice(0, done).match(/```/g) || []).length) % 2) {      // inside a code block: skip to its end
+        const close = full.indexOf("```", done); if (close < 0) return; done = close + 3; continue;
+      }
+      const rest = full.slice(done);
+      const fence = rest.indexOf("```");
+      const zone = fence >= 0 ? rest.slice(0, fence) : rest;
+      const m = zone.match(/^[\s\S]*?([.!?\u2026]+["')\]]*\s+|\n+)/);
+      if (m && m[0].trim().length >= 2) { speak(m[0]); done += m[0].length; continue; }
+      if (m) { done += m[0].length; continue; }
+      if (fence >= 0) { if (zone.trim()) speak(zone); done += fence + 3; continue; }
+      return;
+    }
+  };
+  o.flush = () => { const rest = full.slice(done); done = full.length; if (rest.trim()) speak(rest); };
+  return o;
+}
 
-async function chat(messages, tools) {
-  const body = { model: cfg.model, messages }; if (tools) body.tools = tools;
+async function chat(messages, tools, model) {
+  const body = { model: model || cfg.model, messages }; if (tools) body.tools = tools;
   const r = await fetch(cfg.url, { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
+  if (!r.ok) { const e = new Error((j.error && j.error.message) || ("HTTP " + r.status)); e.status = r.status; throw e; }
   return j.choices[0].message;
+}
+let streamAbort = null;
+// Streams a reply (stream: true, server-sent events). Throws before anything arrives so ask() can fall back.
+async function chatStream(messages, tools, model, onText) {
+  const body = { model, messages, stream: true }; if (tools) body.tools = tools;
+  const ctl = new AbortController(); streamAbort = ctl;
+  let r;
+  try { r = await fetch(cfg.url, { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal }); }
+  catch (e) { if (streamAbort === ctl) streamAbort = null; if (e.name === "AbortError") return { role: "assistant", content: null, _aborted: true }; throw e; }
+  if (!r.ok || !r.body || !r.body.getReader) {
+    if (streamAbort === ctl) streamAbort = null;
+    const j = await r.json().catch(() => ({})); const e = new Error((j.error && j.error.message) || ("HTTP " + r.status)); e.status = r.status; throw e;
+  }
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let buf = "", content = "", any = false, aborted = false; const calls = [];
+  try {
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith("data:")) continue;
+        const d = line.slice(5).trim(); if (!d || d === "[DONE]") continue;
+        let j; try { j = JSON.parse(d); } catch (e) { continue; }
+        if (j.error) throw new Error(j.error.message || "stream error");
+        const ch = j.choices && j.choices[0]; if (!ch) continue;
+        const dl = ch.delta || {}; any = true;
+        if (dl.content) { content += dl.content; if (onText) onText(content); }
+        if (dl.tool_calls) dl.tool_calls.forEach(tc => {
+          const k = tc.index || 0;
+          const c = calls[k] || (calls[k] = { id: "", type: "function", function: { name: "", arguments: "" } });
+          if (tc.id) c.id = tc.id;
+          if (tc.function) { if (tc.function.name) c.function.name += tc.function.name; if (tc.function.arguments) c.function.arguments += tc.function.arguments; }
+        });
+      }
+    }
+  } catch (e) { if (e.name === "AbortError") aborted = true; else if (!any) throw e; }
+  finally { if (streamAbort === ctl) streamAbort = null; }
+  if (!any && !aborted) throw new Error("The AI service sent an empty stream");
+  const msg = { role: "assistant", content: content || null };
+  const tc = calls.filter(c => c && c.function.name);
+  if (aborted) msg._aborted = true; else if (tc.length) msg.tool_calls = tc;
+  return msg;
+}
+let fastBroken = false;
+function modelProblem(e) { return e && (e.status === 404 || /model/i.test(e.message || "")); }
+// One conversation turn: streamed when asked (and possible), otherwise the whole reply. A wrong quick-model name falls back to the main model.
+async function ask(messages, tools, onText) {
+  const model = chatModel();
+  if (onText) {
+    try { return await chatStream(messages, tools, model, onText); }
+    catch (e) {
+      console.warn("Streaming failed, using the whole reply instead:", e.message);
+      if (model !== cfg.model && modelProblem(e)) { fastBroken = true; try { return await chatStream(messages, tools, cfg.model, onText); } catch (e2) {} }
+    }
+  }
+  try { return await chat(messages, tools, chatModel()); }
+  catch (e) { if (chatModel() !== cfg.model && modelProblem(e)) { fastBroken = true; return chat(messages, tools, cfg.model); } throw e; }
 }
 
 // ---------------- Tools ----------------
@@ -393,6 +565,17 @@ async function runTool(name, a) {
     case "run_javascript": if (!cfg.allowRun) return "Running code is turned off in Settings."; return runJs(a.code || "");
     case "remember": if (a.fact && !facts.includes(a.fact)) { facts.push(a.fact); S.set("facts", facts); } return "Remembered.";
     case "forget": { const n = facts.length; facts = facts.filter(f => !f.toLowerCase().includes(String(a.text).toLowerCase())); S.set("facts", facts); return "Forgot " + (n - facts.length) + "."; }
+    case "glasses_look": return glassesLook(a.question || "");
+    case "list_cameras": return cams.length ? "Cameras: " + cams.map(c => c.name + " (" + c.kind + ")").join(", ") + "." : "No cameras added yet. The user adds them under More > Security cameras.";
+    case "look_at_camera": {
+      const c = findCam(a.name); if (!c) return "No camera called " + a.name + ". Cameras: " + (cams.map(x => x.name).join(", ") || "none");
+      return "The " + c.name + " camera shows: " + await describeCam(c, null, a.question || "");
+    }
+    case "show_cameras": openCams(); return "Opened Security cameras.";
+    case "show_wyze": openWyze(); return "Opened the Wyze page.";
+    case "open_app_link": { const k = String(a.app || "").toLowerCase().replace(/[^a-z]/g, ""); const l = APP_LINKS[k]; if (!l) return "I only have links for AIXcore, Wyze and Ring."; logEntry({ who: cfg.name, kind: "link", text: "Open " + l.name, extra: l.url }); openSheet("chat"); return "Put an Open " + l.name + " button in the chat (web apps can't open other apps by themselves; the App Store page shows Open if it's installed)."; }
+    case "set_response_speed": { const k = String(a.preset || "").toLowerCase(); if (!SPEED[k]) return "Use fast, balanced or thorough."; applyPreset(k); return "Response speed is now " + SPEED[k].label + "."; }
+    case "app_help": return (HELP[String(a.topic || "overview").toLowerCase()] || HELP.overview) + " (Say this in your own words, briefly.)";
   }
   return "Unknown tool.";
 }
@@ -535,12 +718,14 @@ async function learnFromCall() {
 // ---------------- Sharing into the AI ----------------
 function pickFile(accept) { const p = $("filePick"); p.accept = accept || "*/*"; p.value = ""; p.click(); }
 function addMenu() {
-  const c = prompt("Share with " + cfg.name + ":\n1 Photo\n2 Take a photo\n3 File (code, text, notes)\n\nType 1, 2 or 3", "1");
-  if (c === "1") pickFile("image/*"); else if (c === "2") { $("filePick").setAttribute("capture", "environment"); pickFile("image/*"); setTimeout(() => $("filePick").removeAttribute("capture"), 1000); } else if (c === "3") pickFile("*/*");
+  const c = prompt("Share with " + cfg.name + ":\n1 Photo or video\n2 Take a photo\n3 File (code, text, notes)\n4 Photos or videos from my smart glasses\n\nType 1, 2, 3 or 4", "1");
+  if (c === "4") { pickGlasses(); return; }
+  if (c === "1") pickFile("image/*,video/*"); else if (c === "2") { $("filePick").setAttribute("capture", "environment"); pickFile("image/*"); setTimeout(() => $("filePick").removeAttribute("capture"), 1000); } else if (c === "3") pickFile("*/*");
 }
 $("bAdd").onclick = addMenu; $("cAdd").onclick = addMenu;
 $("filePick").onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
+  if (isVideo(f)) { lookAtMedia([f], false); return; }
   if (f.type.startsWith("image/")) {
     const url = await shrink(f); pendingImages.push(url); logEntry({ who: "You", kind: "image", text: f.name, extra: url });
     userSaid("I'm sharing a picture. Take a look.");
@@ -568,10 +753,11 @@ function openSettings() {
   const v = (k) => esc(cfg[k] == null ? "" : cfg[k]);
   const voices = MALE.map(x => [x, x[0].toUpperCase() + x.slice(1) + " (male" + (x === "onyx" ? ", deep" : "") + ")"]).concat(FEMALE.map(x => [x, x[0].toUpperCase() + x.slice(1) + " (female)"])).concat([["phone", "Phone voice (free, offline)"]]);
   $("setForm").innerHTML =
+    "<div class='row'><span>Call_Vars AI <span class='ver'>version " + CV_VERSION + "</span> for iPhone</span><button class='gray' id='sUpd'>Check for updates</button></div>" +
     "<h3>Her</h3><label>Name</label><input id='sName' value='" + v("name") + "'>" +
     "<label>Voice</label><select id='sVoice'>" + voices.map(([k, n]) => "<option value='" + k + "'" + (cfg.voice === k ? " selected" : "") + ">" + n + "</option>").join("") + "</select>" +
-    "<label>Speed: <span id='rv'>" + cfg.rate.toFixed(2) + "</span></label><input id='sRate' type='range' min='0.7' max='1.4' step='0.05' value='" + cfg.rate + "'>" +
     "<div class='row'><button class='gray' id='testVoice'>Test the voice</button></div>" +
+    "<h3>Response speed</h3><div id='spBox'></div>" +
     "<h3>Face</h3><small>Record two short selfie videos: one listening (relaxed, mouth closed), one talking. Or pick a photo.</small>" +
     "<div class='row'><button id='fListen'>Listening clip</button><button id='fTalk'>Talking clip</button></div>" +
     "<div class='row'><button class='gray' id='fPhoto'>Photo</button><button class='red' id='fClear'>Remove face</button></div>" +
@@ -583,8 +769,14 @@ function openSettings() {
     "<div class='row'>Publish without asking <input id='sAuto' type='checkbox' style='width:auto'" + (cfg.autoPublish ? " checked" : "") + "></div>" +
     "<div class='row'>Let her run code <input id='sRun' type='checkbox' style='width:auto'" + (cfg.allowRun ? " checked" : "") + "></div>" +
     "<h3>Memory</h3><small>" + (facts.length ? facts.map(esc).join("<br>") : "Nothing yet.") + "</small><div class='row'><button class='red' id='clearMem'>Clear memory</button></div>" +
+    "<h3>More</h3>" +
+    "<button class='big' id='gGlasses'>&#128083; Smart glasses</button><button class='big' id='gCams'>&#128249; Security cameras</button>" +
+    "<button class='big' id='gWyze'>Wyze cameras</button><button class='big gray' id='gBackup'>Backup</button><button class='big gray' id='gHelp'>Help: iPhone vs Android</button>" +
     "<h3>Install on iPhone</h3><small>Open this page in Safari, tap Share, then Add to Home Screen. Keys stay on this phone only.</small>";
-  $("sRate").oninput = (e) => $("rv").textContent = (+e.target.value).toFixed(2);
+  speedControls($("spBox"));
+  $("sUpd").onclick = checkUpdates;
+  const go = (f) => () => { readForm(); saveCfg(); applyName(); closeSheet("settings"); f(); };
+  $("gGlasses").onclick = go(openGlasses); $("gCams").onclick = go(openCams); $("gWyze").onclick = go(openWyze); $("gBackup").onclick = go(openBackup); $("gHelp").onclick = go(() => openHelp("iphone"));
   $("testVoice").onclick = () => { unlockAudio(); readForm(); speak("Hey, this is how I sound."); };
   const clip = (k, accept) => { const p = $("clipPick"); p.accept = accept; p.value = ""; p.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; await DB.put("face_" + k, f); await loadFace(); toast("Face saved"); }; p.click(); };
   $("fListen").onclick = () => clip("listen", "video/*"); $("fTalk").onclick = () => clip("talk", "video/*"); $("fPhoto").onclick = () => clip("photo", "image/*");
@@ -593,13 +785,515 @@ function openSettings() {
   openSheet("settings");
 }
 function readForm() {
-  cfg.name = $("sName").value.trim() || "Emma"; cfg.voice = $("sVoice").value; cfg.rate = +$("sRate").value;
+  cfg.name = $("sName").value.trim() || "Emma"; cfg.voice = $("sVoice").value;
   cfg.key = $("sKey").value.trim(); cfg.url = $("sUrl").value.trim() || DEF.url; cfg.model = $("sModel").value.trim() || DEF.model;
   cfg.gemini = $("sGem").value.trim(); cfg.gh = $("sGh").value.trim(); cfg.ghRepo = $("sRepo").value.trim() || DEF.ghRepo; cfg.ghBranch = $("sBranch").value.trim() || DEF.ghBranch;
   cfg.autoPublish = $("sAuto").checked; cfg.allowRun = $("sRun").checked;
 }
 $("bSet").onclick = openSettings;
-$("saveSet").onclick = () => { readForm(); S.set("cfg", cfg); applyName(); closeSheet("settings"); toast("Saved"); };
+$("saveSet").onclick = () => { readForm(); saveCfg(); applyName(); closeSheet("settings"); toast("Saved"); };
+
+// =====================================================================
+// 3.9 additions: Response speed, Smart glasses, Security cameras, Wyze,
+// Watch my surroundings / Game coach, Backup, Help (iPhone vs Android)
+// =====================================================================
+
+// ---------------- Generic page ----------------
+let pgOnClose = null;
+function page(title, html, onClose, act) {
+  if (pgOnClose) { const f = pgOnClose; pgOnClose = null; try { f(); } catch (e) {} }
+  $("pgTitle").textContent = title; $("pgBody").innerHTML = html; $("pgBody").scrollTop = 0;
+  const b = $("pgAct"); b.style.visibility = act ? "visible" : "hidden"; if (act) { b.textContent = act[0]; b.onclick = act[1]; }
+  pgOnClose = onClose || null; openSheet("pg");
+  return $("pgBody");
+}
+function closePage() { closeSheet("pg"); if (pgOnClose) { const f = pgOnClose; pgOnClose = null; try { f(); } catch (e) {} } }
+$("pgClose").onclick = closePage;
+const q = (root, sel) => root.querySelector(sel);
+
+// ---------------- Response speed ----------------
+const SPEED = { fast: { silenceMs: 350, maxSent: 2, label: "Fast" }, balanced: { silenceMs: 500, maxSent: 3, label: "Balanced" }, thorough: { silenceMs: 900, maxSent: 0, label: "Thorough" } };
+function applyPreset(p) { cfg.speedPreset = p; cfg.silenceMs = SPEED[p].silenceMs; cfg.maxSent = SPEED[p].maxSent; saveCfg(); }
+function speedLabel() { return (SPEED[cfg.speedPreset] || { label: "Custom" }).label; }
+function chatModel() {
+  if (cfg.speedPreset === "fast" && !fastBroken && cfg.fastModel) {
+    const openai = /api\.openai\.com/.test(cfg.url);
+    if (openai || cfg.fastModel !== DEF.fastModel) return cfg.fastModel;
+  }
+  if (cfg.speedPreset === "thorough" && cfg.thoroughModel) return cfg.thoroughModel;
+  return cfg.model;
+}
+function speedNote() {
+  const n = cfg.maxSent;
+  if (!n) return " Spoken replies can run longer when the question needs it, but stay conversational.";
+  return " Response speed is " + speedLabel() + ": keep each spoken reply to at most " + n + " short sentences, and put the answer in the first sentence. (Code in show_code and other tool arguments aren't limited.)";
+}
+// Builds the Response speed controls into el. Every change saves at once (same as Android).
+function speedControls(el) {
+  el.innerHTML =
+    "<small data-k='now'></small>" +
+    "<div class='seg'><button data-p='fast' class='green'>Fast</button><button data-p='balanced'>Balanced</button><button data-p='thorough' style='background:#8E5CF6'>Thorough</button></div>" +
+    "<label data-k='silL'></label><input data-k='sil' type='range' min='300' max='2000' step='50'>" +
+    "<label data-k='rateL'></label><input data-k='rate' type='range' min='0.5' max='2' step='0.1'>" +
+    "<div class='row'><span>Start talking at her first sentence</span><input data-k='stream' type='checkbox' style='width:auto'></div>" +
+    "<div class='row'><span>Interrupt her by talking</span><input data-k='barge' type='checkbox' style='width:auto'></div>" +
+    "<small>Interrupting keeps the microphone on while she talks, and she stops when you speak. On the iPhone speaker she can hear herself, so it's off by default here; it works best with headphones or your glasses. Off: she finishes, then listens.</small>" +
+    "<label>Quick model for Fast</label><input data-k='fastM' autocomplete='off'>" +
+    "<label>Model for Thorough (optional)</label><input data-k='thorM' placeholder='your main model' autocomplete='off'>" +
+    "<small>Fast uses the quick model on OpenAI (or one you type for another service) and falls back to your main model if that name doesn't work. If streaming isn't supported by your AI service, she uses the whole reply automatically.</small>";
+  const show = () => {
+    el.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === cfg.speedPreset));
+    q(el, "[data-k=sil]").value = cfg.silenceMs; q(el, "[data-k=silL]").textContent = "Wait after you stop talking: " + (cfg.silenceMs / 1000).toFixed(2) + " s";
+    q(el, "[data-k=rate]").value = cfg.rate; q(el, "[data-k=rateL]").textContent = "Speaking speed: " + (+cfg.rate).toFixed(1) + "x";
+    q(el, "[data-k=stream]").checked = !!cfg.stream; q(el, "[data-k=barge]").checked = !!cfg.bargeIn;
+    q(el, "[data-k=fastM]").value = cfg.fastModel || ""; q(el, "[data-k=thorM]").value = cfg.thoroughModel || "";
+    const m = cfg.speedPreset === "fast" ? "a quicker model (" + chatModel() + ")" : cfg.speedPreset === "thorough" && cfg.thoroughModel ? cfg.thoroughModel : "your main model";
+    q(el, "[data-k=now]").textContent = "Now: " + speedLabel() + " \u00b7 " + (cfg.maxSent ? "up to " + cfg.maxSent + " sentences" : "longer replies allowed") + " \u00b7 " + m;
+  };
+  el.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { applyPreset(b.dataset.p); show(); });
+  q(el, "[data-k=sil]").oninput = (e) => { cfg.silenceMs = Math.min(2000, Math.max(300, +e.target.value)); cfg.speedPreset = "custom"; saveCfg(); show(); };
+  q(el, "[data-k=rate]").oninput = (e) => { cfg.rate = +e.target.value; saveCfg(); show(); };
+  q(el, "[data-k=stream]").onchange = (e) => { cfg.stream = e.target.checked; saveCfg(); };
+  q(el, "[data-k=barge]").onchange = (e) => {
+    cfg.bargeIn = e.target.checked; saveCfg();
+    if (live) { if (cfg.bargeIn) { listenWanted = true; startListening(); } else if (speaking) pauseListening(); }
+  };
+  q(el, "[data-k=fastM]").onchange = (e) => { cfg.fastModel = e.target.value.trim(); fastBroken = false; saveCfg(); show(); };
+  q(el, "[data-k=thorM]").onchange = (e) => { cfg.thoroughModel = e.target.value.trim(); saveCfg(); show(); };
+  show();
+}
+$("bSpeed").onclick = () => { const b = page("Response speed", "<div id='spPage'></div>"); speedControls(q(b, "#spPage")); };
+
+// ---------------- More menu ----------------
+$("bMore").onclick = () => {
+  const b = page("More",
+    "<button class='big' data-g='glasses'>&#128083; Smart glasses</button>" +
+    "<button class='big' data-g='cams'>&#128249; Security cameras</button>" +
+    "<button class='big' data-g='wyze'>Wyze cameras</button>" +
+    "<button class='big' data-g='speed'>&#9889; Response speed</button>" +
+    "<button class='big' data-g='watch'>&#128064; Watch my surroundings</button>" +
+    "<button class='big' data-g='game'>&#127918; Game coach (camera at the TV)</button>" +
+    "<button class='big gray' data-g='backup'>Backup</button>" +
+    "<button class='big gray' data-g='help'>Help: iPhone vs Android</button>" +
+    "<p><span class='ver'>version " + CV_VERSION + "</span></p>");
+  b.querySelectorAll("[data-g]").forEach(x => x.onclick = () => ({
+    glasses: openGlasses, cams: openCams, wyze: openWyze, speed: () => $("bSpeed").onclick(),
+    watch: () => startSurroundings("hazard"), game: () => startSurroundings("game"), backup: openBackup, help: () => openHelp("iphone")
+  })[x.dataset.g]());
+};
+
+// ---------------- App links (web apps can't launch other apps; App Store pages show Open when installed) ----------------
+const APP_LINKS = {
+  aixcore: { name: "AIXcore", url: "https://apps.apple.com/us/app/aixcore/id6755096486" },
+  wyze: { name: "Wyze", url: "https://apps.apple.com/us/app/the-official-wyze-app/id1288415553" },
+  ring: { name: "Ring", url: "https://apps.apple.com/us/app/ring-always-home/id926252661" }
+};
+const linkBtn = (k, label) => "<a class='btn' target='_blank' rel='noopener' href='" + APP_LINKS[k].url + "'>" + esc(label || "Open " + APP_LINKS[k].name) + "</a>";
+
+// ---------------- Smart glasses ----------------
+let glassesLast = null;
+DB.get("glasses_last").then(v => { glassesLast = v || null; }).catch(() => {});
+function isVideo(f) { return /^video\//.test(f.type) || /\.(mov|mp4|m4v|3gp)$/i.test(f.name || ""); }
+function pickGlasses() { const p = $("glassPick"); p.value = ""; p.click(); }
+$("glassPick").onchange = (e) => { const files = Array.from(e.target.files || []); if (files.length) lookAtMedia(files, true); };
+
+// Frames from a video file: <video> + canvas, evenly spaced.
+function videoFrames(file, n) {
+  return new Promise((res, rej) => {
+    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto";
+    const url = URL.createObjectURL(file); const out = []; let i = 0, times = [];
+    const end = () => { clearTimeout(t0); try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} URL.revokeObjectURL(url); };
+    const t0 = setTimeout(() => { end(); res(out); }, 25000);
+    v.onerror = () => { end(); out.length ? res(out) : rej(new Error("Safari couldn't read this video")); };
+    const next = () => { if (i >= times.length) { end(); res(out); return; } v.currentTime = Math.max(0, times[i++]); };
+    v.onseeked = () => {
+      try {
+        const sc = Math.min(1, 768 / Math.max(v.videoWidth, v.videoHeight || 1));
+        const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(v.videoWidth * sc)); c.height = Math.max(1, Math.round(v.videoHeight * sc));
+        c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); out.push(c.toDataURL("image/jpeg", 0.75));
+      } catch (e) {}
+      next();
+    };
+    v.onloadedmetadata = () => {
+      const d = isFinite(v.duration) && v.duration > 0 ? v.duration : 1;
+      times = Array.from({ length: n }, (_, k) => Math.max(0, Math.min(d - 0.05, d * (k + 0.5) / n)));
+      // iOS decodes frames only after playback has started once.
+      const p = v.play(); if (p && p.then) p.then(() => { v.pause(); next(); }).catch(() => next()); else next();
+    };
+    v.src = url; v.load();
+  });
+}
+// Audio of a video, if the AI service offers transcription (OpenAI's /audio/transcriptions).
+async function transcribeMedia(f) {
+  if (!/api\.openai\.com/.test(cfg.url)) throw new Error("your AI service doesn't transcribe here");
+  if (f.size > 25e6) throw new Error("the video is over 25 MB");
+  const fd = new FormData();
+  const name = (f.name || "video").replace(/\.(mov|qt|m4v)$/i, "") + (/\.(mp4|m4a|mp3|wav|webm)$/i.test(f.name || "") ? "" : ".mp4");
+  fd.append("file", new File([f], name, { type: /quicktime/.test(f.type) || !f.type ? "video/mp4" : f.type }));
+  fd.append("model", "whisper-1");
+  const r = await fetch(cfg.url.replace("/chat/completions", "/audio/transcriptions"), { method: "POST", headers: { "Authorization": "Bearer " + cfg.key }, body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status));
+  return String(j.text || "").trim();
+}
+// Photos and videos (from the glasses or anywhere): photos shrunk, videos -> frames (+ transcript), then one AI turn.
+async function lookAtMedia(files, fromGlasses) {
+  if (!cfg.key) { toast("Add your AI key in Settings"); return; }
+  const list = files.slice(0, 6); if (files.length > 6) toast("Looking at the first 6");
+  setStatus("Getting your " + (fromGlasses ? "glasses " : "") + "media ready...");
+  const imgs = [], notes = []; let lastPhoto = null, lastFrame = null;
+  for (const f of list) {
+    try {
+      if (isVideo(f)) {
+        const frames = await videoFrames(f, 4).catch(() => []);
+        let tr = "", why = "";
+        try { tr = await transcribeMedia(f); } catch (e) { why = e.message; }
+        frames.forEach(u => imgs.push(u)); if (frames[0]) { lastFrame = frames[0]; logEntry({ who: "You", kind: "image", text: (f.name || "video") + " (" + frames.length + " frames)", extra: frames[0] }); }
+        notes.push("Video " + (f.name || "") + ": " + frames.length + " frames" + (tr ? "; its audio says: \"" + tr.slice(0, 1500) + "\"" : "; no audio transcript (" + (why || "silent") + ")"));
+      } else {
+        const u = await shrink(f); imgs.push(u); lastPhoto = u; logEntry({ who: "You", kind: "image", text: f.name || "photo", extra: u });
+        notes.push("Photo " + (f.name || ""));
+      }
+    } catch (e) { notes.push((f.name || "file") + ": couldn't read it (" + e.message + ")"); }
+  }
+  setStatus();
+  if (!imgs.length) { toast("Couldn't read those files"); return; }
+  if (fromGlasses) { glassesLast = lastPhoto || lastFrame; if (glassesLast) DB.put("glasses_last", glassesLast).catch(() => {}); }
+  closePage();
+  pendingImages.push(...imgs.slice(0, 10));
+  userSaid((fromGlasses ? "These are from my smart glasses. " : "I'm sharing " + (list.length > 1 ? "these" : "this") + ". ") + "Take a look and tell me what you see. (" + notes.join("; ") + ")");
+}
+async function glassesLook(question) {
+  if (!glassesLast) return "No glasses photo yet. Tell the user: press the photo button on the glasses, open AIXcore so it syncs, save the photo to Photos, then tap Look at glasses photo in Glasses (or the + button). There is no live video from these glasses.";
+  const m = await chat([{ role: "system", content: "Describe what this photo from the user's smart glasses shows, as if telling them what they're looking at: the place, objects, people (no identity guesses), readable text. Answer the question if asked. Two or three sentences." },
+    { role: "user", content: [{ type: "text", text: question || "What am I looking at?" }, { type: "image_url", image_url: { url: glassesLast, detail: "high" } }] }]);
+  return "The latest glasses photo shows: " + (m.content || "") + " (It's the last photo from the glasses, not live.)";
+}
+function openGlasses() {
+  const b = page("Smart glasses",
+    "<p><b>AIXcore glasses</b> (the gs-98 / ECHO094 kind) with this app on iPhone.</p>" +
+    "<button class='big green' id='glLook'>Look at glasses photo / video</button>" +
+    (glassesLast ? "<div class='card'><b>Last glasses photo</b><img id='glImg' style='width:100%;border-radius:10px;margin-top:6px'><div class='acts'><button id='glAsk'>What am I looking at?</button><button class='red' id='glDel'>Forget it</button></div></div>" : "") +
+    linkBtn("aixcore", "Open AIXcore") +
+    "<h3>Her ears and voice</h3><ol><li>Pair the glasses in iPhone <b>Settings &gt; Bluetooth</b>.</li>" +
+    "<li>They work as a headset. On a call with her, iOS sends her voice to the glasses and uses their microphone automatically. If sound stays on the phone, open Control Center, tap the audio (AirPlay) button and pick the glasses.</li></ol>" +
+    "<h3>What the glasses see</h3><ol><li>Press the photo button on the glasses (one press is a photo, two a video).</li>" +
+    "<li>Open AIXcore and let it sync (it pulls the photos over the glasses' own Wi-Fi).</li>" +
+    "<li>In AIXcore's album, save them to <b>Photos</b>.</li>" +
+    "<li>Tap <b>Look at glasses photo / video</b> above and pick one or several. Videos: she looks at a few frames" + (/api\.openai\.com/.test(cfg.url) ? " and hears the audio (OpenAI transcription)" : "; the audio is skipped because your AI service doesn't transcribe here") + ".</li>" +
+    "<li>Then just ask: <i>\"what am I looking at?\"</i> uses the last glasses photo you picked.</li></ol>" +
+    "<h3>Honest limits on iPhone</h3><ul>" +
+    "<li>No live video: these glasses don't give any app a live feed, and there's no remote shutter.</li>" +
+    "<li>Photos only arrive after AIXcore syncs them.</li>" +
+    "<li>An iPhone web app can't receive Share from AIXcore, can't watch your Photos for new pictures, and can't hear the glasses' touchpad button (iOS sends it to music and calls). Save to Photos and pick here, and talk to her instead of tapping.</li>" +
+    "<li>Each look is one AI vision call on your key.</li></ul>");
+  q(b, "#glLook").onclick = pickGlasses;
+  if (glassesLast) {
+    q(b, "#glImg").src = glassesLast;
+    q(b, "#glAsk").onclick = () => { closePage(); userSaid("What am I looking at?"); };
+    q(b, "#glDel").onclick = async () => { glassesLast = null; await DB.del("glasses_last"); openGlasses(); };
+  }
+}
+
+// ---------------- Security cameras ----------------
+let cams = S.get("cams", []);
+function saveCams() { S.set("cams", cams); }
+function findCam(name) { const n = String(name || "").toLowerCase().trim(); return cams.find(c => c.name.toLowerCase() === n) || cams.find(c => c.name.toLowerCase().includes(n) || n.includes(c.name.toLowerCase())); }
+function bust(u) { return u + (u.includes("?") ? "&" : "?") + "_t=" + Date.now(); }
+function mixed(u) { return location.protocol === "https:" && /^http:/i.test(u || ""); }
+function camKindLabel(k) { return { snapshot: "snapshot (refreshing picture)", hls: "HLS video (.m3u8)", webrtc: "WebRTC page" }[k] || k; }
+let camTimers = [];
+function stopCamTimers() { camTimers.forEach(clearInterval); camTimers = []; }
+function camMedia(c, full) {
+  if (c.kind === "hls") {
+    const v = document.createElement("video"); v.muted = !full; v.playsInline = true; v.setAttribute("playsinline", ""); v.autoplay = true; if (full) v.controls = true;
+    v.src = c.url; v.play().catch(() => {}); return v;
+  }
+  if (c.kind === "webrtc") {
+    if (/^https:/i.test(c.url)) { const f = document.createElement("iframe"); f.src = c.url; f.setAttribute("allow", "autoplay; fullscreen"); return f; }
+    const d = document.createElement("div"); d.className = "ph"; d.innerHTML = "WebRTC page (http)<br><a class='btn' target='_blank' rel='noopener' href='" + esc(c.url) + "'>Open</a>"; return d;
+  }
+  const i = document.createElement("img"); i.alt = c.name; const src = c.snap || c.url;
+  i.onerror = () => { if (!i.dataset.failed) { i.dataset.failed = 1; i.replaceWith(Object.assign(document.createElement("div"), { className: "ph", textContent: mixed(src) ? "Safari blocks http:// pictures on this https page. See Help." : "Can't load the picture. Check the address and Wi-Fi." })); } };
+  i.src = bust(src);
+  camTimers.push(setInterval(() => { if (!i.dataset.failed && document.visibilityState === "visible") i.src = bust(src); }, Math.max(1, +c.every || 5) * 1000));
+  return i;
+}
+function openCams() {
+  stopCamTimers();
+  const b = page("Security cameras",
+    "<button class='big' id='cWyze' style='background:#7A3FF2'><b style='font-size:19px'>Wyze cameras</b><br><small style='color:#eee'>RTSP, a Wyze bridge, or the Wyze app</small></button>" +
+    "<div class='grid' id='cGrid'></div><div id='cMore'></div>" +
+    "<div class='row'><button class='green' id='cAdd'>+ Add camera</button><button class='gray' id='cHelp'>Help</button></div>" +
+    "<div class='card'><b>Ring</b><small>Ring has no public API for its video and this app doesn't use unofficial ones, so Ring opens in the Ring app.</small><div class='acts'>" + linkBtn("ring") + "</div></div>" +
+    "<label>AI watch looks every (seconds)</label><input id='cEvery' type='number' min='5' max='600' value='" + (+cfg.watchEvery || 30) + "'>" +
+    "<small>AI watch is off until you start it on one camera, runs only while that camera is open on screen, and asks first. Each look is one AI vision call.</small>",
+    stopCamTimers, ["Help", () => openHelp("cameras")]);
+  q(b, "#cWyze").onclick = openWyze; q(b, "#cAdd").onclick = () => editCam(null); q(b, "#cHelp").onclick = () => openHelp("cameras");
+  q(b, "#cEvery").onchange = (e) => { cfg.watchEvery = Math.min(600, Math.max(5, Math.round(+e.target.value || 30))); saveCfg(); };
+  const grid = q(b, "#cGrid"), more = q(b, "#cMore");
+  if (!cams.length) grid.outerHTML = "<p style='color:#888'>No cameras yet. Add one with + Add camera, or set up Wyze.</p>";
+  cams.forEach((c, k) => {
+    if (k < 4) {
+      const t = document.createElement("div"); t.className = "tile"; t.appendChild(camMedia(c, false));
+      const n = document.createElement("div"); n.className = "nm"; n.textContent = c.name; t.appendChild(n);
+      t.onclick = (e) => { if (e.target.tagName !== "A") showCam(c); }; grid.appendChild(t);
+    } else {
+      const r = document.createElement("div"); r.className = "card"; r.innerHTML = "<b>" + esc(c.name) + "</b><small>" + esc(camKindLabel(c.kind)) + " \u00b7 tap to view</small>";
+      r.onclick = () => showCam(c); more.appendChild(r);
+    }
+  });
+}
+function editCam(c) {
+  stopCamTimers();
+  const isNew = !c; c = c || { id: "c" + Date.now(), name: "", kind: "snapshot", url: "", snap: "", every: 5 };
+  const b = page(isNew ? "Add camera" : "Edit camera",
+    "<label>Name</label><input id='eName' placeholder='Front door' value='" + esc(c.name) + "'>" +
+    "<label>Type</label><select id='eKind'>" + ["snapshot", "hls", "webrtc"].map(k => "<option value='" + k + "'" + (c.kind === k ? " selected" : "") + ">" + camKindLabel(k) + "</option>").join("") + "</select>" +
+    "<label>Address</label><input id='eUrl' placeholder='http://192.168.1.20:1984/api/stream.m3u8?src=front&amp;mp4' value='" + esc(c.url) + "' autocapitalize='off' autocorrect='off'>" +
+    "<label>Snapshot address for \"what do you see\" (optional for HLS / WebRTC)</label><input id='eSnap' placeholder='http://192.168.1.20:1984/api/frame.jpeg?src=front' value='" + esc(c.snap || "") + "' autocapitalize='off' autocorrect='off'>" +
+    "<label>Refresh the snapshot every (seconds)</label><input id='eEvery' type='number' min='1' max='300' value='" + (+c.every || 5) + "'>" +
+    "<small>Safari can't play rtsp:// addresses. Run go2rtc or docker-wyze-bridge at home and use the HLS, snapshot or WebRTC address they give you (see Help). Addresses stay on this phone only.</small>" +
+    "<div class='row'><button class='gray' id='eCancel'>Cancel</button>" + (isNew ? "" : "<button class='red' id='eDel'>Delete</button>") + "<button class='green' id='eSave'>Save</button></div>");
+  q(b, "#eCancel").onclick = openCams;
+  if (!isNew) q(b, "#eDel").onclick = () => { if (!confirm("Delete " + c.name + "?")) return; cams = cams.filter(x => x.id !== c.id); saveCams(); openCams(); };
+  q(b, "#eSave").onclick = () => {
+    const url = q(b, "#eUrl").value.trim();
+    if (/^rtsps?:/i.test(url)) { alert("Safari can't play rtsp:// directly. Put the camera's RTSP address into go2rtc (or docker-wyze-bridge) on a computer at home, then paste the HLS (.m3u8), snapshot (.jpeg) or WebRTC address it gives you. Help has the steps."); return; }
+    if (!/^https?:\/\//i.test(url)) { alert("Enter an http:// or https:// address."); return; }
+    c.name = q(b, "#eName").value.trim() || "Camera " + (cams.length + 1); c.kind = q(b, "#eKind").value; c.url = url;
+    c.snap = q(b, "#eSnap").value.trim(); c.every = Math.min(300, Math.max(1, Math.round(+q(b, "#eEvery").value || 5)));
+    if (c.kind === "snapshot" && !c.snap) c.snap = c.url;
+    if (/\.m3u8(\?|$)/i.test(c.url) && c.kind !== "hls" && confirm("That looks like an HLS (.m3u8) address. Use HLS video?")) c.kind = "hls";
+    cams = cams.filter(x => x.id !== c.id); if (isNew) cams.push(c); else cams.splice(Math.max(0, cams.findIndex(x => x.id === c.id)), 0, c);
+    saveCams(); toast("Saved"); openCams();
+  };
+}
+// One picture from a camera as a data URL. Canvas needs the camera server to allow CORS (or this app served from the same place).
+async function grabFrame(c, el) {
+  if (el) {
+    try {
+      const w = el.videoWidth || el.naturalWidth, h = el.videoHeight || el.naturalHeight;
+      if (w) { const s = Math.min(1, 1024 / Math.max(w, h)); const cv = document.createElement("canvas"); cv.width = Math.round(w * s); cv.height = Math.round(h * s); cv.getContext("2d").drawImage(el, 0, 0, cv.width, cv.height); return cv.toDataURL("image/jpeg", 0.8); }
+    } catch (e) { /* tainted canvas: cross-origin without CORS */ }
+  }
+  const snap = c.snap || (c.kind === "snapshot" ? c.url : "");
+  if (snap) {
+    try { const r = await fetch(bust(snap), { cache: "no-store" }); if (r.ok) return await shrink(await r.blob()); } catch (e) {}
+  }
+  if (c.kind === "hls" && !el) {
+    try {
+      const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.crossOrigin = "anonymous"; v.src = c.url;
+      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("no video")); setTimeout(() => rej(new Error("timeout")), 12000); v.play().catch(() => {}); });
+      const out = await grabFrame({ kind: "x" }, v); v.pause(); v.removeAttribute("src"); return out;
+    } catch (e) {}
+  }
+  throw new Error(mixed(snap || c.url) ? "Safari blocks http:// camera addresses inside this https app, so I can't read the picture. See Help > cameras: use https on your bridge, or open this app from the bridge itself."
+    : "Safari won't let the app read this camera's picture. Give the camera a snapshot address, and let the bridge allow it (go2rtc: api origin \"*\"). See Help.");
+}
+async function describeCam(c, el, question, watchFor) {
+  const url = await grabFrame(c, el);
+  const sys = watchFor
+    ? "You watch a home security camera. Reply exactly NONE if nothing important is in view. Otherwise reply with one short spoken sentence about what's there, especially: " + watchFor + ". No identity guesses."
+    : "Describe what this security camera picture shows, plainly: people (no identity guesses), vehicles, packages, animals, anything unusual, and the time of day if visible. Answer the question if asked. Two or three sentences.";
+  const m = await chat([{ role: "system", content: sys }, { role: "user", content: [{ type: "text", text: question || "What do you see?" }, { type: "image_url", image_url: { url, detail: watchFor ? "low" : "high" } }] }]);
+  if (!watchFor) logEntry({ who: cfg.name, kind: "image", text: c.name + ": " + (m.content || ""), extra: url });
+  return (m.content || "").trim();
+}
+function showCam(c) {
+  stopCamTimers();
+  const box = document.createElement("div"); box.className = "camfull";
+  const media = document.createElement("div"); media.className = "media"; const el = camMedia(c, true); media.appendChild(el);
+  const out = document.createElement("div"); out.className = "out";
+  const acts = document.createElement("div"); acts.className = "acts";
+  const add = (t, cls, f) => { const b = document.createElement("button"); b.textContent = t; if (cls) b.className = cls; b.onclick = f; acts.appendChild(b); return b; };
+  add("What do you see? (1 AI call)", "", async () => {
+    if (!cfg.key) { toast("Add your AI key in Settings"); return; }
+    out.textContent = "Looking...";
+    try { const t = await describeCam(c, el.tagName === "VIDEO" || el.tagName === "IMG" ? el : null, ""); out.textContent = t; if (live) speak(t); }
+    catch (e) { out.textContent = e.message; }
+  });
+  const wb = add(watching && watching.id === c.id ? "Stop AI watch" : "AI watch", "red", () => {
+    if (watching && watching.id === c.id) { stopWatch(); wb.textContent = "AI watch"; return; }
+    if (!cfg.key) { toast("Add your AI key in Settings"); return; }
+    const every = Math.max(5, +cfg.watchEvery || 30), perHour = Math.min(WATCH_CAP, Math.ceil(3600 / every));
+    const what = prompt("AI watch on " + c.name + ": every " + every + " s while this camera stays open on screen, she looks and tells you when she sees something. That can use up to " + perHour + " AI vision calls an hour on your key (fewer, because she only asks when the picture changes). It stops when you close this camera or leave the app. It's a helper, not an alarm system.\n\nWatch for:", cfg.watchFor);
+    if (what === null) return;
+    cfg.watchFor = what.trim() || DEF.watchFor; saveCfg();
+    startWatch({ id: c.id, label: "AI watch: " + c.name, every, grab: () => grabFrame(c, el.tagName === "VIDEO" || el.tagName === "IMG" ? el : null),
+      ask: async (url) => { const m = await chat([{ role: "system", content: "You watch a home security camera. Reply exactly NONE if nothing important is in view. Otherwise one short spoken sentence about what's there, especially: " + cfg.watchFor + ". No identity guesses." }, { role: "user", content: [{ type: "text", text: "Anything to report?" }, { type: "image_url", image_url: { url, detail: "low" } }] }]); return m.content || ""; },
+      report: (t) => { out.textContent = t; } });
+    wb.textContent = "Stop AI watch";
+  });
+  add("Edit", "gray", () => { closeCamViewer(); editCam(c); });
+  box.appendChild(media); box.appendChild(out); box.appendChild(acts);
+  viewer(c.name, box, null, null);
+  camViewerOpen = c.id;
+}
+let camViewerOpen = null;
+function closeCamViewer() { closeSheet("viewer"); $("vBody").innerHTML = ""; if (watching && watching.id === camViewerOpen) stopWatch(); camViewerOpen = null; stopCamTimers(); }
+$("vClose").onclick = () => { const wasCam = camViewerOpen; closeCamViewer(); if (wasCam && $("pg").classList.contains("open")) openCams(); };
+
+// ---------------- Watchers (camera AI watch, Watch my surroundings, Game coach) ----------------
+const WATCH_CAP = 120;   // looks per hour, at most
+let watching = null;
+function frameSig(url) {
+  return new Promise((res) => { const i = new Image(); i.onload = () => { try { const c = document.createElement("canvas"); c.width = c.height = 16; const x = c.getContext("2d"); x.drawImage(i, 0, 0, 16, 16); const d = x.getImageData(0, 0, 16, 16).data; const g = []; for (let k = 0; k < d.length; k += 4) g.push((d[k] + d[k + 1] + d[k + 2]) / 3); res(g); } catch (e) { res(null); } }; i.onerror = () => res(null); i.src = url; });
+}
+function sigDiff(a, b) { if (!a || !b) return 999; let s = 0; for (let k = 0; k < a.length; k++) s += Math.abs(a[k] - b[k]); return s / a.length; }
+function startWatch(w) {
+  stopWatch();
+  watching = Object.assign({ sig: null, looks: [], busy: false }, w);
+  $("watchText").textContent = w.label + " \u00b7 every " + w.every + " s"; $("watchBar").style.display = "flex";
+  const tick = async () => {
+    const me = watching; if (!me || me.busy || document.visibilityState !== "visible") return;
+    const now = Date.now(); me.looks = me.looks.filter(t => now - t < 3600e3);
+    if (me.looks.length >= WATCH_CAP) { $("watchText").textContent = w.label + " \u00b7 paused (hourly limit)"; return; }
+    me.busy = true;
+    try {
+      const url = await me.grab(); if (watching !== me) return;
+      const sig = await frameSig(url);
+      if (me.sig && sigDiff(sig, me.sig) < 6) return;          // only ask when the picture changes
+      me.sig = sig; me.looks.push(now);
+      const t = String(await me.ask(url)).trim(); if (watching !== me) return;
+      if (t && !/^none\b/i.test(t)) { me.report && me.report(t); toast(t.slice(0, 80)); logEntry({ who: cfg.name, kind: "text", text: t }); speak(t); try { navigator.vibrate && navigator.vibrate(300); } catch (e) {} }
+    } catch (e) { $("watchText").textContent = w.label + " \u00b7 " + e.message.slice(0, 60); }
+    finally { me.busy = false; }
+  };
+  watching.timer = setInterval(tick, w.every * 1000); setTimeout(tick, 400);
+}
+function stopWatch() { if (!watching) return; clearInterval(watching.timer); if (watching.onStop) try { watching.onStop(); } catch (e) {} watching = null; $("watchBar").style.display = "none"; }
+$("watchStop").onclick = () => { stopWatch(); toast("Stopped"); };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && watching) { stopWatch(); } });
+function startSurroundings(mode) {
+  closePage();
+  if (!cfg.key) { toast("Add your AI key in Settings"); return; }
+  const game = mode === "game", every = game ? 8 : 5, perHour = Math.min(WATCH_CAP, Math.ceil(3600 / every));
+  const msg = game
+    ? "Game coach: point the back camera at your TV. Every " + every + " s, while this app stays open, she looks at the game and gives a quick tip when there's something useful to say. Up to " + perHour + " AI vision calls an hour on your key. Start?"
+    : "Watch my surroundings: every " + every + " s, while this app stays open with the screen on, the back camera looks for dangers like traffic, stairs, obstacles, fire, and she speaks up. Up to " + perHour + " AI vision calls an hour on your key. It is NOT a safety device. Start?";
+  if (!confirm(msg)) return;
+  unlockAudio();
+  const sys = game
+    ? "You coach the user's video game from a photo of the TV. Reply exactly NONE unless there's a useful, specific tip right now; then one short spoken sentence."
+    : "You help a user notice hazards around them from a phone camera photo. Reply exactly NONE unless there's a real hazard (traffic, vehicle close, stairs or drop, obstacle in the path, fire or smoke, wet floor). Then one short spoken warning sentence.";
+  startCam("environment").then(() => {
+    startWatch({ id: mode, label: game ? "Game coach" : "Watching your surroundings", every,
+      grab: () => snapshot("environment"),
+      ask: async (url) => (await chat([{ role: "system", content: sys }, { role: "user", content: [{ type: "text", text: "Now?" }, { type: "image_url", image_url: { url, detail: "low" } }] }])).content || "",
+      onStop: () => { if (live) startCam("user").catch(() => {}); else { stopCam(); $("self").style.display = "none"; } } });
+  }).catch(() => toast("Camera blocked. Allow it in Safari settings."));
+}
+
+// ---------------- Wyze ----------------
+function openWyze() {
+  stopCamTimers();
+  const b = page("Wyze cameras",
+    "<p>Three ways to see your Wyze cameras here. This app does <b>not</b> sign in to Wyze: Wyze's servers don't accept sign-in calls from a web page (CORS), and your password would have to sit in Safari. (The Android app has an optional Wyze sign-in.)</p>" +
+    "<h3>1. The camera's own RTSP + a bridge</h3><ol>" +
+    "<li>In the Wyze app tap the camera &gt; gear (Settings) &gt; Advanced Settings &gt; <b>RTSP</b>. Turn it on, set a user name and password, tap Generate URL. (Wyze Cam v3 firmware 4.36.16+ and Cam Pan v3 4.50.16+; other models may not have it.)</li>" +
+    "<li>Safari can't play <code>rtsp://</code>, so run <b>go2rtc</b> on a computer at home and add that RTSP address as a stream (e.g. named <code>front</code>).</li>" +
+    "<li>Add the camera here as HLS: <code>http://&lt;computer&gt;:1984/api/stream.m3u8?src=front&amp;mp4</code>, snapshot <code>http://&lt;computer&gt;:1984/api/frame.jpeg?src=front</code>.</li></ol>" +
+    "<h3>2. docker-wyze-bridge</h3><p>A free, unofficial program you run in Docker at home (it needs a Wyze API key and ID from developer-api-console.wyze.com). It serves most Wyze cameras: HLS <code>http://&lt;computer&gt;:8888/&lt;camera-name&gt;/index.m3u8</code>, WebRTC <code>http://&lt;computer&gt;:8889/&lt;camera-name&gt;/</code>, and with <code>SNAPSHOT=RTSP30</code> a picture at <code>http://&lt;computer&gt;:5000/img/&lt;camera-name&gt;.jpg</code>. Camera names are lower case with dashes.</p>" +
+    "<div class='card'><b>Add a Wyze camera</b>" +
+    "<label>Bridge</label><select id='wType'><option value='go2rtc'>go2rtc</option><option value='wyze'>docker-wyze-bridge</option></select>" +
+    "<label>Computer address</label><input id='wHost' placeholder='192.168.1.20' value='" + esc(cfg.wyzeBridge || "") + "' autocapitalize='off' autocorrect='off'>" +
+    "<label>Camera name (as in the bridge)</label><input id='wName' placeholder='front-door' autocapitalize='off' autocorrect='off'>" +
+    "<div class='acts'><button class='green' id='wAdd'>Add</button></div></div>" +
+    "<h3>3. The Wyze app</h3><p>Always works, no setup.</p>" + linkBtn("wyze", "Open the Wyze app") +
+    "<h3>Good to know</h3><ul><li>Keep the iPhone on the same Wi-Fi as the computer (or use a VPN home, like Tailscale).</li>" +
+    "<li>This app is served over https, and Safari blocks plain <code>http://</code> video inside it. Give go2rtc an https address (its <code>tls_listen</code> option or Tailscale HTTPS), or open this app from the bridge itself (put the Package file in go2rtc's <code>static_dir</code>). Help &gt; cameras explains.</li></ul>",
+    null, ["Help", () => openHelp("wyze")]);
+  q(b, "#wAdd").onclick = () => {
+    const host = q(b, "#wHost").value.trim().replace(/^https?:\/\//, "").replace(/\/+$/, ""); const raw = q(b, "#wName").value.trim();
+    if (!host || !raw) { toast("Enter the computer and camera name"); return; }
+    cfg.wyzeBridge = host; saveCfg();
+    const name = raw.toLowerCase().replace(/\s+/g, "-"), go = q(b, "#wType").value === "go2rtc";
+    const h = host.includes(":") ? host.split(":")[0] : host;
+    const cam = go
+      ? { id: "c" + Date.now(), name: raw, kind: "hls", url: "http://" + (host.includes(":") ? host : host + ":1984") + "/api/stream.m3u8?src=" + encodeURIComponent(raw) + "&mp4", snap: "http://" + (host.includes(":") ? host : host + ":1984") + "/api/frame.jpeg?src=" + encodeURIComponent(raw), every: 5 }
+      : { id: "c" + Date.now(), name: raw, kind: "hls", url: "http://" + h + ":8888/" + name + "/index.m3u8", snap: "http://" + h + ":5000/img/" + name + ".jpg", every: 5 };
+    cams.push(cam); saveCams(); toast("Added " + raw); openCams();
+  };
+}
+
+// ---------------- Backup ----------------
+function stripCreds(u) { return String(u || "").replace(/^(\w+:\/\/)[^/@]*@/, "$1"); }
+function openBackup() {
+  const b = page("Backup",
+    "<p>Export saves her memory, your apps, cameras and settings to one file you can keep in Files or send anywhere. It never includes your AI, Gemini or GitHub keys, or passwords typed inside camera addresses. Face clips aren't included (they're large); add them again after importing.</p>" +
+    "<button class='big' id='bkExp'>Export backup</button><button class='big gray' id='bkImp'>Import a backup</button>" +
+    "<h3>Updates</h3><p>You're on <span class='ver'>version " + CV_VERSION + "</span>.</p><button class='big gray' id='bkUpd'>Check for updates</button>" +
+    "<p><a class='btn' target='_blank' rel='noopener' href='https://github.com/Snjackson025/Call_VarsAI14'>Source code</a></p>");
+  q(b, "#bkUpd").onclick = checkUpdates;
+  q(b, "#bkExp").onclick = async () => {
+    const c = Object.assign({}, cfg); delete c.key; delete c.gemini; delete c.gh;
+    const out = { app: "Call_VarsAI14 iPhone", version: CV_VERSION, date: new Date().toISOString(), cfg: c, facts, apps: [], cams: cams.map(x => Object.assign({}, x, { url: stripCreds(x.url), snap: stripCreds(x.snap) })) };
+    for (const a of apps) out.apps.push(Object.assign({}, a, { html: await DB.get("app_" + a.id) }));
+    shareFile(new File([JSON.stringify(out, null, 1)], "callvars-backup-" + new Date().toISOString().slice(0, 10) + ".json", { type: "application/json" }));
+  };
+  q(b, "#bkImp").onclick = () => { const p = $("jsonPick"); p.value = ""; p.click(); };
+}
+$("jsonPick").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  let j; try { j = JSON.parse(await f.text()); } catch (err) { alert("That isn't a backup file."); return; }
+  if (!j || !j.cfg) { alert("That isn't a Call_Vars backup."); return; }
+  if (!confirm("Import this backup from " + (j.date || "?").slice(0, 10) + "? It adds its memory, apps and cameras and replaces settings (your keys stay as they are).")) return;
+  const keep = { key: cfg.key, gemini: cfg.gemini, gh: cfg.gh };
+  Object.assign(cfg, j.cfg, keep); saveCfg();
+  (j.facts || []).forEach(x => { if (!facts.includes(x)) facts.push(x); }); S.set("facts", facts);
+  for (const a of (j.apps || [])) { if (!a.id || !a.html) continue; await DB.put("app_" + a.id, a.html); const m = Object.assign({}, a); delete m.html; apps = apps.filter(x => x.id !== a.id); apps.push(m); }
+  S.set("apps", apps);
+  (j.cams || []).forEach(c => { if (c.id && !cams.some(x => x.id === c.id)) cams.push(c); }); saveCams();
+  applyName(); toast("Backup imported"); closePage();
+};
+async function checkUpdates() {
+  try {
+    const t = await (await fetch(location.href.split("#")[0].split("?")[0] + "?u=" + Date.now(), { cache: "no-store" })).text();
+    const m = t.match(/CV_VERSION = "([\d.]+)"/); const v = m ? m[1] : null;
+    if (v && v !== CV_VERSION) { if (confirm("Version " + v + " is available (you have " + CV_VERSION + "). Load it now?")) location.reload(); }
+    else toast("You have the latest (" + CV_VERSION + ")");
+  } catch (e) { toast("Couldn't check: " + e.message); }
+}
+
+// ---------------- Help ----------------
+const HELP = {
+  overview: "Call her with the green button, chat with Chat, plus shares photos, videos and files. The lightning button sets Response speed. More has Smart glasses, Security cameras, Wyze, Watch my surroundings, Game coach, Backup and Help.",
+  speed: "Response speed: Fast waits 0.35 seconds after you stop talking, keeps replies to two sentences and uses a quicker model. Balanced waits half a second. Thorough waits 0.9 seconds and lets her say more. She can start talking at her first sentence, and you can let her be interrupted by talking, best with headphones.",
+  glasses: "Smart glasses: pair them in iPhone Bluetooth settings and they become her ears and voice on calls. For what they see, take a photo with the glasses, sync in AIXcore, save it to Photos, then pick it under Glasses. Ask what am I looking at. There's no live video from the glasses.",
+  cameras: "Security cameras: add a snapshot address, an HLS video address ending in m3u8, or a WebRTC page. Safari can't play RTSP, so run go2rtc or docker-wyze-bridge at home to turn RTSP into HLS or WebRTC. What do you see uses one AI call; AI watch looks every few seconds only while the camera is open, after you say yes.",
+  wyze: "Wyze: turn on RTSP for the camera in the Wyze app and feed it to go2rtc, or run docker-wyze-bridge, then add the bridge's HLS address here. Or just open the Wyze app. This web app can't sign in to Wyze.",
+  watch: "Watch my surroundings looks through the back camera every few seconds while the app is open and warns about traffic, stairs, obstacles and fire. It is not a safety device. Game coach does the same with your camera pointed at the TV.",
+  backup: "Backup exports her memory, your apps, cameras and settings to a file, without keys or passwords, and imports one back.",
+  iphone: "Some Android features can't work in an iPhone web app: always listening in the background, voice lock, being the default assistant, the glasses' touchpad button and sharing from AIXcore, RTSP cameras directly, Wyze sign-in, casting to a TV, screen sharing, SSH and Replicate video and music."
+};
+function openHelp(topic) {
+  const t = String(topic || "iphone");
+  page("Help",
+    (t !== "iphone" && HELP[t] ? "<div class='card'><b>" + esc(t[0].toUpperCase() + t.slice(1)) + "</b><p>" + esc(HELP[t]) + "</p></div>" : "") +
+    (t === "cameras" || t === "wyze" ? "<div class='card'><b>Camera addresses that work in Safari</b><ul>" +
+      "<li><b>Snapshot</b>: any address that returns a JPEG; the tile refreshes it every few seconds. go2rtc: <code>/api/frame.jpeg?src=NAME</code>.</li>" +
+      "<li><b>HLS</b> (.m3u8): Safari plays it natively. go2rtc: <code>/api/stream.m3u8?src=NAME&amp;mp4</code>; docker-wyze-bridge: <code>:8888/NAME/index.m3u8</code>.</li>" +
+      "<li><b>WebRTC page</b>: go2rtc <code>/stream.html?src=NAME</code> or docker-wyze-bridge <code>:8889/NAME/</code>. https pages show in the tile; http ones open in Safari.</li>" +
+      "<li><b>RTSP</b> (<code>rtsp://</code>): Safari can't play it. Put it into go2rtc (<code>streams: front: rtsp://user:pass@camera/...</code>) and use the addresses above.</li></ul>" +
+      "<b>https vs http</b><p>This app runs on an https page, and Safari blocks plain http video and pictures inside it. Fixes: give go2rtc https (<code>tls_listen</code> with a certificate, or Tailscale HTTPS), or tap Apps &gt; Package, put that file in go2rtc's <code>static_dir</code>, and open <code>http://&lt;computer&gt;:1984/&lt;file&gt;</code> on the iPhone (then Add to Home Screen from there).</p>" +
+      "<b>For \"what do you see\"</b><p>Safari only lets the app read a camera picture if the server allows it: in go2rtc set <code>api: origin: \"*\"</code>, or open the app from the bridge as above.</p></div>" : "") +
+    "<div class='card'><b>iPhone vs Android (version " + CV_VERSION + ")</b>" +
+    "<p><b>On iPhone too:</b> call, chat, male voices, vision, GPS, weather, drawing, memory, app maker, Package; Response speed (Fast / Balanced / Thorough, wait after you stop talking, streaming replies spoken sentence by sentence, interrupt by talking, speaking speed, the &#9889; button); Smart glasses (headset audio, photos and videos from AIXcore via Photos, \"what am I looking at\"); Security cameras (snapshot, HLS, WebRTC, 4-up grid, what do you see, opt-in AI watch); Wyze page; Ring button; Watch my surroundings; Game coach with the camera; Backup; Check for updates; spoken help.</p>" +
+    "<p><b>Not possible in an iPhone web app:</b></p><ul>" +
+    "<li>Always listening / \"Hey Call Vars\" in the background: Safari stops the microphone when the app isn't on screen. Instead make a Siri Shortcut that opens this app's link, and say \"Hey Siri\" plus its name.</li>" +
+    "<li>Voice lock (only listen to me) and being the default assistant.</li>" +
+    "<li>Glasses touchpad button, Share from AIXcore into the app, and watching Photos for new glasses pictures.</li>" +
+    "<li>Choosing the Bluetooth device from the app (iOS routes audio itself; use Control Center).</li>" +
+    "<li>RTSP / ONVIF cameras directly and finding cameras on Wi-Fi; Wyze sign-in (Wyze blocks web pages).</li>" +
+    "<li>Chromecast, HDMI and Miracast (use iPhone Screen Mirroring to an Apple TV or AirPlay TV).</li>" +
+    "<li>Screen sharing and Game coach on a phone game (Safari can't capture the screen).</li>" +
+    "<li>SSH remote machines (no raw network connections in Safari).</li>" +
+    "<li>AI video and music with Replicate (Replicate doesn't accept calls from web pages).</li>" +
+    "<li>Opening other apps or sending them text by itself: she gives you a button (App Store page shows Open) or you use the Share sheet.</li>" +
+    "<li>Play Store updates: this app updates when you reload it.</li></ul>" +
+    "<p><b>Left out for now:</b> VR side-by-side mode and proposing changes to her own code.</p></div>");
+}
 
 // ---------------- Start ----------------
 applyName(); loadFace();
