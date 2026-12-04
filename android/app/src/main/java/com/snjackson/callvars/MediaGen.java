@@ -115,7 +115,19 @@ final class MediaGen {
     }
 
     /** Runs a Replicate model and returns the first output URL. */
-    private String run(String model, JSONObject input, int timeoutSec) throws Exception {
+    String run(String model, JSONObject input, int timeoutSec) throws Exception {
+        Object out = runRaw(model, input, timeoutSec);
+        if (out instanceof JSONArray) out = ((JSONArray) out).opt(((JSONArray) out).length() - 1);
+        if (out instanceof JSONObject) out = ((JSONObject) out).optString("url", ((JSONObject) out).optString("video", ""));
+        String url = out == null ? "" : String.valueOf(out);
+        if (!url.startsWith("http")) throw new Exception("Replicate returned no file");
+        return url;
+    }
+
+    boolean ready() { return !token().isEmpty(); }
+
+    /** 4.0: runs a Replicate model and returns its raw output (a URL, a list of URLs, or an object of named URLs). */
+    Object runRaw(String model, JSONObject input, int timeoutSec) throws Exception {
         String[] mv = model.split(":", 2);
         JSONObject pred;
         if (mv.length == 2) {
@@ -142,12 +154,21 @@ final class MediaGen {
             Thread.sleep(3000);
             pred = new JSONObject(http("GET", get, null));
         }
-        Object out = pred.opt("output");
-        if (out instanceof JSONArray) out = ((JSONArray) out).opt(((JSONArray) out).length() - 1);
-        if (out instanceof JSONObject) out = ((JSONObject) out).optString("url", ((JSONObject) out).optString("video", ""));
-        String url = out == null ? "" : String.valueOf(out);
-        if (!url.startsWith("http")) throw new Exception("Replicate returned no file");
-        return url;
+        return pred.opt("output");
+    }
+
+    /** 4.0: downloads a file into a given place. */
+    static File downloadTo(String url, File f) throws Exception {
+        f.getParentFile().mkdirs();
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(120000);
+        try (InputStream in = c.getInputStream(); OutputStream o = new FileOutputStream(f)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+        }
+        return f;
     }
 
     private File download(String url, String kind, String ext) throws Exception {

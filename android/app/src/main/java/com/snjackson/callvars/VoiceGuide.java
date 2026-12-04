@@ -45,12 +45,27 @@ final class VoiceGuide {
 
     static final String HELP_OVERVIEW = "Here's what I can do. Tap Call and just talk. Ask me to write code, check the weather, read "
             + "your calendar or email, use GitHub, draw pictures, or look through the camera. The three dots menu has: share my "
-            + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, security cameras, Wyze cameras, smart glasses, response speed, and help. In "
+            + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, security cameras, Wyze cameras, smart glasses, response speed, history and ideas, Creative Studio, my store agent, app links, and help. In "
             + "Settings you'll find permissions, check for updates, backup and import, remote machines, and AI video and music. "
             + "Ask me for help with any one of those and I'll explain it.";
 
     static String help(String topic) {
         String t = topic == null ? "" : topic.toLowerCase(Locale.ROOT);
+        // 4.0: Creative Studio and History.
+        if (t.contains("studio") || t.contains("movie") || t.contains("trailer") || t.contains("vfx") || t.contains("dimension") || t.matches(".*\\b[3-7] ?d\\b.*"))
+            return CreativeStudio.HONEST + " " + CreativeStudio.COST_NOTE + " Open it from the three dots, Creative Studio, and tap Guide me.";
+        if (t.contains("history") || t.contains("idea") || t.contains("brainstorm") || t.contains("past conversation"))
+            return "History: three dots, History and ideas. Every conversation is saved on this phone with its date and title. Search, pin, star and tag them, "
+                    + "resume any one, and export or share. Say save this idea to put something in your Ideas and Brainstorms notebook, or ask what did we brainstorm yesterday.";
+        // 4.0: store agent, store keys, app links.
+        if (t.contains("key") && (t.contains("shopify") || t.contains("amazon") || t.contains("ebay") || t.contains("etsy") || t.contains("woo")
+                || t.contains("square") || t.contains("bigcommerce") || t.contains("wix") || t.contains("walmart"))) return StorePlatforms.keyHelp(t);
+        if (t.contains("store") || t.contains("shop") || t.contains("approval") || t.contains("orders") || t.contains("inventory"))
+            return "Store agent: three dots, My store agent. It starts on the Practice store, with sample products, orders and customers and no real "
+                    + "money. Every day it checks orders, payments, stock, customer questions and sales, then writes your report. It answers routine "
+                    + "questions and improves listings on its own, and asks your approval before refunds, buying stock, big price changes or "
+                    + "anything with money. Tap Guide me and I'll walk you through it, or Open my store when you're ready for a real one.";
+        if (t.contains("app link") || t.contains("chime") || t.contains("pin")) return AppLinks.HONESTY + " " + AppLinks.PAYMENTS_NOTE;
         // 3.9: smart glasses, Wyze sign-in, response speed.
         if (t.contains("glasses") || t.contains("aixcore")) return SmartGlasses.HELP;
         if (t.contains("wyze") && (t.contains("sign") || t.contains("login") || t.contains("api"))) return Wyze.SIGN_IN_HELP;

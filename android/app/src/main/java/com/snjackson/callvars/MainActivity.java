@@ -239,6 +239,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         brain = new Brain(this);
         tools.brain = brain;
         features = new Features(this, this);
+        HistoryDb.get(this).migrate(this, brain);
         tools.features = features;
         ai.tools = tools;
         ai.brain = brain;
@@ -279,6 +280,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             features.glasses.lookAt(Uri.parse(glassesLook));
             return;
         }
+        // 4.0: notifications from the store agent (approvals, daily report) and other 4.0 screens.
+        if (features.openFromIntent(i)) return;
         boolean wake = i.getBooleanExtra(ListenService.EXTRA_WAKE, false);
         boolean resume = i.getBooleanExtra(ListenService.EXTRA_RESUME, false);
         boolean assist = Intent.ACTION_ASSIST.equals(act) || Intent.ACTION_VOICE_COMMAND.equals(act);
@@ -322,6 +325,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         runOnUiThread(() -> {
             String thisCall = transcript.substring(Math.min(callStartIndex, transcript.length()));
             learner.execute(() -> brain.learnFromCall(ai, thisCall));
+            if (features != null) features.history.autoTitle(HistoryDb.get(this).current());
             self.stop();
             caption.setText("");
             setRoundColor(callButton, 0xFF34C759);
@@ -1276,6 +1280,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private ScrollView chatScroll;
 
     private void logEntry(Entry e) {
+        // 4.0: every line is also kept in History (on this phone), so past conversations survive closing the app.
+        try { HistoryDb.get(this).record("chat", e.who, e.kind, e.text, e.extra); } catch (Exception ignored) { }
         runOnUiThread(() -> {
             chatLog.add(e);
             if (chatList != null) {
@@ -1763,6 +1769,22 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         c.scale(scale, scale);
         photoFace.draw(c);
         return b;
+    }
+
+    /** 4.0 History: the old conversation goes back on the chat screen and into her memory; new lines continue it. */
+    @Override public void resumeConversation(long id, String title, List<String[]> lines) {
+        ai.restore(lines);
+        runOnUiThread(() -> {
+            chatLog.clear();
+            transcript.setLength(0);
+            for (String[] l : lines) {
+                chatLog.add(new Entry(l[0], l[1], l[2], l[3]));
+                if ("text".equals(l[1])) transcript.append(transcript.length() > 0 ? "\n\n" : "").append(l[0]).append(": ").append(l[2]);
+            }
+            callStartIndex = transcript.length();
+            status("Resumed: " + title);
+            showChat();
+        });
     }
 
     @Override public String captionNow() { return caption == null ? "" : caption.getText().toString(); }
