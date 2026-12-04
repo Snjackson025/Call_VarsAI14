@@ -1,9 +1,9 @@
-# Call_Vars AI for iPhone (version 3.9)
+# Call_Vars AI for iPhone (version 4.0)
 
 A web app version of the Android app that runs in Safari on iPhone.
 
-Open: https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-3.9/iphone/index.html
-(the earlier 3.5 build stays at https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-app/iphone/index.html).
+Open: https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-4.0/iphone/index.html
+(3.9 stays at https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-app/iphone/index.html).
 Then in Safari tap Share, then Add to Home Screen. The version shows in Settings.
 
 Live call with voice (male or female AI voices), a chat screen with copy, code and pictures,
@@ -11,6 +11,54 @@ camera vision, GPS, weather, ask ChatGPT or Gemini, drawing (sketches, drafts, b
 memory, and an app maker: she builds single-file apps you can open, publish as a link
 (to apps/ on the branch set in Settings) or share as a file. Package sends the whole app as one file.
 Keys stay on the phone (localStorage) and are never in backups.
+
+## New in 4.0 (ported from the Android 4.0 build on branch v4.0-store, as far as iPhone Safari allows)
+
+Still one self-contained HTML file. All 4.0 data lives on the phone in IndexedDB (`callvars4`).
+
+- **Store agent** (More › Store agent). The default store is the built-in **Practice store, no real money or customers**:
+  products, categories, inventory, suppliers with prices and lead times, 30 days of orders with payment states
+  (paid / pending / failed / refunded / partially refunded), customer messages and expenses.
+  Modules: store management (products, categories, AI or template descriptions), research (margin calculator with
+  editable fee presets; AI product research labelled as an estimate), orders & payments, customer service (drafts,
+  routine answers, escalation of refunds / damage / chargebacks / fraud / discounts / legal), marketing copy (drafts,
+  share, "make the video" into Creative Studio), finance reports (7 / 30 days / all, by category, CSV export),
+  inventory & restock (sales velocity, days of cover, supplier lead time).
+- **Approval queue, same rules as Android**: the agent may update descriptions, organize categories, answer routine
+  questions, write marketing, analyze sales and prepare restock plans. It must ask first for spending money, buying
+  inventory, refunds, price changes over the owner's limit (10% by default, editable), supplier agreements, accessing
+  or moving funds and legally binding commitments. Nothing is reported done unless it happened; every action is logged.
+- **Daily check + owner report**: 9 steps (store status, orders, payments incl. a fraud-pattern check, inventory,
+  customer inquiries, sales, problems, improvements, report). iPhone web apps can't run in the background, so it runs
+  the first time the app is opened after the chosen time (9:00 AM by default) and says so in the app; "Add a daily
+  calendar reminder" downloads an .ics with a daily alarm that links back to the app.
+- **Real stores, honestly**: Shopify Admin, Amazon SP-API, eBay, Etsy, Walmart and Wix refuse browser calls and/or need
+  secrets that can't safely live in a web page, so they're marked limited. WooCommerce (read-only REST key), Square and
+  BigCommerce have a Test button and are marked limited if the service refuses (CORS). Instead: **Export products as
+  CSV** for Shopify / Etsy / eBay / WooCommerce / generic, and **Open my store**, a spoken step-by-step walkthrough
+  (Shopify, Etsy, eBay, WooCommerce, Amazon, Square, Walmart).
+- **Voice guidance** on every 4.0 screen (🎙 Guide), spoken walkthroughs and reports, and voice input (🎙) for the store
+  agent, history search, ideas, research and movie scripts.
+- **App links**: editable list of apps with URL schemes (CapCut `capcut://`, TikTok, Instagram, YouTube, Shopify,
+  Etsy Seller, eBay, Chime, Cash App, Venmo, PayPal, WhatsApp, Messages, Gmail, Outlook, Photos, Wyze, Ring...), an
+  App Store fallback when an app doesn't open, and the Share sheet for text, pictures and videos. Payment apps only
+  open. She can put an Open / Share button in the chat (`open_app`), since iOS only opens apps from a tap.
+- **Full history**: every chat and call is saved; search (text + today / yesterday / 7 days), pin, tags, rename, resume
+  (restores the conversation and her context), export one (Markdown) or all (JSON). **Ideas notebook** (type, talk, or
+  "Find ideas" with AI) and **"What did we brainstorm yesterday?"** (button and voice tool `search_history`).
+- **Creative Studio**: template library (8 built-in + AI-made templates), **Dimension lab** (3D scenes; 4D = 3D + time
+  with gravity, collisions and sparks; 5D / 6D / 7D n-cube projections, labelled as visualizations), **movie mode**:
+  script (AI or dictated) → storyboard → shot list → shots (on-phone renders, your photos and clips, AI pictures with
+  your OpenAI key after a cost prompt) → assembled cut recorded with canvas capture + MediaRecorder (iOS 14.5+, app on
+  screen), optional OpenAI voiceover, then Share to CapCut / Photos. Replicate AI video asks for cost approval and
+  tries once; Replicate doesn't allow browser calls (CORS), so in Safari it reports "blocked" and you can copy the
+  prompt and add the finished video file to the shot.
+- **Report AI output**: "⚑ Report" under every AI message and the ⚑ button in Chat. Reports are saved on the phone
+  (History › Reports), the message is hidden, she's told to avoid it, and you can share the report.
+- Fix: tool calls in 3.9 referenced an undefined `TOOL_LABEL`, which made every tool call fail; 4.0 defines it.
+
+Limited on iPhone in 4.0: background / scheduled daily check, most real store APIs, Replicate, recording the phone
+voice into a video, opening apps without a tap. Untested on a real iPhone and real store accounts.
 
 ## New in 3.9 (ported from the Android 3.6-3.9 features, as far as iPhone Safari allows)
 
