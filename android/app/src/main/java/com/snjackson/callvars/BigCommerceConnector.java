@@ -17,7 +17,7 @@ final class BigCommerceConnector extends RestConnector {
         return capMap("TEST", "yes", "PRODUCTS", "yes", "EDIT_DESCRIPTION", "yes", "EDIT_CATEGORY", "yes (creates the category if needed)",
                 "EDIT_IMAGES", "yes (adds images by URL)", "EDIT_PRICE", "yes", "EDIT_INVENTORY", "yes (product-level stock)",
                 "CREATE_PRODUCT", "yes (hidden until you make it visible)", "ORDERS", "yes", "PAYMENT_STATUS", "yes",
-                "TRACKING", "yes (shipments)", "INVENTORY", "yes", "MESSAGES_READ", "limited: order messages only, read in the order detail",
+                "TRACKING", "yes (shipments)", "INVENTORY", "yes", "MESSAGES_READ", "no: the agent doesn't read BigCommerce order messages yet; see them in the control panel",
                 "MESSAGES_REPLY", "no: BigCommerce has no API to reply to customer messages",
                 "REFUND", "no: refunds need a quote and payment-provider steps; do it in the control panel");
     }
