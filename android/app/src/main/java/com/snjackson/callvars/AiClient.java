@@ -27,6 +27,17 @@ final class AiClient {
 
     synchronized void reset() { history.clear(); }
 
+    /** 4.0 History: puts a past conversation back (text lines only, newest 40) so she remembers it. who, kind, text. */
+    synchronized void restore(List<String[]> lines) {
+        history.clear();
+        int start = Math.max(0, lines.size() - 40);
+        for (int i = start; i < lines.size(); i++) {
+            String[] l = lines.get(i);
+            if (!"text".equals(l[1]) || l[2] == null || l[2].isEmpty()) continue;
+            history.add(msg("You".equals(l[0]) ? "user" : "assistant", ("You".equals(l[0]) || "Agent".equals(l[0]) ? "" : "") + l[2]));
+        }
+    }
+
     Tools tools;
     Brain brain;
 

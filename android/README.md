@@ -14,6 +14,77 @@ A FaceTime-style live call with an Emma-style AI:
 - **Code workspace**: she writes files, runs JavaScript to test them, and opens HTML she builds full screen.
 - It asks before sending email, adding events, filing issues or committing files.
 
+## New in 4.0: store agent, full history, Creative Studio
+
+Still Play-safe: no AccessibilityService, no QUERY_ALL_PACKAGES (installed apps come from the launcher `<queries>` already in
+the manifest), no new dangerous permissions. New libraries: WorkManager (daily check) and Media3 Transformer + effects
+(movie assembly on the phone). All untested against real store accounts, a real Replicate account and real devices so far.
+
+### Autonomous e-commerce store agent (three dots > My store agent)
+
+- **Practice store** (default, SQLite on the phone, clearly labeled "Practice store, no real money or customers"): sample
+  products, categories, stock, three suppliers with prices, 45 days of orders with paid / pending / failed / canceled /
+  late / suspicious cases, customer messages (routine and sensitive) and expenses. Add your own planned products and
+  suppliers, run research and margin math, draft listings and ads. Pretend order / pretend message buttons, reset.
+- **Real connectors** behind one interface (`StoreConnector`): Shopify (Dev Dashboard client credentials or an older
+  `shpat_` token), Amazon SP-API, eBay Sell + Message APIs, Etsy Open API v3 (keystring:shared secret), WooCommerce,
+  Square, BigCommerce, Wix (Stores catalog v1), Walmart Marketplace. Keys are stored encrypted (Android Keystore,
+  `SecureStore`), never in backups. Each has Test connection, where-to-get-keys help (spoken too) and a capability list
+  that says yes / limited / no per feature; unsupported actions fail with the reason and are never reported done.
+- **Modules**: store management (weak, outdated and unsold listings, auto-improved descriptions), product research (live
+  web search through OpenAI's Responses web search tool when the AI service is OpenAI; otherwise labeled as model-only),
+  margin calculator with platform fee estimates, supplier comparison (landed cost, lead time), order monitoring (unpaid,
+  failed, late, canceled, possible fraud), customer service (routine questions answered or drafted, sensitive ones
+  escalated), marketing (ad copy, CapCut video scripts, emails, social posts, discount ideas), finances (day / week / month
+  sales, product costs, fees, your expenses, estimated profit, unusual activity), inventory (low stock, reorder quantity
+  from sales pace and supplier lead time).
+- **Autonomy rules**: on its own it updates descriptions, organizes categories, answers routine questions, makes
+  marketing, analyzes sales and prepares inventory recommendations. It asks first (approval queue + notification + voice)
+  before spending money, buying inventory, refunds, price changes over your threshold (10% by default), supplier
+  agreements, accessing or moving funds and legal commitments. Approving runs the API call where one exists; money moves,
+  supplier deals and legal commitments are recorded and left for you to finish. Every attempt goes to the Action log
+  with the store's answer.
+- **Daily check** (WorkManager, 9:00 AM by default, turned on the first time you open the store agent): store status,
+  orders, payments, inventory, inquiries, sales, problems, improvements, report. The owner report (orders, sales, est.
+  gross profit, expenses, inventory, customer service, pending orders, marketing, problems) is saved, shareable as text,
+  read aloud, and also saved in History.
+- **Voice**: Guide me on every page (speaks each step, listens for next step / repeat / go back / do it / stop / approve /
+  deny / read today's report / how do I get my Shopify key), Open my store walkthrough (platform, sign up, keys, test,
+  move my practice products with one approval, go live), and call commands ("read today's report", "open CapCut with my ad").
+- **App links**: every launchable app; pin with a role (Ads & video, Payments, ...); open, or send text + pictures/videos
+  with ACTION_SEND / ACTION_SEND_MULTIPLE (text also copied, since CapCut ignores shared text). Payment apps (Chime, Cash
+  App, Venmo, PayPal, banks) open only: no public payments API, so the agent can't read balances or move money.
+
+### Full history (three dots > History & ideas)
+
+Before 4.0 conversations lived only in memory until the app closed; only learned facts were saved (brain.json). Now every
+call and typed chat line is saved (SQLite on the phone) into conversations with titles (AI-written after a call when a key
+is set), dates, search, pin, favorite and tags (Idea, Brainstorm, Store, Movie, Code, Work, Personal, To do, your own);
+store reports and Studio sessions are saved too. Resume any conversation (it goes back on screen and into her context),
+share one or export everything as Markdown. Ideas & Brainstorms notebook ("save this idea", or the save_idea tool). Ask
+"what did we brainstorm yesterday?". Migration: the earlier learned facts become one read-only "What I remembered before 4.0" entry.
+
+### Creative Studio (three dots > Creative Studio)
+
+- **Template library**: starter presets (ads, product promos, social posts, intros and titles, trailers, scene presets,
+  dimension sequences) plus templates the AI writes for you.
+- **Dimension modes** (on the phone, free): **3D** scenes (city, product turntable, neon tunnel, planets, terrain) with
+  orbit / dolly / crane / push-in / handheld moves; **4D = 3D + time** with real physics at 240 steps a second (rigid bodies
+  with gravity and impulse collisions, fire / smoke / sparks particles, Verlet cloth in wind, a position-based fluid, true
+  sub-frame motion blur, a spring-damper camera); **5D-7D**: exact n-cubes, n-simplices and n-orthoplexes rotated in every
+  plane of n-D space and projected n-D -> ... -> 3D -> screen, labeled in-app as visualizations of extra spatial dimensions
+  (projections). Also usable as VFX layers and a hypercube transition.
+- **VFX layers**: fire, sparks, smoke, hypercube element, light leaks, grain, vignette, letterbox, color grades
+  (teal-orange, warm, cool, noir, vivid), titles, fade / flash / hypercube transitions, image camera moves and 2.5D depth
+  parallax (a Replicate depth map, or an estimated depth if you skip it).
+- **Movie production**: script (AI or yours) -> scene breakdown and storyboard thumbnails -> shot list (type, camera,
+  dimension, VFX, grade, transition, title, voiceover per shot) -> generate shots -> sound (Replicate music, your own audio,
+  on-phone text-to-speech voiceover) -> assemble on the phone with Media3 Transformer (720p H.264/AAC) -> save to gallery
+  (Android 10+, no storage permission) / send to CapCut via App links / share.
+- **Cloud generation** on your own Replicate token: pictures (flux-schnell, about $0.003), video shots (your video model,
+  minimax/video-01 about $0.50), depth maps, image-to-3D turntables (firtoz/trellis), music. Every paid run asks first
+  with the model, prompt and an estimated cost. Long renders are cloud generations; the assembly itself is on the phone.
+
 ## New in 3.9: smart glasses, response speed, Wyze
 
 Still Play-Store-safe: no new permissions, no new foreground service, no unofficial access to the glasses' app, and she

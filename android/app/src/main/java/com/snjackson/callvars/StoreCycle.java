@@ -211,6 +211,7 @@ final class StoreCycle {
         StoreDb.get(c).getWritableDatabase().insert("reports", null, v);
         prefs(c).edit().putLong("store_cycle_last_" + s.id(), now).apply();
         StorePolicy.log(c, s.id(), "cycle", "daily cycle", s.name(), true, rep.headline);
+        try { HistoryDb.get(c).session("store", "Daily store report: " + rep.headline, rep.text, "Store"); } catch (Exception ignored) { }
         step(l, 8, rep.headline);
         return rep;
     }
