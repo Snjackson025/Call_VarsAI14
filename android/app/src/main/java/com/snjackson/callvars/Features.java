@@ -51,6 +51,8 @@ final class Features {
         void resumeConversation(long id, String title, java.util.List<String[]> lines);
         /** 3.9: attach pictures (data: URLs) and ask her about them; she answers out loud. */
         void askAbout(java.util.List<String> dataUrls, String text);
+        /** 4.3.1: post a link card (title + picture) into the chat. */
+        void postLink(String url, String title);
     }
 
     private final Activity a;
@@ -89,6 +91,8 @@ final class Features {
     final Machines machines;
     /** 4.3: Offline mode (on-device brain, offline speech, queued web tasks). */
     final Offline offline;
+    /** 4.3.1: web search / page reading, the in-app browser she can drive, link cards, Investigate. */
+    final WebHub web;
 
     Features(Activity a, Host host) {
         this.a = a;
@@ -117,6 +121,7 @@ final class Features {
         fixIt = new FixIt(a, host, camera);
         machines = new Machines(a, host);
         offline = new Offline(a, host);
+        web = new WebHub(a, host, offline);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
             @Override public void openPermissions() { PermissionCenter.review(a); }
@@ -158,6 +163,8 @@ final class Features {
                 "\u2699\uFE0F Machines (OBD-II, Modbus, OPC UA, HMI)",
                 "\uD83D\uDCF4 Offline mode",
                 "AI provider (OpenAI / Gemini)",
+                "\uD83C\uDF10 Browser",
+                "\uD83D\uDD0E Investigate (public-source research)",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -181,6 +188,8 @@ final class Features {
                 case 16: machines.page(); break;
                 case 17: offline.page(); break;
                 case 18: host.openSettings(); break;
+                case 19: web.browser.open(null); break;
+                case 20: web.investigate.page(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -190,6 +199,7 @@ final class Features {
 
     Runnable settingsSection(LinearLayout form) {
         Runnable saveListening = listening.settingsSection(form);
+        Runnable saveWeb = web.settingsSection(form);
         Ui.header(form, "Fix-It, machines and offline (4.3)");
         Ui.note(form, "Fix-It identifies and helps repair anything from a scan or photo. Machines reads cars and industrial machines "
                 + "through adapters (read-only unless you authorize a machine). Offline mode runs a small AI on the phone when there's no internet.");
@@ -234,6 +244,7 @@ final class Features {
 
         return () -> {
             saveListening.run();
+            saveWeb.run();
             SecureStore.get(a).edit().putString("replicate_token", token.getText().toString().trim()).apply();
             prefs.edit().putString("replicate_music_model", music.getText().toString().trim())
                     .putString("replicate_video_model", video.getText().toString().trim()).apply();
@@ -251,6 +262,7 @@ final class Features {
     }
 
     void onDestroy() {
+        web.release();
         fixIt.release();
         offline.release();
         store.release();
@@ -276,7 +288,7 @@ final class Features {
                 props("topic", str("Feature, like screen sharing, game coach, hazard, VR, TV, bluetooth, backup, remote, music, apps, updates, permissions, cameras, wyze, ring; empty for an overview")),
                 (String[]) null));
         t.put(fn("start_mode", "Start or stop a mode for the user: screen_share, game_coach, watch_surroundings, vr, tv. The phone shows its own consent screens.",
-                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page), glasses (the Smart glasses page), store (the store agent), app_links, history, studio, social (Social videos: post to TikTok/Instagram/Facebook/X, save videos), fixit, machines or offline"), "stop", bool("True to stop it")), "mode"));
+                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page), glasses (the Smart glasses page), store (the store agent), app_links, history, studio, social (Social videos: post to TikTok/Instagram/Facebook/X, save videos), fixit, machines, offline, browser (the in-app web browser) or investigate (Investigate case files)"), "stop", bool("True to stop it")), "mode"));
         t.put(fn("look_at_screen", "Look at the user's shared phone screen right now (only while they share it) and answer a question about it.",
                 props("question", str("What to look for")), (String[]) null));
         t.put(fn("list_remote_machines", "The user's own machines you can reach over SSH (names and addresses).", props(), (String[]) null));
@@ -313,6 +325,7 @@ final class Features {
         store.schema(t);
         history.schema(t);
         studio.schema(t);
+        web.schema(t);
         fixIt.schema(t);
         machines.schema(t);
         offline.schema(t);
@@ -347,7 +360,8 @@ final class Features {
             case "play_store_page": return apps.playStore(a.getString("name"), a.optBoolean("confirmed", false));
             case "propose_self_change": return selfChange.propose(a);
             default: {
-                String r = fixIt.run(name, a);
+                String r = web.run(name, a);
+                if (r == null) r = fixIt.run(name, a);
                 if (r == null) r = machines.run(name, a);
                 if (r == null) r = offline.run(name, a);
                 if (r == null) r = store.run(name, a);
@@ -393,6 +407,8 @@ final class Features {
                 case "fixit": case "fix_it": if (stop) fixIt.stopWalk(); else fixIt.page(); break;
                 case "machines": if (!stop) machines.page(); break;
                 case "offline": if (!stop) offline.page(); break;
+                case "browser": if (!stop) web.browser.open(null); break;
+                case "investigate": if (!stop) web.investigate.page(); break;
                 default: break;
             }
         });
@@ -406,6 +422,8 @@ final class Features {
             a.runOnUiThread(cameras.wyze::page);
             return "Here are your Wyze cameras.";
         }
+        String wb = web.intercept(heard);
+        if (wb != null) return wb;
         String st = store.intercept(heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replace("\u2019", "'"));
         if (st != null) return st;
         String hi = history.intercept(heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replace("\u2019", "'"));
@@ -439,6 +457,7 @@ final class Features {
         sb.append(store.promptNote());
         sb.append(history.promptNote());
         sb.append(studio.promptNote());
+        sb.append(web.promptNote());
         sb.append(fixIt.promptNote());
         sb.append(machines.promptNote());
         sb.append(offline.promptNote());

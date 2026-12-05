@@ -66,7 +66,7 @@ final class Offline {
     private static final java.util.regex.Pattern WEB_TASK = java.util.regex.Pattern.compile(
             "\\b(e-?mails?|inbox|github|repos?|repository|pull requests?|commit|weather|forecast|rain|search|look (it )?up|google|"
             + "news|headlines|stocks?|price of|send|post|upload|tweet|draw|image|picture of|make (a|me) (song|video)|song|video|calendar|"
-            + "schedule|remind|meeting|order|buy|website|online|internet|directions|traffic|scores?|camera|wyze|store|shopify)\\b");
+            + "schedule|remind|meeting|order|buy|website|web ?page|browse|browser|link|investigate|scam|background|online|internet|directions|traffic|scores?|camera|wyze|store|shopify)\\b");
 
     private final Activity a;
     private final Features.Host host;

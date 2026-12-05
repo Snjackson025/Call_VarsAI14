@@ -1329,7 +1329,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     // ---------- Chat screen: everything said, code and pictures, all copyable ----------
 
     private static final class Entry {
-        final String who, kind, text, extra;   // kind: text | code | image
+        final String who, kind, text, extra;   // kind: text | code | image | link (4.3.1: text = title, extra = url)
         Entry(String who, String kind, String text, String extra) { this.who = who; this.kind = kind; this.text = text; this.extra = extra; }
     }
 
@@ -1419,6 +1419,12 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             return wrap;
         }
 
+        if ("link".equals(e.kind)) {
+            // 4.3.1: a link card she posted with share_link.
+            wrap.addView(ChatLinks.preview(this, e.extra, e.text == null ? "" : e.text, features.web.web, features.web::openBrowser));
+            return wrap;
+        }
+
         TextView t = new TextView(this);
         t.setText(e.text);
         t.setTextSize(15);
@@ -1433,6 +1439,13 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         t.setMaxWidth(getResources().getDisplayMetrics().widthPixels * 4 / 5);
         wrap.addView(t, lp);
+        if (ChatLinks.hasLinks(e.text) && features != null) {
+            // 4.3.1: tappable links and hyperlinks (tap: in-app browser; long-press: Chrome / copy / share) with rich previews.
+            ChatLinks.bind(t, e.text, me, features.web::openBrowser);
+            java.util.List<String[]> links = ChatLinks.links(e.text);
+            t.setOnLongClickListener(v -> { ChatLinks.longPressMenu(this, e.text, links, () -> copyText("message", e.text)); return true; });
+            ChatLinks.addPreviews(this, wrap, e.text, features.web.web, features.web::openBrowser);
+        }
         return wrap;
     }
 
@@ -1470,7 +1483,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         if (chatLog.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("Talk or type and everything shows up here: what you said, what " + prefs.getString("name", "Emma")
-                    + " said, code and pictures. Long-press a message to copy it. Ask for a sketch, draft or blueprint and it appears here.");
+                    + " said, code and pictures. Long-press a message to copy it. Ask for a sketch, draft or blueprint and it appears here. Links open in the "
+                    + "in-app browser; pictures and videos preview right here.");
             empty.setTextColor(0xFF888888);
             empty.setPadding(dp(8), dp(20), dp(8), dp(20));
             chatList.addView(empty);
@@ -1499,7 +1513,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         row.addView(send);
         page.addView(row);
 
-        dlg.setOnDismissListener(d -> { chatList = null; chatScroll = null; });
+        dlg.setOnDismissListener(d -> { chatList = null; chatScroll = null; ChatLinks.releasePlayers(); });
         dlg.setContentView(Ui.safe(page));
         Ui.lightBars(dlg.getWindow());
         dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -1778,6 +1792,15 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     // ---------- Features.Host (the 3.6 features) ----------
 
     @Override public SharedPreferences prefs() { return prefs; }
+
+    /** 4.3.1: a link card in the chat (share_link). */
+    @Override
+    public void postLink(String url, String title) {
+        String who = prefs.getString("name", "Emma");
+        runOnUiThread(() -> transcript.append(transcript.length() > 0 ? "\n\n" : "").append(who).append(": ")
+                .append(title == null || title.isEmpty() ? "" : title + " ").append(url));
+        logEntry(new Entry(who, "link", title == null ? "" : title, url));
+    }
     @Override public AiClient ai() { return ai; }
     @Override public Tools tools() { return tools; }
 

@@ -142,7 +142,10 @@ final class LiveConversation {
                 + "real reactions (\"wait, what?\", \"oh, I love that\", \"hmm\"). Keep turns short, one to three "
                 + "sentences, with contractions and plain words. React to what they just said before you answer, and "
                 + "ask a natural follow-up when it fits. Match their energy. Everything you write is spoken aloud, so "
-                + "never use lists, markdown, emojis, URLs or stage directions. "
+                + "never use lists, markdown, emojis or stage directions, and never read URLs aloud (on calls, post links with "
+                + "share_link and say \"I put the link in chat\"; in typed chat a [words](https://link) hyperlink is fine: it shows "
+                + "as a tappable link and the voice skips it). You can browse the internet with web_search, read_page and the "
+                + "in-app browser, and research public information with investigate. "
                 + "You can actually do things with your tools: write code (always put it in show_code, then say in a "
                 + "sentence what it does, never read code aloud), check the weather, read and add calendar events, "
                 + "read and send email, work with GitHub, and solve triangle equations with the Call_Vars engine. Use a "
@@ -342,12 +345,14 @@ final class LiveConversation {
         softReply = false;   // 4.2.2: a typed message is never a whisper, so she answers at full volume
         int gen = generation.incrementAndGet();
         stopSpeaking();
-        worker.execute(() -> answer(text, gen));
+        worker.execute(() -> { ai.typedTurn = true; answer(text, gen); });
     }
 
     // ---- Speaking ----
 
-    private void say(String text) {
+    private void say(String said) {
+        String text = ChatLinks.speakable(said);   // 4.3.1: links stay in chat; never read URLs aloud
+        if (text == null || text.isEmpty()) return;
         if (!ttsReady) { main.postDelayed(() -> say(text), 300); return; }
         currentReply = text;
         buildCaptions(text);
@@ -610,6 +615,7 @@ final class LiveConversation {
             main.post(() -> { face.setMood(FaceView.LISTENING); ui.status("Listening. I didn't catch words, so I stayed quiet"); });
             return;
         }
+        ai.typedTurn = false;   // 4.3.1: spoken: no URLs in the reply
         answer(heard, gen);
     }
 
@@ -750,8 +756,10 @@ final class LiveConversation {
     }
 
     /** Main thread: speaks one sentence of a streamed reply, queued after the ones before it. */
-    private void speakPart(int gen, String text) {
+    private void speakPart(int gen, String said) {
         if (gen != generation.get() || !streamOpen) return;
+        String text = ChatLinks.speakable(said);   // 4.3.1: links stay in chat; never read URLs aloud
+        if (text == null || text.isEmpty()) return;
         if (!ttsReady && aiVoice.isEmpty()) { main.postDelayed(() -> speakPart(gen, text), 200); return; }
         int offset = currentReply.isEmpty() ? 0 : currentReply.length() + 1;
         currentReply = currentReply.isEmpty() ? text : currentReply + " " + text;
@@ -895,7 +903,7 @@ final class LiveConversation {
                     softReply = false;
                     touch();
                     int gen = generation.incrementAndGet();
-                    worker.execute(() -> answer(heard, gen));
+                    worker.execute(() -> { ai.typedTurn = false; answer(heard, gen); });
                 }
             });
         }

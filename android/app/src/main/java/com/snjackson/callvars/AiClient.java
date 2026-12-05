@@ -24,6 +24,8 @@ final class AiClient {
     String geminiSttModel = Provider.GEMINI_STT_DEFAULT;
     /** 4.3: the on-device brain for Offline mode (null until Features sets it). */
     volatile Offline offline;
+    /** 4.3.1: the current message was typed in the chat screen (links allowed in the reply) rather than spoken. */
+    volatile boolean typedTurn;
     private final List<JSONObject> history = new ArrayList<>();
     private String systemPrompt = "";
 
@@ -176,7 +178,10 @@ final class AiClient {
                 messages.put(msg("system", systemPrompt + " Right now it is " + now + "."
                         + (tools != null ? tools.agencyNote() : "")
                         + (brain != null ? brain.promptSection() : "")
-                        + ResponseSpeed.promptNote()));
+                        + ResponseSpeed.promptNote()
+                        + (typedTurn ? " This message was TYPED in the chat screen: you may include helpful links as [words](https://link); "
+                                + "the voice skips them." : " This message was SPOKEN: don't put URLs in your reply; use share_link "
+                                + "for a link and say you put it in chat.")));
                 int from = Math.max(0, history.size() - 40);
                 while (from > 0 && from < history.size() && !"user".equals(history.get(from).optString("role"))) from--;
                 for (int i = from; i < history.size(); i++) messages.put(history.get(i));
