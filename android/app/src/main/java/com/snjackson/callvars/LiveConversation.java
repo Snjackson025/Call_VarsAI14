@@ -69,6 +69,8 @@ final class LiveConversation {
     private SpeechRecognizer recognizer;
     private float speechRate = 1.0f;
     private float volume = 1.0f;
+    private volatile boolean softReply;   // 4.2: you whispered, so she answers softly
+    private float vol() { return softReply ? volume * 0.4f : volume; }
     private boolean backchannels = true;
     /** Until this time, the mic is ignored so her own "mm-hm" isn't taken for you talking. */
     private volatile long echoUntil = 0;
@@ -97,6 +99,19 @@ final class LiveConversation {
         return ms > 0 && !replying && System.currentTimeMillis() - lastActivity > ms;
     }
 
+    /**
+     * 4.2.2: where her voice plays. On a call it uses the call channel (so echo canceling works) on the loud
+     * speaker; in chat, outside a call, it uses the media channel at full speaker volume. Before 4.2.2 chat
+     * replies went through the call channel with no call running, which Samsung phones play very quietly.
+     */
+    private AudioAttributes outAttrs() {
+        return new AudioAttributes.Builder()
+                .setUsage(running ? AudioAttributes.USAGE_VOICE_COMMUNICATION : AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+    }
+
+    boolean inCall() { return running; }
+
     void setVolume(float v, boolean useBackchannels) { volume = Math.max(0f, Math.min(1f, v)); backchannels = useBackchannels; }
 
     LiveConversation(Context ctx, Avatar face, Ui ui, AiClient ai, String name) {
@@ -112,9 +127,7 @@ final class LiveConversation {
         tts = new TextToSpeech(ctx, status -> {
             if (status != TextToSpeech.SUCCESS) { ui.status("Text-to-speech isn't available"); return; }
             tts.setLanguage(Locale.getDefault());
-            tts.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            tts.setAudioAttributes(outAttrs());
             tts.setOnUtteranceProgressListener(new Progress());
             ttsReady = true;
             if (pendingVoice != null) setVoice(pendingVoice, speechRate);
@@ -252,7 +265,7 @@ final class LiveConversation {
         }
         if (!ttsReady) return;
         Bundle p = new Bundle();
-        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, vol());
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, "preview");
     }
 
@@ -267,6 +280,14 @@ final class LiveConversation {
         am.setMode(AudioManager.MODE_IN_COMMUNICATION);
         if (!BluetoothAudio.applyPreferred(ctx, ctx.getSharedPreferences("callvars", Context.MODE_PRIVATE)))
             am.setSpeakerphoneOn(!am.isWiredHeadsetOn());
+        // 4.2.2: a call that starts with the call volume turned way down sounds like she's whispering.
+        try {
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
+            if (am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) < max * 7 / 10)
+                am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, max * 8 / 10, 0);
+        } catch (Exception ignored) { }
+        softReply = false;
+        if (tts != null && ttsReady) tts.setAudioAttributes(outAttrs());
         say(greeting != null ? greeting : "Hey, I'm " + name + ". What's on your mind?");
         if (ai.configured()) startFullDuplex();
         else { ui.status("Turn-taking mode (add an AI key in Settings for full duplex)"); main.postDelayed(this::listenOnce, 2500); }
@@ -314,6 +335,7 @@ final class LiveConversation {
 
     /** A typed message: answered the same way as a spoken one. */
     void typed(String text) {
+        softReply = false;   // 4.2.2: a typed message is never a whisper, so she answers at full volume
         int gen = generation.incrementAndGet();
         stopSpeaking();
         worker.execute(() -> answer(text, gen));
@@ -335,8 +357,9 @@ final class LiveConversation {
     }
 
     private void speakTts(String text) {
+        if (ttsReady) tts.setAudioAttributes(outAttrs());
         Bundle p = new Bundle();
-        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, vol());
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, REPLY);
     }
 
@@ -355,11 +378,9 @@ final class LiveConversation {
                     try {
                         stopSpeaking();
                         android.media.MediaPlayer mp = new android.media.MediaPlayer();
-                        mp.setAudioAttributes(new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                        mp.setAudioAttributes(outAttrs());
                         mp.setDataSource(f.getAbsolutePath());
-                        mp.setVolume(volume, volume);
+                        mp.setVolume(vol(), vol());
                         try { mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(Math.max(0.5f, Math.min(2f, speechRate)))); } catch (Exception ignored) { }
                         mp.setOnCompletionListener(m -> {
                             f.delete();
@@ -390,7 +411,7 @@ final class LiveConversation {
     private void backchannel(String text) {
         if (!backchannels || !ttsReady || speaking()) return;
         Bundle p = new Bundle();
-        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.55f * volume);
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.55f * vol());
         tts.speak(text, TextToSpeech.QUEUE_ADD, p, BACKCHANNEL);
     }
 
@@ -513,11 +534,15 @@ final class LiveConversation {
         }
         VoiceLock.effects(rec.getAudioSessionId());   // noise suppressor, echo canceler, automatic gain control
         TurnTaker turns = new TurnTaker();
+        Whisper boost = new Whisper(Whisper.on(ctx));   // 4.2: hear whispers
+        Whisper.tune(turns, Whisper.on(ctx));
         short[] frame = new short[320];
         rec.startRecording();
         while (running && !Thread.currentThread().isInterrupted()) {
             int n = rec.read(frame, 0, frame.length);
             if (n <= 0) continue;
+            boost.process(frame, n);
+            if (turns.userTalking()) boost.noteSpeech();
             turns.endOfTurnMs = ResponseSpeed.silenceMs;   // 3.9 Response speed: how long a pause ends your turn
             if (!replying && (System.currentTimeMillis() < echoUntil || speaking()))
                 java.util.Arrays.fill(frame, 0, n, (short) 0);   // her own little sounds, not you
@@ -527,6 +552,7 @@ final class LiveConversation {
             if (e == TurnTaker.NONE && idleTooLong()) { main.post(this::stop); break; }
             switch (e) {
                 case TurnTaker.USER_STARTED:
+                    boost.resetUtterance();
                     touch();
                     main.post(() -> face.setMood(FaceView.LISTENING));
                     break;
@@ -545,6 +571,7 @@ final class LiveConversation {
                     main.post(face::nod);
                     break;
                 case TurnTaker.USER_FINISHED: {
+                    softReply = Whisper.back(ctx) && boost.wasWhisper();   // 4.2: whisper back
                     short[] pcm = turns.takeUtterance();
                     int gen = generation.incrementAndGet();
                     main.post(() -> { face.nod(); face.setMood(FaceView.THINKING); });
@@ -575,7 +602,10 @@ final class LiveConversation {
         }
         if (gen != generation.get()) { carryOver = (carryOver + " " + heard).trim(); return; }
         if (!carryOver.isEmpty()) { heard = carryOver + " " + heard; carryOver = ""; }
-        if (heard.isEmpty()) { main.post(() -> face.setMood(FaceView.LISTENING)); return; }
+        if (heard.isEmpty() || Phantom.isPhantom(heard, pcm)) {
+            main.post(() -> { face.setMood(FaceView.LISTENING); ui.status("Listening. I didn't catch words, so I stayed quiet"); });
+            return;
+        }
         answer(heard, gen);
     }
 
@@ -602,7 +632,7 @@ final class LiveConversation {
             if (!ai.configured()) reply = "I heard you say: " + heard + ". Add an AI key in Settings and I can really talk.";
             else {
                 try { reply = ai.ask(heard); }
-                catch (Exception e) { reply = "Sorry, my connection hiccupped. Could you say that again?"; }
+                catch (Exception e) { reply = whyFailed(e); }
             }
         }
         if (gen != generation.get()) { carryOver = heard; return; }
@@ -633,15 +663,17 @@ final class LiveConversation {
             }
         };
         String full;
+        Exception[] err = {null};
         try {
             full = ai.ask(heard, onText);
         } catch (Exception e) {
             full = null;
+            err[0] = e;
         }
         if (gen != generation.get()) { if (!started[0]) carryOver = heard; return; }
         String rest = buf.toString().trim();
         if (full == null && !started[0]) {
-            String sorry = "Sorry, my connection hiccupped. Could you say that again?";
+            String sorry = whyFailed(err[0]);
             main.post(() -> { ui.caption(name, sorry); say(sorry); });
             return;
         }
@@ -740,7 +772,7 @@ final class LiveConversation {
     private void speakPhonePart(String text, int offset) {
         if (!ttsReady) { main.postDelayed(() -> speakPhonePart(text, offset), 200); return; }
         Bundle p = new Bundle();
-        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, vol());
         tts.speak(text, TextToSpeech.QUEUE_ADD, p, PART + offset);
     }
 
@@ -758,11 +790,9 @@ final class LiveConversation {
                 if (f == null) { speakPhonePart(part.text, part.offset); return; }   // partDone() continues the queue
                 try {
                     android.media.MediaPlayer mp = new android.media.MediaPlayer();
-                    mp.setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                    mp.setAudioAttributes(outAttrs());
                     mp.setDataSource(f.getAbsolutePath());
-                    mp.setVolume(volume, volume);
+                    mp.setVolume(vol(), vol());
                     try { mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(Math.max(0.5f, Math.min(2f, speechRate)))); } catch (Exception ignored) { }
                     mp.setOnCompletionListener(m -> {
                         f.delete();
@@ -813,6 +843,24 @@ final class LiveConversation {
         });
     }
 
+    /** 4.2.1: says what actually went wrong instead of a generic "connection hiccupped". */
+    static String whyFailed(Exception e) {
+        String m = e == null || e.getMessage() == null ? "" : e.getMessage();
+        String low = m.toLowerCase(Locale.ROOT);
+        if (low.contains("insufficient_quota") || low.contains("billing"))
+            return "My AI account is out of credit. Add credit at platform.openai.com, under Billing, then ask me again.";
+        if (low.startsWith("http 401") || low.contains("invalid_api_key") || low.contains("incorrect api key"))
+            return "My AI key was turned down. Paste a fresh key in Settings, then ask me again.";
+        if (low.startsWith("http 429"))
+            return "The AI service says I'm asking too fast. Give it a minute and ask again.";
+        if (low.contains("model") && (low.startsWith("http 404") || low.startsWith("http 400")))
+            return "The AI model in Settings isn't available on this key. Switch it to gpt-4o-mini in Settings.";
+        if (e instanceof java.net.UnknownHostException || low.contains("unable to resolve host") || low.contains("timeout") || low.contains("timed out"))
+            return "I can't reach the internet right now. Check Wi-Fi or data and ask again.";
+        if (low.startsWith("http 5")) return "The AI service is having trouble on its end. Try again in a minute.";
+        return "Something went wrong reaching the AI (" + (m.length() > 120 ? m.substring(0, 120) : m) + ").";
+    }
+
     boolean isSpeaking() { return replying || speaking(); }
 
     // ---- Turn-taking with Android's recognizer (no AI key) ----
@@ -838,6 +886,7 @@ final class LiveConversation {
                     ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (r == null || r.isEmpty()) { listenOnce(); return; }
                     String heard = r.get(0);
+                    softReply = false;
                     touch();
                     int gen = generation.incrementAndGet();
                     worker.execute(() -> answer(heard, gen));
