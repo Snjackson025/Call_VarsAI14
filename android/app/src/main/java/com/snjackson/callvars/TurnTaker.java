@@ -12,7 +12,7 @@ final class TurnTaker {
 
     int endOfTurnMs = 650, backchannelGapMs = 240, backchannelMinTalkMs = 1600,
         backchannelCooldownMs = 4500, bargeInMs = 220, minUtteranceMs = 300;
-    double speechAboveNoiseDb = 12, bargeInExtraDb = 10;
+    double speechAboveNoiseDb = 12, bargeInExtraDb = 10, minSpeechDb = -55.0;
 
     private double level = -90, noise = -60, echo = -60;
     private boolean talking, gapUsed;
@@ -33,7 +33,7 @@ final class TurnTaker {
         else if (!talking) noise += 0.02 * ms / 20.0;
         if (noise < -90) noise = -90;
 
-        boolean loud = level > noise + speechAboveNoiseDb && level > -55.0;
+        boolean loud = level > noise + speechAboveNoiseDb && level > minSpeechDb;
         if (agentSpeaking) {
             if (agentMs < 400) echo = agentMs == 0 ? level : Math.max(echo, level);
             else if (level < echo) echo = echo * 0.95 + level * 0.05;

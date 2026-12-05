@@ -227,10 +227,12 @@ public final class ListenService extends Service {
             glassesMic = Glasses.useForWake(this, mic);   // 3.9: listen through the glasses' microphone (opt-in)
             mic.startRecording();
             short[] buf = new short[1600];
+            Whisper boost = new Whisper(Whisper.on(this));   // 4.2: a whispered wake phrase works too
             while (wakeRunning && !Thread.currentThread().isInterrupted()) {
                 int n = mic.read(buf, 0, buf.length);
                 if (n < 0) break;
                 if (n == 0) continue;
+                boost.process(buf, n);
                 if (rec.acceptWaveForm(buf, n)) {
                     String res = rec.getResult();
                     if (!WakeWord.matches(res, phrase)) continue;

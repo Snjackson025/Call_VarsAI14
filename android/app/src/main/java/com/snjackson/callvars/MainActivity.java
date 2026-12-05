@@ -248,6 +248,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         loadFace();
         newConversation();
         applyAudioSettings();
+        root.postDelayed(() -> { if (!isFinishing()) features.listening.offerOnce(); }, 2500);   // 4.2
         status("Tap Call to start");
         learnGitHub(false);
         features.onStart();
@@ -302,7 +303,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         }
         if (live.isRunning()) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-            beginCall(wake ? "Yes?" : "Hi, what can I do for you?", wake ? Listening.WAKE_IDLE_MS : 0);
+            beginCall(wake ? "Yes?" : "Hi, what can I do for you?", wake ? Listening.wakeIdle(this) : 0);
         else toggle();
     }
 
@@ -310,7 +311,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private boolean onWake() {
         if (live == null || isFinishing() || isDestroyed()) return false;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false;
-        if (!live.isRunning()) beginCall("Yes?", Listening.WAKE_IDLE_MS);
+        if (!live.isRunning()) beginCall("Yes?", Listening.wakeIdle(this));
         return true;
     }
 
@@ -851,11 +852,21 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private File clip(String name) { return new File(getFilesDir(), name); }
 
     private void loadFace() {
+        photoFace.setEffects(prefs.getBoolean("face_fx", true));
+        if (prefs.getBoolean("face_3d", true)) {   // 4.2: the built-in 3D character is the default face
+            useVideo = false;
+            videoFace.setVisibility(View.GONE);
+            photoFace.setVisibility(View.VISIBLE);
+            try { photoFace.setPreset3D(android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.avatar3d)); }
+            catch (Throwable ignored) { }
+            return;
+        }
         useVideo = videoFace.load(clip("listen.mp4"), clip("talk.mp4"));
         videoFace.setVisibility(useVideo ? View.VISIBLE : View.GONE);
         photoFace.setVisibility(useVideo ? View.GONE : View.VISIBLE);
         File photo = clip("face.jpg");
         if (!useVideo && photo.exists()) photoFace.setPhoto(decode(photo.getPath()));
+        else if (!useVideo) photoFace.setPhoto(null);
     }
 
     private void faceMenu() {
@@ -865,12 +876,16 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                 "Pick listening clip from gallery",
                 "Pick talking clip from gallery",
                 "Use a photo instead",
-                "Remove video face"};
+                "Remove video face",
+                "Use the 3D character",
+                prefs.getBoolean("face_fx", true) ? "Turn 3D motion + VFX off" : "Turn 3D motion + VFX on"};
         new AlertDialog.Builder(this).setTitle("Live face").setItems(items, (d, which) -> {
             if (which == 0) recordClip(CLIP_LISTEN);
             else if (which == 1) recordClip(CLIP_TALK);
             else if (which == 2) pickClip(CLIP_LISTEN);
             else if (which == 3) pickClip(CLIP_TALK);
+            else if (which == 6) { prefs.edit().putBoolean("face_3d", true).apply(); loadFace(); }
+            else if (which == 7) { prefs.edit().putBoolean("face_fx", !prefs.getBoolean("face_fx", true)).apply(); loadFace(); }
             else if (which == 4) {
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT);
                 i.setType("image/*");
@@ -920,6 +935,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         String target = request == PICK_PHOTO ? "face.jpg" : request == CLIP_LISTEN ? "listen.mp4" : request == CLIP_TALK ? "talk.mp4" : null;
         if (target == null) return;
         if (!copy(data.getData(), clip(target))) { status("Couldn't open that file"); return; }
+        prefs.edit().putBoolean("face_3d", false).apply();   // 4.2: their own face replaces the 3D character
         if (request == PICK_PHOTO) {
             clip("listen.mp4").delete();
             clip("talk.mp4").delete();
@@ -1707,7 +1723,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             if (live == null) return;
             if (live.isRunning()) { if (live.isSpeaking()) live.hush(); return; }
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-                beginCall("Yes?", Listening.WAKE_IDLE_MS);
+                beginCall("Yes?", Listening.wakeIdle(this));
             else toggle();
         });
         return true;

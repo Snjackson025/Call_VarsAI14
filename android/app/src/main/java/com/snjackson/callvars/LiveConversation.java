@@ -69,6 +69,8 @@ final class LiveConversation {
     private SpeechRecognizer recognizer;
     private float speechRate = 1.0f;
     private float volume = 1.0f;
+    private volatile boolean softReply;   // 4.2: you whispered, so she answers softly
+    private float vol() { return softReply ? volume * 0.4f : volume; }
     private boolean backchannels = true;
     /** Until this time, the mic is ignored so her own "mm-hm" isn't taken for you talking. */
     private volatile long echoUntil = 0;
@@ -252,7 +254,7 @@ final class LiveConversation {
         }
         if (!ttsReady) return;
         Bundle p = new Bundle();
-        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, vol());
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, "preview");
     }
 
@@ -336,7 +338,7 @@ final class LiveConversation {
 
     private void speakTts(String text) {
         Bundle p = new Bundle();
-        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, vol());
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, REPLY);
     }
 
@@ -359,7 +361,7 @@ final class LiveConversation {
                                 .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
                                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
                         mp.setDataSource(f.getAbsolutePath());
-                        mp.setVolume(volume, volume);
+                        mp.setVolume(vol(), vol());
                         try { mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(Math.max(0.5f, Math.min(2f, speechRate)))); } catch (Exception ignored) { }
                         mp.setOnCompletionListener(m -> {
                             f.delete();
@@ -390,7 +392,7 @@ final class LiveConversation {
     private void backchannel(String text) {
         if (!backchannels || !ttsReady || speaking()) return;
         Bundle p = new Bundle();
-        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.55f * volume);
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 0.55f * vol());
         tts.speak(text, TextToSpeech.QUEUE_ADD, p, BACKCHANNEL);
     }
 
@@ -513,11 +515,15 @@ final class LiveConversation {
         }
         VoiceLock.effects(rec.getAudioSessionId());   // noise suppressor, echo canceler, automatic gain control
         TurnTaker turns = new TurnTaker();
+        Whisper boost = new Whisper(Whisper.on(ctx));   // 4.2: hear whispers
+        Whisper.tune(turns, Whisper.on(ctx));
         short[] frame = new short[320];
         rec.startRecording();
         while (running && !Thread.currentThread().isInterrupted()) {
             int n = rec.read(frame, 0, frame.length);
             if (n <= 0) continue;
+            boost.process(frame, n);
+            if (turns.userTalking()) boost.noteSpeech();
             turns.endOfTurnMs = ResponseSpeed.silenceMs;   // 3.9 Response speed: how long a pause ends your turn
             if (!replying && (System.currentTimeMillis() < echoUntil || speaking()))
                 java.util.Arrays.fill(frame, 0, n, (short) 0);   // her own little sounds, not you
@@ -527,6 +533,7 @@ final class LiveConversation {
             if (e == TurnTaker.NONE && idleTooLong()) { main.post(this::stop); break; }
             switch (e) {
                 case TurnTaker.USER_STARTED:
+                    boost.resetUtterance();
                     touch();
                     main.post(() -> face.setMood(FaceView.LISTENING));
                     break;
@@ -545,6 +552,7 @@ final class LiveConversation {
                     main.post(face::nod);
                     break;
                 case TurnTaker.USER_FINISHED: {
+                    softReply = Whisper.back(ctx) && boost.wasWhisper();   // 4.2: whisper back
                     short[] pcm = turns.takeUtterance();
                     int gen = generation.incrementAndGet();
                     main.post(() -> { face.nod(); face.setMood(FaceView.THINKING); });
@@ -740,7 +748,7 @@ final class LiveConversation {
     private void speakPhonePart(String text, int offset) {
         if (!ttsReady) { main.postDelayed(() -> speakPhonePart(text, offset), 200); return; }
         Bundle p = new Bundle();
-        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
+        p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, vol());
         tts.speak(text, TextToSpeech.QUEUE_ADD, p, PART + offset);
     }
 
@@ -762,7 +770,7 @@ final class LiveConversation {
                             .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
                     mp.setDataSource(f.getAbsolutePath());
-                    mp.setVolume(volume, volume);
+                    mp.setVolume(vol(), vol());
                     try { mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(Math.max(0.5f, Math.min(2f, speechRate)))); } catch (Exception ignored) { }
                     mp.setOnCompletionListener(m -> {
                         f.delete();
@@ -838,6 +846,7 @@ final class LiveConversation {
                     ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (r == null || r.isEmpty()) { listenOnce(); return; }
                     String heard = r.get(0);
+                    softReply = false;
                     touch();
                     int gen = generation.incrementAndGet();
                     worker.execute(() -> answer(heard, gen));
