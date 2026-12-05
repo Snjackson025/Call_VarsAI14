@@ -508,7 +508,7 @@ final class Cameras {
         HorizontalScrollView hs = new HorizontalScrollView(a);
         hs.addView(bar);
         root.addView(hs, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-        d.setContentView(root);
+        d.setContentView(Ui.safe(root));
         d.setOnDismissListener(x -> {
             p.release();
             if (viewerCam == cam) { viewerCam = null; viewerTexture = null; }

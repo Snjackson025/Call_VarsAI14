@@ -233,7 +233,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         previewPanel.addView(closePreview, cpl);
         root.addView(previewPanel, new FrameLayout.LayoutParams(-1, -1));
 
-        setContentView(root);
+        setContentView(Ui.safe(root));
 
         tools = new Tools(this, prefs, this);
         brain = new Brain(this);
@@ -271,6 +271,12 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         // 3.9: "Share to Call_Vars" (photos and videos, for example from the AIXcore glasses app), forwarded by ShareActivity.
         if (Intent.ACTION_SEND.equals(act) || Intent.ACTION_SEND_MULTIPLE.equals(act)) {
             i.setAction(Intent.ACTION_MAIN);
+            // 4.1: a link shared from TikTok, Instagram, Facebook, X... opens Social videos with it.
+            String ty = i.getType() == null ? "" : i.getType();
+            if (ty.startsWith("text/") && i.getParcelableExtra(Intent.EXTRA_STREAM) == null) {
+                String link = SocialVideos.firstLink(i.getCharSequenceExtra(Intent.EXTRA_TEXT));
+                if (link != null) { getWindow().getDecorView().post(() -> features.social.page(link)); return; }
+            }
             incomingShare(i, Intent.ACTION_SEND_MULTIPLE.equals(act));
             return;
         }
@@ -748,7 +754,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             dlg.dismiss();
         });
         dlg.setOnDismissListener(d -> refreshPermissions = null);
-        dlg.setContentView(page);
+        dlg.setContentView(Ui.safe(page));
+        Ui.lightBars(dlg.getWindow());
         dlg.show();
     }
 
@@ -1077,6 +1084,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         boolean fromGlasses = Glasses.REFERRER_PKG.equals(referrer) || Glasses.on(this);
         CharSequence said = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
         String extra = said == null ? "" : said.toString().trim();
+        // 4.1: shared videos are also kept in Social videos (My videos), ready to post or save to the gallery.
+        if (features != null) features.social.keepShared(uris);
         status("Getting it ready...");
         learner.execute(() -> {
             StringBuilder what = new StringBuilder();
@@ -1442,7 +1451,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         page.addView(row);
 
         dlg.setOnDismissListener(d -> { chatList = null; chatScroll = null; });
-        dlg.setContentView(page);
+        dlg.setContentView(Ui.safe(page));
+        Ui.lightBars(dlg.getWindow());
         dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dlg.show();
     }
@@ -1475,7 +1485,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         close.setOnClickListener(v -> dlg.dismiss());
         btns.addView(close);
         box.addView(btns, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
-        dlg.setContentView(box);
+        dlg.setContentView(Ui.safe(box));
         dlg.show();
     }
 

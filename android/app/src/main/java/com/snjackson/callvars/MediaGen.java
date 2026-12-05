@@ -252,7 +252,7 @@ final class MediaGen {
             dlg.setOnDismissListener(d -> {
                 if (music[0] != null) try { music[0].release(); } catch (Exception ignored) {}
             });
-            dlg.setContentView(box);
+            dlg.setContentView(Ui.safe(box));
             dlg.show();
         });
     }

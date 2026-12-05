@@ -42,6 +42,11 @@
     <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" android:version="1" />
 
     <queries>
+        <!-- 4.1: Instagram Story hand-off for Social videos. -->
+        <intent>
+            <action android:name="com.instagram.share.ADD_TO_STORY" />
+            <data android:mimeType="video/*" />
+        </intent>
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
@@ -121,6 +126,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="video/*" />
+            </intent-filter>
+            <!-- 4.1: links shared from TikTok, Instagram, Facebook, X... open Social videos. -->
+            <intent-filter android:label="Call_Vars AI14 Social videos">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
             <intent-filter android:label="Ask Call_Vars AI14">
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
