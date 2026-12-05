@@ -51,6 +51,25 @@ final class VoiceGuide {
 
     static String help(String topic) {
         String t = topic == null ? "" : topic.toLowerCase(Locale.ROOT);
+        // 4.3: Gemini, Fix-It, machines, offline mode, sound check.
+        if (t.contains("gemini") || t.contains("provider"))
+            return "Gemini: Settings, AI service, pick Google Gemini and paste a free key from aistudio.google.com. I think, see pictures and hear "
+                    + "your calls through Gemini, and I talk with the phone's own voice. Drawing pictures still needs an OpenAI key.";
+        if (t.contains("fix") || t.contains("repair") || t.contains("troubleshoot") || t.contains("barcode") || t.contains("nameplate"))
+            return "Fix-It: three dots, Fix-It. Scan the barcode or QR code, photograph the label or the item, and tell me what's wrong. I work out "
+                    + "the exact model when I can, explain how it works and what the fault codes mean, and give steps, parts, tools and manual "
+                    + "searches. Live walkthrough looks through the back camera every few seconds and talks you through it; it costs a little per "
+                    + "picture and asks first. Always power off or lock it out before you work on anything.";
+        if (t.contains("machine") || t.contains("obd") || t.contains("modbus") || t.contains("opc") || t.contains("plc") || t.contains("hmi"))
+            return "Machines: three dots, Machines. Add your car's Bluetooth OBD-II adapter, a Modbus TCP or USB Modbus RTU device, an OPC UA "
+                    + "server, or a machine's web page. I can read values and explain them. Everything is read-only unless you turn on I'm "
+                    + "authorized to control this machine, and every change still asks you on screen first.";
+        if (t.contains("offline") || t.contains("no internet") || t.contains("on-device") || t.contains("on device"))
+            return "Offline mode: three dots, Offline mode. Download a small AI model once over Wi-Fi, and when there's no internet I answer "
+                    + "on the phone. Anything that needs the web, like email or GitHub, I save and do as soon as we're back online, and I tell you.";
+        if (t.contains("sound check") || t.contains("volume") || t.contains("can't hear") || t.contains("quiet") || t.contains("microphone"))
+            return "Sound check: Settings, Volume, Sound check. It plays a test line the way my chat replies play, shows your volume levels "
+                    + "with a Raise volumes button, and a live meter so you can see if the microphone hears you.";
         // 4.0: Creative Studio and History.
         if (t.contains("studio") || t.contains("movie") || t.contains("trailer") || t.contains("vfx") || t.contains("dimension") || t.matches(".*\\b[3-7] ?d\\b.*"))
             return CreativeStudio.HONEST + " " + CreativeStudio.COST_NOTE + " Open it from the three dots, Creative Studio, and tap Guide me.";

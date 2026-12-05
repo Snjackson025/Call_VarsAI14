@@ -241,6 +241,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         features = new Features(this, this);
         HistoryDb.get(this).migrate(this, brain);
         tools.features = features;
+        ai.offline = features.offline;   // 4.3 Offline mode
         ai.tools = tools;
         ai.brain = brain;
         ai.notice = name -> status(toolStatus(name));
@@ -418,6 +419,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             case "bluetooth_audio": return "Bluetooth...";
             case "propose_self_change": return "Drafting a change to my code...";
             case "app_help": return "Explaining...";
+            case "fix_it": return "Fix-It is looking...";
+            case "machine": return "Talking to the machine...";
+            case "offline_mode": return "Offline mode...";
             default: return "Working...";
         }
     }
@@ -477,9 +481,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     // ---------- Settings ----------
 
     private void loadSettings() {
-        ai.key = prefs.getString("key", "");
-        ai.chatUrl = prefs.getString("url", "https://api.openai.com/v1/chat/completions");
-        ai.model = prefs.getString("model", "gpt-4o-mini");
+        Provider.apply(ai, prefs);   // 4.3: OpenAI (or compatible) or Gemini
     }
 
     private void applyAudioSettings() {
@@ -621,6 +623,12 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         slider(form, "Media volume (videos, previews)", mediaMax, am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC),
                 v -> Math.round(100f * v / Math.max(1, mediaMax)) + "%",
                 v -> am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0));
+        // 4.3 Sound check: a test phrase the way chat replies play, volume levels, and a live microphone meter.
+        form.addView(Ui.buttonRow(this, Ui.pill(this, "Sound check", 0xFF2D7FF9, v -> SoundCheck.show(this, () -> {
+            prefs.edit().putInt("volume", vol[0]).apply();
+            applyAudioSettings();
+            live.preview("Sound check. This is how loud my replies are in chat. One, two, three.");
+        }, live.isRunning()))));
         test.setOnClickListener(v -> {
             prefs.edit().putInt("volume", vol[0]).putBoolean("backchannels", bc.isChecked()).apply();
             applyAudioSettings();
@@ -681,14 +689,32 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
         // AI
         header(form, "AI service");
-        EditText key = field(form, "API key (OpenAI-compatible)", prefs.getString("key", ""), true);
+        // 4.3: provider choice. Gemini runs chat, tools, vision and call transcription on a Gemini key.
+        android.widget.RadioGroup providerGroup = new android.widget.RadioGroup(this);
+        android.widget.RadioButton useOpenAi = new android.widget.RadioButton(this);
+        useOpenAi.setId(View.generateViewId());
+        useOpenAi.setText("OpenAI (or another OpenAI-compatible service)");
+        android.widget.RadioButton useGemini = new android.widget.RadioButton(this);
+        useGemini.setId(View.generateViewId());
+        useGemini.setText("Google Gemini");
+        providerGroup.addView(useOpenAi);
+        providerGroup.addView(useGemini);
+        if (Provider.gemini(prefs)) useGemini.setChecked(true); else useOpenAi.setChecked(true);
+        form.addView(providerGroup);
+        note(form, "Gemini: free key at aistudio.google.com. On Gemini she hears calls through Gemini and speaks with the phone's "
+                + "voice (natural AI voices are OpenAI only). Drawing pictures still needs an OpenAI key.");
+        EditText key = field(form, "OpenAI API key (OpenAI-compatible)", prefs.getString("key", ""), true);
         EditText url = field(form, "Chat URL", prefs.getString("url", "https://api.openai.com/v1/chat/completions"), false);
         EditText model = field(form, "Model (a vision model like gpt-4o-mini can see photos)", prefs.getString("model", "gpt-4o-mini"), false);
+        EditText gem = field(form, "Gemini API key", prefs.getString("gemini_key", ""), true);
+        EditText gemModel = field(form, "Gemini model", prefs.getString("gemini_model", Provider.GEMINI_MODEL_DEFAULT), false);
+        EditText gemStt = field(form, "Gemini model for hearing calls", prefs.getString("gemini_stt_model", Provider.GEMINI_STT_DEFAULT), false);
         Runnable saveSpeedModels = ResponseSpeed.modelFields(form, prefs);
+        note(form, "No internet? Offline mode can answer with a small AI on the phone.");
+        form.addView(Ui.buttonRow(this, Ui.pill(this, "Offline mode", 0xFF2D7FF9, v -> features.offline.page())));
 
         // Accounts
         header(form, "Accounts");
-        EditText gem = field(form, "Gemini API key (optional, lets her ask Gemini)", prefs.getString("gemini_key", ""), true);
         EditText gh = field(form, "GitHub token", prefs.getString("github_token", ""), true);
         EditText mailUser = field(form, "Email address", prefs.getString("mail_user", ""), false);
         EditText mailPass = field(form, "Email app password (Gmail: Google Account > Security > App passwords)", prefs.getString("mail_pass", ""), true);
@@ -739,6 +765,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                     .putString("model", model.getText().toString().trim())
                     .putString("github_token", gh.getText().toString().trim())
                     .putString("gemini_key", gem.getText().toString().trim())
+                    .putString("provider", useGemini.isChecked() ? Provider.GEMINI : Provider.OPENAI)
+                    .putString("gemini_model", gemModel.getText().toString().trim().isEmpty() ? Provider.GEMINI_MODEL_DEFAULT : gemModel.getText().toString().trim())
+                    .putString("gemini_stt_model", gemStt.getText().toString().trim().isEmpty() ? Provider.GEMINI_STT_DEFAULT : gemStt.getText().toString().trim())
                     .putString("mail_user", mailUser.getText().toString().trim())
                     .putString("mail_pass", mailPass.getText().toString().trim())
                     .putString("mail_host", mailHost.getText().toString().trim().isEmpty() ? "gmail.com" : mailHost.getText().toString().trim())
@@ -1632,7 +1661,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             logEntry(new Entry("Gemini", "text", sb.toString(), ""));
             return "Gemini says: " + sb;
         }
-        if (!ai.configured()) return "No OpenAI key, so I can't reach ChatGPT.";
+        if (ai.gemini() ? ai.openaiKey.trim().isEmpty() : !ai.onlineConfigured())
+            return ai.gemini() ? "Her brain is on Gemini and no OpenAI key is saved, so I can't reach ChatGPT. Add an OpenAI key in Settings to use it."
+                    : "No OpenAI key, so I can't reach ChatGPT.";
         status("Asking ChatGPT...");
         String r = ai.askChatGpt(question);
         status("");
@@ -1652,6 +1683,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
     @Override
     public String createImage(String prompt, String style, String size) throws Exception {
+        if (ai.offlineNow()) return Offline.BLOCKED;
+        if (ai.gemini() && ai.openaiKey.trim().isEmpty()) return Provider.NEEDS_OPENAI_IMAGES + " (Say this kindly and briefly.)";
         if (!ai.configured()) return "No AI key yet, so I can't draw. Add one in Settings.";
         String styled;
         switch (style == null ? "" : style.toLowerCase(java.util.Locale.ROOT)) {

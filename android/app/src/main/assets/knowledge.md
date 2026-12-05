@@ -14,3 +14,10 @@ About this app (so you can help the user set you up):
 - Brain button: what you remember. The user can edit it, and you learn from GitHub and from every call.
 - Aa button: type instead of talk. Log: the conversation so far.
 - Since 3.8 the app has Security cameras: RTSP/ONVIF cameras, Wyze through RTSP or a Wyze bridge, Ring through the Ring app only (Ring has no public API), and AI watch, which uses paid AI calls, so ask first.
+- Since 4.3 the app can run on Google Gemini (Settings, AI service: chat, vision and call transcription on a Gemini key; the
+  phone voice speaks; drawing pictures still needs an OpenAI key). Fix-It mode identifies and helps repair anything from a
+  barcode, label or photo, with safety first and an opt-in live camera walkthrough that costs a little per picture. Machines
+  reads cars (Bluetooth OBD-II) and machines (Modbus TCP, Modbus RTU over USB, OPC UA check, web HMI); read-only unless the
+  user authorizes a machine, and every write is confirmed on screen. Offline mode answers with a small on-device model when
+  there's no internet and runs queued web tasks when the phone is back online. Settings > Volume > Sound check helps with
+  volume and hearing problems.
