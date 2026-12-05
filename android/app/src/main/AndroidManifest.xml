@@ -21,6 +21,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 3.7: Always listening (opt-in microphone foreground service with a notification), resumed after reboot only if the user enabled it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- 4.4: Live Studio keeps streaming his camera while he switches apps (foreground service with a notification and Stop). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 3.8: Security cameras. Find ONVIF cameras on the local Wi-Fi (WS-Discovery multicast); both are normal install-time permissions. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -165,6 +167,12 @@
             android:name=".ScreenShareService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <!-- 4.4: Live Studio streaming and the Conversation tracker (started only from the user's tap; notification with Stop). -->
+        <service
+            android:name=".StudioService"
+            android:exported="false"
+            android:foregroundServiceType="camera|microphone" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

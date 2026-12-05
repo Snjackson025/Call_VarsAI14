@@ -25,8 +25,8 @@ android {
         applicationId 'com.snjackson.callvars'
         minSdk 26
         targetSdk 36
-        versionCode 21
-        versionName '4.3.1'
+        versionCode 22
+        versionName '4.4'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }
@@ -39,7 +39,8 @@ android {
 
     packaging {
         resources { excludes += ['META-INF/LICENSE.md', 'META-INF/NOTICE.md', 'META-INF/LICENSE', 'META-INF/NOTICE',
-                                 'META-INF/versions/9/OSGI-INF/MANIFEST.MF'] }
+                                 'META-INF/versions/9/OSGI-INF/MANIFEST.MF',
+                                 'META-INF/versions/9/previous-compilation-data.bin', 'META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES'] }
     }
 
     compileOptions {
@@ -74,4 +75,7 @@ dependencies {
     // barcode / QR reader (ML Kit, bundled model so it works offline). Both ship 16 KB page-aligned native libraries.
     implementation 'com.google.mediapipe:tasks-genai:0.10.24'
     implementation 'com.google.mlkit:barcode-scanning:17.3.0'
+    // 4.4: Live Studio. RootEncoder (Apache-2.0) encodes the composed studio picture + mixed audio once and pushes it to
+    // up to three RTMP/RTMPS servers at the same time (MultiStream).
+    implementation 'com.github.pedroSG94.RootEncoder:library:2.8.2'
 }

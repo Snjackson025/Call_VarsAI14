@@ -39,6 +39,7 @@ final class ScreenShare implements ScreenShareService.Listener {
 
     /** Starts sharing. {@code sink} (may be null) gets every frame instead of the default "help me" notes. */
     void start(String label, Consumer<Bitmap> sink, Runnable stopped) {
+        fast = false;
         if (!host.ai().configured()) {
             Toast.makeText(a, "Add an AI key in Settings so she can see your screen", Toast.LENGTH_LONG).show();
             return;
@@ -48,6 +49,18 @@ final class ScreenShare implements ScreenShareService.Listener {
         this.onStop = stopped;
         if (running()) { showBanner(); return; }
         // The notification shows the Stop button; ask for it now, but share either way.
+        PermissionCenter.ensure(a, new String[]{"android.permission.POST_NOTIFICATIONS"}, this::askConsent, this::askConsent);
+    }
+
+    /** 4.4 Live Studio: frames about 15 times a second for the stream (no AI key needed: nothing is sent to the AI). */
+    private boolean fast;
+
+    void startFast(String label, Consumer<Bitmap> sink, Runnable stopped) {
+        this.label = label;
+        this.frameSink = sink;
+        this.onStop = stopped;
+        this.fast = true;
+        if (running()) { showBanner(); return; }
         PermissionCenter.ensure(a, new String[]{"android.permission.POST_NOTIFICATIONS"}, this::askConsent, this::askConsent);
     }
 
@@ -67,7 +80,7 @@ final class ScreenShare implements ScreenShareService.Listener {
                 .putExtra(ScreenShareService.EXTRA_CODE, result)
                 .putExtra(ScreenShareService.EXTRA_DATA, data)
                 .putExtra(ScreenShareService.EXTRA_LABEL, label)
-                .putExtra(ScreenShareService.EXTRA_INTERVAL, frameSink != null ? 4000L : 5000L);
+                .putExtra(ScreenShareService.EXTRA_INTERVAL, fast ? 66L : frameSink != null ? 4000L : 5000L);
         if (Build.VERSION.SDK_INT >= 26) a.startForegroundService(svc);
         else a.startService(svc);
         showBanner();

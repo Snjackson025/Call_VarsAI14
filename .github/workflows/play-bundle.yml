@@ -38,7 +38,7 @@ jobs:
           name: Call_VarsAI14-release-apk-unsigned
           path: android/app/build/outputs/apk/release/*.apk
       - name: Share the unsigned bundle for signing
-        if: github.ref != 'refs/heads/v3.7-listen' && github.ref != 'refs/heads/v3.8-cams' && github.ref != 'refs/heads/v3.9-glasses' && github.ref != 'refs/heads/v4.0-store' && github.ref != 'refs/heads/v4.1-social' && github.ref != 'refs/heads/v4.2-whisper-3d' && github.ref != 'refs/heads/v4.3'
+        if: github.ref != 'refs/heads/v3.7-listen' && github.ref != 'refs/heads/v3.8-cams' && github.ref != 'refs/heads/v3.9-glasses' && github.ref != 'refs/heads/v4.0-store' && github.ref != 'refs/heads/v4.1-social' && github.ref != 'refs/heads/v4.2-whisper-3d' && github.ref != 'refs/heads/v4.3' && github.ref != 'refs/heads/v4.4'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: play-bundle-unsigned

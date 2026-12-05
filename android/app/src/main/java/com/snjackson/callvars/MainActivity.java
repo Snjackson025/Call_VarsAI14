@@ -1508,7 +1508,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             String msg = box.getText().toString().trim();
             if (msg.isEmpty()) return;
             box.setText("");
-            live.typed(msg);
+            // 4.4: links in a typed message are opened and read first ("Reading link..."), then she answers.
+            if (features != null && ChatLinks.hasLinks(msg)) features.links.readThen(msg, () -> live.typed(msg));
+            else live.typed(msg);
         });
         row.addView(send);
         page.addView(row);
@@ -1802,6 +1804,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         logEntry(new Entry(who, "link", title == null ? "" : title, url));
     }
     @Override public AiClient ai() { return ai; }
+    @Override public boolean herSpeaking() { return live != null && live.isSpeaking(); }
+    @Override public boolean callRunning() { return live != null && live.isRunning(); }
+    @Override public void stopCall() { runOnUiThread(() -> { if (live != null && live.isRunning()) live.stop(); }); }
     @Override public Tools tools() { return tools; }
 
     @Override

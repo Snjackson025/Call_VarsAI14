@@ -45,12 +45,29 @@ final class VoiceGuide {
 
     static final String HELP_OVERVIEW = "Here's what I can do. Tap Call and just talk. Ask me to write code, check the weather, read "
             + "your calendar or email, use GitHub, draw pictures, or look through the camera. The three dots menu has: share my "
-            + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, security cameras, Wyze cameras, smart glasses, response speed, history and ideas, Creative Studio, my store agent, app links, Fix-It, machines, offline mode, the web browser, Investigate, and help. I can also search the web and send you links in the chat. In "
+            + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, security cameras, Wyze cameras, smart glasses, response speed, history and ideas, Creative Studio, my store agent, app links, Fix-It, machines, offline mode, the web browser, Investigate, Live Studio, the conversation tracker, and help. I can also search the web and send you links in the chat. In "
             + "Settings you'll find permissions, check for updates, backup and import, remote machines, and AI video and music. "
             + "Ask me for help with any one of those and I'll explain it.";
 
     static String help(String topic) {
         String t = topic == null ? "" : topic.toLowerCase(Locale.ROOT);
+        // 4.4: Live Studio, the conversation tracker, links in chat.
+        if (t.contains("live studio") || t.contains("stream") || t.contains("go live") || t.contains("rtmp") || t.contains("co-host") || t.contains("cohost"))
+            return "Live Studio: three dots, Live Studio. Add a stream key under Destinations: TikTok, Instagram, Facebook, X, YouTube, Twitch, "
+                    + "Kick, or any RTMP server, up to three at once. Each one has a Where to get my key button. Pick a scene: just me, split "
+                    + "screen with your camera, picture in picture, your screen with me in the corner, or be right back. Tap Go live. My voice "
+                    + "goes straight into the stream. Connect chat, Twitch or YouTube directly, or any other platform through the Chat window, "
+                    + "and I'll answer viewers' questions: automatically, only the ones you tap, or only when they mention me. I never read "
+                    + "slurs or personal info aloud. Say take the next question, switch to split screen, mute yourself, or end the stream. "
+                    + "Solo mode lets me host alone on your topic with a time limit. TikTok, Instagram and X only give stream keys to some accounts.";
+        if (t.contains("tracker") || t.contains("sit in") || t.contains("meeting notes") || t.contains("fact check") || t.contains("fact-check"))
+            return "Conversation tracker: three dots, Conversation tracker, or say sit in on this conversation. After everyone agrees, I listen, "
+                    + "write it down, keep notes on topics, decisions, action items and open questions, and check facts on the web with sources. "
+                    + "I stay quiet unless you say Call Vars, what do you think, or you turn on Speak up, and then only for a solid, sourced "
+                    + "correction. When you stop, the notes and a summary are saved in History. Recording laws differ by state, so always ask first.";
+        if (t.contains("link") && !t.contains("app link"))
+            return "Links: paste a link in the chat and I read it before I answer: the page, a YouTube video's title, description and "
+                    + "transcript when YouTube has captions, or a picture. Say open that link and it opens in the browser.";
         // 4.3.1: browsing the internet, links in chat, Investigate.
         if (t.contains("investigat") || t.contains("case file") || t.contains("background") || t.contains("scam") || t.contains("detective") || t.contains("look into"))
             return "Investigate: three dots, Investigate, or just ask me to look into a business, website, phone number, email, picture, "
