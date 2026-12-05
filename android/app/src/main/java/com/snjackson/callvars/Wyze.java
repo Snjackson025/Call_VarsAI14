@@ -426,7 +426,7 @@ final class Wyze {
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-2, Ui.dp(a, 40), Gravity.TOP | Gravity.END);
         cl.setMargins(0, Ui.dp(a, 16), Ui.dp(a, 16), 0);
         root.addView(close, cl);
-        d.setContentView(root);
+        d.setContentView(Ui.safe(root));
         vv.setVideoURI(Uri.parse(url));
         vv.setOnPreparedListener(mp -> vv.start());
         vv.setOnErrorListener((mp, w, x) -> { Toast.makeText(a, "Couldn't play that clip", Toast.LENGTH_LONG).show(); return true; });

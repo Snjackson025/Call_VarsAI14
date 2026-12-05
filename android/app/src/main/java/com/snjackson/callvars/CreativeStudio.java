@@ -617,17 +617,7 @@ final class CreativeStudio {
 
     void play(File f) {
         if (f == null || !f.isFile()) { toast("Assemble the cut first."); return; }
-        Dialog d = new Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
-        android.widget.VideoView v = new android.widget.VideoView(a);
-        android.widget.FrameLayout box = new android.widget.FrameLayout(a);
-        box.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1, android.view.Gravity.CENTER));
-        android.widget.Button close = Ui.pill(a, "Close", 0xCC000000, x -> d.dismiss());
-        box.addView(close, new android.widget.FrameLayout.LayoutParams(-2, Ui.dp(a, 40), android.view.Gravity.TOP | android.view.Gravity.END));
-        d.setContentView(box);
-        v.setVideoURI(Uri.fromFile(f));
-        v.setOnPreparedListener(mp -> mp.setLooping(true));
-        v.start();
-        d.show();
+        Ui.playVideo(a, Uri.fromFile(f));
     }
 
     /** Saves to the gallery (Movies/CallVars) without any storage permission (Android 10+). */

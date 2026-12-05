@@ -81,6 +81,8 @@ final class Features {
     final HistoryHub history;
     /** 4.0: Creative Studio (templates, Dimension modes 3D-7D, VFX, Movie production). */
     final CreativeStudio studio;
+    /** 4.1: post videos to TikTok, Instagram, Facebook, X and more; save videos into the app. */
+    final SocialVideos social;
 
     Features(Activity a, Host host) {
         this.a = a;
@@ -105,6 +107,7 @@ final class Features {
         history = new HistoryHub(a, host, host::resumeConversation);
         media = new MediaGen(a, host, prefs);
         studio = new CreativeStudio(a, host, media, store.links);
+        social = new SocialVideos(a);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
             @Override public void openPermissions() { PermissionCenter.review(a); }
@@ -140,6 +143,7 @@ final class Features {
                 "\uD83D\uDCDA History & ideas",
                 "\uD83C\uDFAC Creative Studio",
                 "\uD83D\uDED2 My store agent",
+                "\uD83D\uDCF2 Social videos (TikTok, Instagram, Facebook, X)",
                 "App links",
                 "Help (spoken)",
         };
@@ -158,7 +162,8 @@ final class Features {
                 case 10: history.page(); break;
                 case 11: studio.page(); break;
                 case 12: store.page(); break;
-                case 13: store.links.page(); break;
+                case 13: social.page(); break;
+                case 14: store.links.page(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -217,6 +222,7 @@ final class Features {
     boolean onActivityResult(int request, int result, Intent data) {
         return backup.onResult(request, result, data) || screen.onResult(request, result, data) || listening.onResult(request, result, data)
                 || store.onResult(request, result, data) || studio.onResult(request, result, data)
+                || social.onResult(request, result, data)
                 || request == Updater.REQUEST;
     }
 
@@ -224,6 +230,7 @@ final class Features {
         store.release();
         history.release();
         studio.release();
+        social.release();
         glasses.release();
         cameras.release();
         hazard.stop();
@@ -243,7 +250,7 @@ final class Features {
                 props("topic", str("Feature, like screen sharing, game coach, hazard, VR, TV, bluetooth, backup, remote, music, apps, updates, permissions, cameras, wyze, ring; empty for an overview")),
                 (String[]) null));
         t.put(fn("start_mode", "Start or stop a mode for the user: screen_share, game_coach, watch_surroundings, vr, tv. The phone shows its own consent screens.",
-                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page), glasses (the Smart glasses page), store (the store agent), app_links, history or studio"), "stop", bool("True to stop it")), "mode"));
+                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page), glasses (the Smart glasses page), store (the store agent), app_links, history, studio or social (Social videos: post to TikTok/Instagram/Facebook/X, save videos)"), "stop", bool("True to stop it")), "mode"));
         t.put(fn("look_at_screen", "Look at the user's shared phone screen right now (only while they share it) and answer a question about it.",
                 props("question", str("What to look for")), (String[]) null));
         t.put(fn("list_remote_machines", "The user's own machines you can reach over SSH (names and addresses).", props(), (String[]) null));
@@ -252,6 +259,10 @@ final class Features {
                 props("machine", str("Machine name from list_remote_machines"), "command", str("The exact command")), "machine", "command"));
         t.put(fn("make_song", "Generate a song with the user's Replicate account (uses their Replicate credits; they approve on screen).",
                 props("prompt", str("Style, mood, instruments, tempo"), "seconds", num("Length, 4 to 30")), "prompt"));
+        t.put(fn("post_video", "Open TikTok, Instagram (Reels or Story), Facebook, X, YouTube, Snapchat, Threads or WhatsApp with one of the user's saved "
+                        + "Social videos loaded in its post screen; the user finishes and taps Post there. Ask which platform first.",
+                props("platform", str("tiktok, instagram, instagram story, facebook, x, youtube, snapchat, threads, whatsapp or other"),
+                        "file", str("File name from Social videos; empty for the newest"), "caption", str("Caption to copy for pasting, optional")), "platform"));
         t.put(fn("make_video", "Generate a short AI video with the user's Replicate account (uses their credits; they approve on screen; takes minutes).",
                 props("prompt", str("What happens in the video")), "prompt"));
         t.put(fn("make_music_video", "Generate a song and a video and play them together (two paid Replicate generations; they approve on screen).",
@@ -297,6 +308,7 @@ final class Features {
             case "list_remote_machines": return remote.describeHosts();
             case "remote_run": return remote.run(a.optString("machine", ""), a.optString("command", ""));
             case "make_song": return media.song(a.getString("prompt"), a.optInt("seconds", 15));
+            case "post_video": return social.toolPost(a.optString("platform", ""), a.optString("file", ""), a.optString("caption", ""));
             case "make_video": return media.video(a.getString("prompt"));
             case "make_music_video": return media.musicVideo(a.getString("video_prompt"), a.optString("song_prompt", ""), a.optInt("seconds", 10));
             case "bluetooth_audio": return bluetooth(a.optString("action", "list"), a.optBoolean("confirmed", false));
@@ -345,6 +357,7 @@ final class Features {
                 case "app_links": if (!stop) store.links.page(); break;
                 case "history": if (!stop) history.page(); break;
                 case "studio": if (!stop) studio.page(); break;
+                case "social": if (!stop) social.page(); break;
                 default: break;
             }
         });
