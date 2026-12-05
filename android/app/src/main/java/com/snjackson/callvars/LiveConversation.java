@@ -610,7 +610,7 @@ final class LiveConversation {
             if (!ai.configured()) reply = "I heard you say: " + heard + ". Add an AI key in Settings and I can really talk.";
             else {
                 try { reply = ai.ask(heard); }
-                catch (Exception e) { reply = "Sorry, my connection hiccupped. Could you say that again?"; }
+                catch (Exception e) { reply = whyFailed(e); }
             }
         }
         if (gen != generation.get()) { carryOver = heard; return; }
@@ -641,15 +641,17 @@ final class LiveConversation {
             }
         };
         String full;
+        Exception[] err = {null};
         try {
             full = ai.ask(heard, onText);
         } catch (Exception e) {
             full = null;
+            err[0] = e;
         }
         if (gen != generation.get()) { if (!started[0]) carryOver = heard; return; }
         String rest = buf.toString().trim();
         if (full == null && !started[0]) {
-            String sorry = "Sorry, my connection hiccupped. Could you say that again?";
+            String sorry = whyFailed(err[0]);
             main.post(() -> { ui.caption(name, sorry); say(sorry); });
             return;
         }
@@ -819,6 +821,24 @@ final class LiveConversation {
             face.setTalking(false);
             face.setMood(running ? FaceView.LISTENING : FaceView.IDLE);
         });
+    }
+
+    /** 4.2.1: says what actually went wrong instead of a generic "connection hiccupped". */
+    static String whyFailed(Exception e) {
+        String m = e == null || e.getMessage() == null ? "" : e.getMessage();
+        String low = m.toLowerCase(Locale.ROOT);
+        if (low.contains("insufficient_quota") || low.contains("billing"))
+            return "My AI account is out of credit. Add credit at platform.openai.com, under Billing, then ask me again.";
+        if (low.startsWith("http 401") || low.contains("invalid_api_key") || low.contains("incorrect api key"))
+            return "My AI key was turned down. Paste a fresh key in Settings, then ask me again.";
+        if (low.startsWith("http 429"))
+            return "The AI service says I'm asking too fast. Give it a minute and ask again.";
+        if (low.contains("model") && (low.startsWith("http 404") || low.startsWith("http 400")))
+            return "The AI model in Settings isn't available on this key. Switch it to gpt-4o-mini in Settings.";
+        if (e instanceof java.net.UnknownHostException || low.contains("unable to resolve host") || low.contains("timeout") || low.contains("timed out"))
+            return "I can't reach the internet right now. Check Wi-Fi or data and ask again.";
+        if (low.startsWith("http 5")) return "The AI service is having trouble on its end. Try again in a minute.";
+        return "Something went wrong reaching the AI (" + (m.length() > 120 ? m.substring(0, 120) : m) + ").";
     }
 
     boolean isSpeaking() { return replying || speaking(); }
