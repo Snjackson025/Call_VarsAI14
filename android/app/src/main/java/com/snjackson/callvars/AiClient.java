@@ -12,14 +12,45 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Chat and speech-to-text with any OpenAI-compatible service. */
+/** Chat and speech-to-text with any OpenAI-compatible service (OpenAI, Gemini's OpenAI endpoint), or the 4.3 on-device brain. */
 final class AiClient {
     String key = "", chatUrl = "https://api.openai.com/v1/chat/completions", model = "gpt-4o-mini",
            sttModel = "whisper-1";
+    /** 4.3: "openai" (any OpenAI-compatible service) or "gemini" (Google's OpenAI-compatible endpoint). */
+    String provider = Provider.OPENAI;
+    /** 4.3: an OpenAI key kept for OpenAI-only extras (pictures, ChatGPT second opinion) while the brain runs on Gemini. */
+    String openaiKey = "";
+    /** 4.3: Gemini model used to write down what was said on calls. */
+    String geminiSttModel = Provider.GEMINI_STT_DEFAULT;
+    /** 4.3: the on-device brain for Offline mode (null until Features sets it). */
+    volatile Offline offline;
+    /** 4.3.1: the current message was typed in the chat screen (links allowed in the reply) rather than spoken. */
+    volatile boolean typedTurn;
     private final List<JSONObject> history = new ArrayList<>();
     private String systemPrompt = "";
 
-    boolean configured() { return key != null && !key.trim().isEmpty(); }
+    boolean gemini() { return Provider.GEMINI.equals(provider); }
+
+    /** 4.3: true while Offline mode is answering instead of the online AI. */
+    boolean offlineNow() { Offline o = offline; return o != null && o.active(); }
+
+    /** An online AI key is set. */
+    boolean onlineConfigured() { return key != null && !key.trim().isEmpty(); }
+
+    boolean configured() { return offlineNow() || onlineConfigured(); }
+
+    /** 4.3: natural AI voices only on OpenAI and only online; Gemini and Offline mode speak with the phone voice. */
+    boolean naturalVoices() { return !gemini() && !offlineNow() && onlineConfigured(); }
+
+    /** 4.3: whether a call can write down speech itself (online AI, or offline with the Vosk speech model). */
+    boolean canTranscribe() { Offline o = offline; return offlineNow() ? o != null && o.canTranscribe() : onlineConfigured(); }
+
+    /** An image part for a chat message. Gemini's endpoint gets no "detail" field. */
+    JSONObject imagePart(String dataUrl, String detail) throws Exception {
+        JSONObject u = new JSONObject().put("url", dataUrl);
+        if (!gemini() && detail != null) u.put("detail", detail);
+        return new JSONObject().put("type", "image_url").put("image_url", u);
+    }
 
     synchronized void setSystemPrompt(String prompt) {
         systemPrompt = prompt;
@@ -54,7 +85,7 @@ final class AiClient {
     String see(String dataUrl, String question) throws Exception {
         JSONArray content = new JSONArray()
                 .put(new JSONObject().put("type", "text").put("text", question))
-                .put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", dataUrl).put("detail", "high")));
+                .put(imagePart(dataUrl, "high"));
         JSONArray messages = new JSONArray()
                 .put(msg("system", "Describe what the camera sees plainly and concretely: the place, objects, people (without guessing identity), text you can read, lighting, anything notable. Answer the question if one is asked."))
                 .put(new JSONObject().put("role", "user").put("content", content));
@@ -68,7 +99,19 @@ final class AiClient {
     String vision(String system, String dataUrl, String question, String detail) throws Exception {
         JSONArray content = new JSONArray()
                 .put(new JSONObject().put("type", "text").put("text", question))
-                .put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", dataUrl).put("detail", detail)));
+                .put(imagePart(dataUrl, detail));
+        JSONArray messages = new JSONArray().put(msg("system", system))
+                .put(new JSONObject().put("role", "user").put("content", content));
+        JSONObject body = new JSONObject().put("model", model).put("messages", messages);
+        JSONObject m = new JSONObject(post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)))
+                .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        return m.isNull("content") ? "" : m.optString("content", "");
+    }
+
+    /** 4.3 Fix-It: several pictures (label, item, scanned code) with one set of instructions; no history, no tools. */
+    String visionMulti(String system, List<String> dataUrls, String question, String detail) throws Exception {
+        JSONArray content = new JSONArray().put(new JSONObject().put("type", "text").put("text", question));
+        for (String d : dataUrls) content.put(imagePart(d, detail));
         JSONArray messages = new JSONArray().put(msg("system", system))
                 .put(new JSONObject().put("role", "user").put("content", content));
         JSONObject body = new JSONObject().put("model", model).put("messages", messages);
@@ -81,8 +124,10 @@ final class AiClient {
     String askChatGpt(String question) throws Exception {
         JSONArray messages = new JSONArray().put(msg("user", question));
         JSONObject body = new JSONObject().put("model", "gpt-4o").put("messages", messages);
-        String url = chatUrl.contains("openai.com") ? chatUrl : "https://api.openai.com/v1/chat/completions";
-        JSONObject m = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)))
+        String url = !gemini() && chatUrl.contains("openai.com") ? chatUrl : "https://api.openai.com/v1/chat/completions";
+        String k = gemini() ? openaiKey : key;
+        if (k == null || k.trim().isEmpty()) throw new Exception("No OpenAI key is saved, so I can't reach ChatGPT.");
+        JSONObject m = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8), k))
                 .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
         return m.isNull("content") ? "" : m.optString("content", "");
     }
@@ -93,8 +138,7 @@ final class AiClient {
     /** Attaches a picture (data: URL) to the next message. */
     synchronized void attachImage(String dataUrl) {
         try {
-            pendingImages.add(new JSONObject().put("type", "image_url")
-                    .put("image_url", new JSONObject().put("url", dataUrl).put("detail", "low")));
+            pendingImages.add(imagePart(dataUrl, "low"));
         } catch (Exception ignored) {
         }
     }
@@ -115,6 +159,7 @@ final class AiClient {
      * doesn't stream.
      */
     synchronized String ask(String userText, java.util.function.Consumer<String> onText) throws Exception {
+        if (offlineNow()) return askOffline(userText, onText);
         int mark = history.size();
         int images = pendingImages.size();
         String fullText = pendingText.length() > 0 ? pendingText + userText : userText;
@@ -133,13 +178,16 @@ final class AiClient {
                 messages.put(msg("system", systemPrompt + " Right now it is " + now + "."
                         + (tools != null ? tools.agencyNote() : "")
                         + (brain != null ? brain.promptSection() : "")
-                        + ResponseSpeed.promptNote()));
+                        + ResponseSpeed.promptNote()
+                        + (typedTurn ? " This message was TYPED in the chat screen: you may include helpful links as [words](https://link); "
+                                + "the voice skips them." : " This message was SPOKEN: don't put URLs in your reply; use share_link "
+                                + "for a link and say you put it in chat.")));
                 int from = Math.max(0, history.size() - 40);
                 while (from > 0 && from < history.size() && !"user".equals(history.get(from).optString("role"))) from--;
                 for (int i = from; i < history.size(); i++) messages.put(history.get(i));
                 String useModel = ResponseSpeed.chatModel(this);
                 JSONObject body = new JSONObject().put("model", useModel).put("messages", messages);
-                if (tools != null) body.put("tools", tools.schema());
+                if (tools != null) body.put("tools", gemini() ? Provider.geminiSafe(tools.schema()) : tools.schema());
                 JSONObject message;
                 try {
                     message = turn(body, onText);
@@ -157,6 +205,7 @@ final class AiClient {
                     history.add(keep);
                     for (int i = 0; i < calls.length(); i++) {
                         JSONObject call = calls.getJSONObject(i);
+                        if (call.optString("id", "").isEmpty()) call.put("id", "call_" + round + "_" + i);   // 4.3: Gemini may leave ids empty
                         JSONObject f = call.getJSONObject("function");
                         if (notice != null) notice.using(f.optString("name"));
                         String result = tools.run(f.optString("name"), f.optString("arguments", "{}"));
@@ -208,6 +257,7 @@ final class AiClient {
 
     /** Server-sent events (stream: true): passes text deltas on and rebuilds the full message, tool calls included. */
     private JSONObject postStream(JSONObject body, java.util.function.Consumer<String> onText) throws Exception {
+        if (offlineNow()) throw new java.io.IOException(Offline.BLOCKED);
         JSONObject req = new JSONObject(body.toString()).put("stream", true);
         HttpURLConnection c = (HttpURLConnection) new URL(chatUrl).openConnection();
         c.setConnectTimeout(15000);
@@ -277,7 +327,11 @@ final class AiClient {
         message.put("content", content.length() == 0 ? JSONObject.NULL : content.toString());
         if (!calls.isEmpty()) {
             JSONArray arr = new JSONArray();
-            for (JSONObject call : calls.values()) arr.put(call);
+            for (java.util.Map.Entry<Integer, JSONObject> en : calls.entrySet()) {
+                JSONObject call = en.getValue();
+                if (call.optString("id", "").isEmpty()) call.put("id", "call_s" + en.getKey());   // 4.3: Gemini
+                arr.put(call);
+            }
             message.put("tool_calls", arr);
         }
         return message;
@@ -291,9 +345,65 @@ final class AiClient {
         history.set(history.size() - 1, msg("assistant", (heardPart.isEmpty() ? "" : heardPart + " ") + "[cut off]"));
     }
 
-    String transcribe(byte[] wav) throws Exception { return transcribeFile(wav, "turn.wav", "audio/wav"); }
+    /** 4.3 Offline mode: the on-device model answers; web tasks wait in a queue until the phone is back online. */
+    private String askOffline(String userText, java.util.function.Consumer<String> onText) throws Exception {
+        Offline o = offline;
+        int images = pendingImages.size();
+        String fullText = pendingText.length() > 0 ? pendingText + userText : userText;
+        pendingImages.clear();
+        pendingText.setLength(0);
+        List<String[]> past = new ArrayList<>();
+        int from = Math.max(0, history.size() - 8);
+        for (int i = from; i < history.size(); i++) {
+            JSONObject h = history.get(i);
+            String role = h.optString("role");
+            Object c = h.opt("content");
+            if (("user".equals(role) || "assistant".equals(role)) && c instanceof String && !((String) c).isEmpty())
+                past.add(new String[]{role, (String) c});
+        }
+        String reply = o.ask(systemPrompt, past, fullText, images, onText);
+        history.add(msg("user", fullText + (images > 0 ? " [shared " + images + " picture(s)]" : "")));
+        history.add(msg("assistant", reply));
+        return reply;
+    }
+
+    String transcribe(byte[] wav) throws Exception {
+        if (offlineNow()) return offline.transcribe(wav);
+        if (gemini()) return transcribeGemini(wav, "wav");
+        return transcribeFile(wav, "turn.wav", "audio/wav");
+    }
+
+    /**
+     * 4.3 Gemini: there is no /audio/transcriptions on Gemini's OpenAI endpoint, so the turn's audio goes to chat as
+     * input_audio with a strict "write down exactly what was said" instruction.
+     */
+    String transcribeGemini(byte[] audio, String format) throws Exception {
+        JSONArray content = new JSONArray()
+                .put(new JSONObject().put("type", "text").put("text",
+                        "Transcribe this audio exactly as spoken, in the language spoken. Return only the words, with no "
+                        + "quotes, labels, timestamps or commentary. If there is no speech, return an empty response."))
+                .put(new JSONObject().put("type", "input_audio").put("input_audio", new JSONObject()
+                        .put("data", android.util.Base64.encodeToString(audio, android.util.Base64.NO_WRAP)).put("format", format)));
+        JSONArray messages = new JSONArray().put(new JSONObject().put("role", "user").put("content", content));
+        JSONObject body = new JSONObject().put("model", geminiSttModel == null || geminiSttModel.trim().isEmpty() ? model : geminiSttModel.trim())
+                .put("messages", messages).put("temperature", 0);
+        JSONObject m = new JSONObject(post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)))
+                .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        String t = m.isNull("content") ? "" : m.optString("content", "").trim();
+        String low = t.toLowerCase(java.util.Locale.ROOT);
+        if (low.matches("^\\(?(no speech|silence|empty|inaudible)[^a-z]*\\)?\\.?$") || low.equals("[no speech]")) return "";
+        return t;
+    }
 
     String transcribeFile(byte[] data, String filename, String mime) throws Exception {
+        if (offlineNow()) throw new Exception("Offline mode is on; shared audio is transcribed when you're back online.");
+        if (gemini()) {
+            String m = mime == null ? "" : mime.toLowerCase(java.util.Locale.ROOT);
+            if (m.startsWith("video/")) throw new Exception("Video audio isn't transcribed on Gemini.");
+            String fmt = m.contains("wav") ? "wav" : m.contains("mpeg") || m.contains("mp3") ? "mp3"
+                    : m.contains("/") ? m.substring(m.indexOf('/') + 1) : "mp3";
+            return transcribeGemini(data, fmt);
+        }
         String url = chatUrl.contains("/chat/completions")
                 ? chatUrl.replace("/chat/completions", "/audio/transcriptions")
                 : chatUrl;
@@ -312,8 +422,14 @@ final class AiClient {
     /** Draws an image (OpenAI-compatible /images/generations). Returns PNG bytes. */
     byte[] image(String prompt, String size) throws Exception {
         String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/images/generations") : chatUrl;
+        String k = key;
+        if (gemini()) {   // 4.3: pictures use OpenAI's image model, so on Gemini they need a saved OpenAI key
+            if (openaiKey == null || openaiKey.trim().isEmpty()) throw new Exception(Provider.NEEDS_OPENAI_IMAGES);
+            url = "https://api.openai.com/v1/images/generations";
+            k = openaiKey;
+        }
         JSONObject body = new JSONObject().put("model", "gpt-image-1").put("prompt", prompt).put("size", size).put("n", 1);
-        JSONObject r = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)));
+        JSONObject r = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8), k));
         JSONObject d = r.getJSONArray("data").getJSONObject(0);
         if (d.has("b64_json")) return android.util.Base64.decode(d.getString("b64_json"), android.util.Base64.DEFAULT);
         try (InputStream in = new URL(d.getString("url")).openStream()) {
@@ -327,6 +443,7 @@ final class AiClient {
 
     /** Natural AI speech (OpenAI-compatible /audio/speech). Returns mp3 bytes. */
     byte[] speech(String text, String voice) throws Exception {
+        if (!naturalVoices()) throw new Exception("Natural AI voices need OpenAI and internet; using the phone voice.");
         String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/audio/speech") : chatUrl;
         JSONObject body = new JSONObject().put("model", "gpt-4o-mini-tts").put("voice", voice)
                 .put("input", text).put("response_format", "mp3")
@@ -352,14 +469,17 @@ final class AiClient {
         return out.toByteArray();
     }
 
-    private String post(String url, String contentType, byte[] body) throws Exception {
+    private String post(String url, String contentType, byte[] body) throws Exception { return post(url, contentType, body, key); }
+
+    private String post(String url, String contentType, byte[] body, String authKey) throws Exception {
+        if (offlineNow()) throw new java.io.IOException(Offline.BLOCKED);
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(120000);
         c.setRequestMethod("POST");
         c.setDoOutput(true);
         c.setRequestProperty("Content-Type", contentType);
-        c.setRequestProperty("Authorization", "Bearer " + key.trim());
+        c.setRequestProperty("Authorization", "Bearer " + (authKey == null ? "" : authKey.trim()));
         try (OutputStream o = c.getOutputStream()) { o.write(body); }
         int code = c.getResponseCode();
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();

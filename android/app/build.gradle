@@ -25,8 +25,8 @@ android {
         applicationId 'com.snjackson.callvars'
         minSdk 26
         targetSdk 36
-        versionCode 16
-        versionName '4.1'
+        versionCode 21
+        versionName '4.3.1'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }
@@ -65,8 +65,13 @@ dependencies {
     // 3.8: security cameras. Live RTSP video (Apache-2.0); ONVIF and AI watch use only the platform.
     implementation 'androidx.media3:media3-exoplayer:1.11.1'
     implementation 'androidx.media3:media3-exoplayer-rtsp:1.11.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.11.1'      // 4.3.1: .m3u8 video links play inline in chat
     // 4.0: store agent daily cycle (WorkManager), Creative Studio assembly on the phone (Media3 Transformer + effects).
     implementation 'androidx.work:work-runtime:2.10.0'
     implementation 'androidx.media3:media3-transformer:1.11.1'
     implementation 'androidx.media3:media3-effect:1.11.1'
+    // 4.3: Offline mode's on-device brain (MediaPipe LLM Inference, Apache-2.0; models download as data) and Fix-It's
+    // barcode / QR reader (ML Kit, bundled model so it works offline). Both ship 16 KB page-aligned native libraries.
+    implementation 'com.google.mediapipe:tasks-genai:0.10.24'
+    implementation 'com.google.mlkit:barcode-scanning:17.3.0'
 }

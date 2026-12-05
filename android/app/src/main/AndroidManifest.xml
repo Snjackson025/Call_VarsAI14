@@ -25,6 +25,8 @@
     <!-- 3.8: Security cameras. Find ONVIF cameras on the local Wi-Fi (WS-Discovery multicast); both are normal install-time permissions. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- 4.3: Offline mode notices when the internet drops or comes back (normal install-time permission). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
@@ -40,6 +42,8 @@
     <uses-feature android:name="android.hardware.faketouch" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" android:version="1" />
+    <!-- 4.3: USB serial adapters (Modbus RTU) through USB host; optional. -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <queries>
         <!-- 4.1: Instagram Story hand-off for Social videos. -->
@@ -87,9 +91,11 @@
 
     <application
         android:label="Call_Vars AI14"
-        android:icon="@android:drawable/sym_action_chat"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:resizeableActivity="true">
         <activity
             android:name=".MainActivity"

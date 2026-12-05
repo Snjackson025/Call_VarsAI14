@@ -84,6 +84,7 @@ final class ResponseSpeed {
 
     /** The model a conversation turn uses. Fast uses the small model on OpenAI (or the one the user typed); Thorough the one they chose. */
     static String chatModel(AiClient ai) {
+        if (ai.gemini()) return ai.model;   // 4.3: the speed models are OpenAI names; Gemini uses its own model
         if (FAST.equals(preset) && !fastModelBroken && !fastModel.isEmpty()) {
             boolean openai = ai.chatUrl != null && ai.chatUrl.contains("api.openai.com");
             if (openai || !DEFAULT_FAST_MODEL.equals(fastModel)) return fastModel;

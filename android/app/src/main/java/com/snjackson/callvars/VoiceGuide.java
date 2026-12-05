@@ -45,12 +45,52 @@ final class VoiceGuide {
 
     static final String HELP_OVERVIEW = "Here's what I can do. Tap Call and just talk. Ask me to write code, check the weather, read "
             + "your calendar or email, use GitHub, draw pictures, or look through the camera. The three dots menu has: share my "
-            + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, security cameras, Wyze cameras, smart glasses, response speed, history and ideas, Creative Studio, my store agent, app links, and help. In "
+            + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, security cameras, Wyze cameras, smart glasses, response speed, history and ideas, Creative Studio, my store agent, app links, Fix-It, machines, offline mode, the web browser, Investigate, and help. I can also search the web and send you links in the chat. In "
             + "Settings you'll find permissions, check for updates, backup and import, remote machines, and AI video and music. "
             + "Ask me for help with any one of those and I'll explain it.";
 
     static String help(String topic) {
         String t = topic == null ? "" : topic.toLowerCase(Locale.ROOT);
+        // 4.3.1: browsing the internet, links in chat, Investigate.
+        if (t.contains("investigat") || t.contains("case file") || t.contains("background") || t.contains("scam") || t.contains("detective") || t.contains("look into"))
+            return "Investigate: three dots, Investigate, or just ask me to look into a business, website, phone number, email, picture, "
+                    + "a person, or whether something's a scam. I search public sources, read the pages, check how old a website's domain "
+                    + "is, and save a case file where every finding has its source link, how sure I am, what doesn't add up, and what to "
+                    + "check next. You can share or export it. Public information only: I don't hack, guess passwords, get into accounts, "
+                    + "pretend to be someone, recognize faces or track anyone's location, and I won't help stalk anyone. For a person I'll "
+                    + "ask what it's for. It can't be used to screen someone for a job, housing, credit or insurance, and it isn't a "
+                    + "licensed private investigator. Lots of people share names, so I tell you when I'm not sure it's the same person.";
+        if (t.contains("browser") || t.contains("browse") || t.contains("web") || t.contains("internet") || t.contains("search") || t.contains("sign in to a site"))
+            return "Browsing: I can search the web and read pages to answer you, and I cite the links. Three dots, Browser, or say open the "
+                    + "browser, for a full web browser with back, forward, reload, open in Chrome and share. I can use sites in it for you: "
+                    + "read, click, type and scroll. Sign in to sites yourself right there and you stay signed in. Before I click anything "
+                    + "that buys, pays, sends, posts, deletes, subscribes or confirms, you get a yes or no on screen, and I never type "
+                    + "passwords or card numbers; you type those. Search works with no key; a Brave or Google search key in Settings, Web, "
+                    + "makes it steadier.";
+        if (t.contains("link") || t.contains("video in chat") || t.contains("preview"))
+            return "Links in chat: when you type to me, I can send links. Tap one to open it in the in-app browser, or press and hold for "
+                    + "Chrome, copy or share. Pictures show right in the chat, YouTube links show a thumbnail you tap to play, video files "
+                    + "play right in the chat, and other links get a little preview card. On calls I never read links out loud; I put "
+                    + "them in the chat for you.";
+        // 4.3: Gemini, Fix-It, machines, offline mode, sound check.
+        if (t.contains("gemini") || t.contains("provider"))
+            return "Gemini: Settings, AI service, pick Google Gemini and paste a free key from aistudio.google.com. I think, see pictures and hear "
+                    + "your calls through Gemini, and I talk with the phone's own voice. Drawing pictures still needs an OpenAI key.";
+        if (t.contains("fix") || t.contains("repair") || t.contains("troubleshoot") || t.contains("barcode") || t.contains("nameplate"))
+            return "Fix-It: three dots, Fix-It. Scan the barcode or QR code, photograph the label or the item, and tell me what's wrong. I work out "
+                    + "the exact model when I can, explain how it works and what the fault codes mean, and give steps, parts, tools and manual "
+                    + "searches. Live walkthrough looks through the back camera every few seconds and talks you through it; it costs a little per "
+                    + "picture and asks first. Always power off or lock it out before you work on anything.";
+        if (t.contains("machine") || t.contains("obd") || t.contains("modbus") || t.contains("opc") || t.contains("plc") || t.contains("hmi"))
+            return "Machines: three dots, Machines. Add your car's Bluetooth OBD-II adapter, a Modbus TCP or USB Modbus RTU device, an OPC UA "
+                    + "server, or a machine's web page. I can read values and explain them. Everything is read-only unless you turn on I'm "
+                    + "authorized to control this machine, and every change still asks you on screen first.";
+        if (t.contains("offline") || t.contains("no internet") || t.contains("on-device") || t.contains("on device"))
+            return "Offline mode: three dots, Offline mode. Download a small AI model once over Wi-Fi, and when there's no internet I answer "
+                    + "on the phone. Anything that needs the web, like email or GitHub, I save and do as soon as we're back online, and I tell you.";
+        if (t.contains("sound check") || t.contains("volume") || t.contains("can't hear") || t.contains("quiet") || t.contains("microphone"))
+            return "Sound check: Settings, Volume, Sound check. It plays a test line the way my chat replies play, shows your volume levels "
+                    + "with a Raise volumes button, and a live meter so you can see if the microphone hears you.";
         // 4.0: Creative Studio and History.
         if (t.contains("studio") || t.contains("movie") || t.contains("trailer") || t.contains("vfx") || t.contains("dimension") || t.matches(".*\\b[3-7] ?d\\b.*"))
             return CreativeStudio.HONEST + " " + CreativeStudio.COST_NOTE + " Open it from the three dots, Creative Studio, and tap Guide me.";

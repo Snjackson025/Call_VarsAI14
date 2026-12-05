@@ -639,6 +639,8 @@ final class Tools {
     private String solve(JSONObject a) throws Exception {
         StringBuilder cmd = new StringBuilder("solve ").append(a.getString("goal"));
         JSONObject vars = a.optJSONObject("variables");
+        if (vars == null && a.optString("variables", "").trim().startsWith("{"))   // 4.3: Gemini sends it as JSON text
+            vars = new JSONObject(a.optString("variables"));
         if (vars != null) {
             JSONArray names = vars.names();
             for (int i = 0; names != null && i < names.length(); i++)
