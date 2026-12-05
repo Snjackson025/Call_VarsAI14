@@ -11,10 +11,21 @@ import android.content.SharedPreferences;
  */
 final class Whisper {
     static final String PREF = "whisper_boost", PREF_BACK = "whisper_back";
-    static final double WHISPER_DB = -42.0;      // speech under this (before the boost) counts as a whisper
+    static final double WHISPER_DB = -50.0;   // 4.2.2: was -42, which caught normal speech on quiet mics      // speech under this (before the boost) counts as a whisper
 
-    static boolean on(Context c) { return prefs(c).getBoolean(PREF, true); }
-    static boolean back(Context c) { return prefs(c).getBoolean(PREF_BACK, true); }
+    static boolean on(Context c) { migrate(c); return prefs(c).getBoolean(PREF, false); }
+    static boolean back(Context c) { migrate(c); return prefs(c).getBoolean(PREF_BACK, false); }
+
+    /**
+     * 4.2.2: Whisper boost and Whisper back start off. With them on, room noise was boosted into fake "speech"
+     * (she answered things you never said) and normal speech on quiet mics counted as a whisper, so she
+     * replied at 40% volume. Turns both off once on update; you can turn them back on in Always listening.
+     */
+    private static void migrate(Context c) {
+        SharedPreferences p = prefs(c);
+        if (p.getBoolean("whisper_422", false)) return;
+        p.edit().putBoolean(PREF, false).putBoolean(PREF_BACK, false).putBoolean("whisper_422", true).apply();
+    }
     static void set(Context c, String key, boolean v) { prefs(c).edit().putBoolean(key, v).apply(); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("callvars", Context.MODE_PRIVATE); }
 
@@ -51,8 +62,8 @@ final class Whisper {
         if (noiseDb < -90) noiseDb = -90;
 
         // 3) gain: aim speech at -20 dBFS; near the noise floor, back off so silence stays quiet.
-        boolean voice = rawDb > noiseDb + 4;
-        double want = voice ? Math.min(30, Math.max(0, -20 - rawDb)) : Math.min(6, Math.max(0, -50 - rawDb));
+        boolean voice = rawDb > noiseDb + 9;   // 4.2.2: was +4, which boosted room noise
+        double want = voice ? Math.min(20, Math.max(0, -20 - rawDb)) : Math.min(6, Math.max(0, -50 - rawDb));
         gainDb += (want - gainDb) * (want > gainDb ? 0.35 : 0.05);   // quick attack, slow release
         double g = Math.pow(10, gainDb / 20);
 
@@ -73,7 +84,7 @@ final class Whisper {
     /** TurnTaker tuned for quiet speech when the boost is on. */
     static void tune(TurnTaker t, boolean whisper) {
         if (!whisper) return;
-        t.speechAboveNoiseDb = 8;
-        t.minSpeechDb = -62;
+        t.speechAboveNoiseDb = 10;
+        t.minSpeechDb = -58;
     }
 }

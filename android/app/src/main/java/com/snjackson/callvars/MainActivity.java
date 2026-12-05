@@ -323,6 +323,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         callStartIndex = transcript.length();
         live.setAutoEnd(autoEndMs);
         live.start(greeting);
+        setVolumeControlStream(android.media.AudioManager.STREAM_VOICE_CALL);   // 4.2.2
         setRoundColor(callButton, 0xFFFF3B30);
         callButton.setText("End");
     }
@@ -330,6 +331,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     /** Every way a call ends (End, "bye", quiet after a wake-word call): reset the screen, learn, give the mic back. */
     private void callEnded() {
         runOnUiThread(() -> {
+            setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);   // 4.2.2: chat plays on media volume
             String thisCall = transcript.substring(Math.min(callStartIndex, transcript.length()));
             learner.execute(() -> brain.learnFromCall(ai, thisCall));
             if (features != null) features.history.autoTitle(HistoryDb.get(this).current());
@@ -482,7 +484,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
     private void applyAudioSettings() {
         if (live != null) live.setVolume(prefs.getInt("volume", 100) / 100f, prefs.getBoolean("backchannels", true));
-        setVolumeControlStream(android.media.AudioManager.STREAM_VOICE_CALL);
+        // 4.2.2: volume keys turn up whatever she's using: the call channel on a call, media volume in chat.
+        setVolumeControlStream(live != null && live.inCall()
+                ? android.media.AudioManager.STREAM_VOICE_CALL : android.media.AudioManager.STREAM_MUSIC);
     }
 
     private void openAppSettings() {

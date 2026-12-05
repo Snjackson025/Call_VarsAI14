@@ -99,6 +99,19 @@ final class LiveConversation {
         return ms > 0 && !replying && System.currentTimeMillis() - lastActivity > ms;
     }
 
+    /**
+     * 4.2.2: where her voice plays. On a call it uses the call channel (so echo canceling works) on the loud
+     * speaker; in chat, outside a call, it uses the media channel at full speaker volume. Before 4.2.2 chat
+     * replies went through the call channel with no call running, which Samsung phones play very quietly.
+     */
+    private AudioAttributes outAttrs() {
+        return new AudioAttributes.Builder()
+                .setUsage(running ? AudioAttributes.USAGE_VOICE_COMMUNICATION : AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+    }
+
+    boolean inCall() { return running; }
+
     void setVolume(float v, boolean useBackchannels) { volume = Math.max(0f, Math.min(1f, v)); backchannels = useBackchannels; }
 
     LiveConversation(Context ctx, Avatar face, Ui ui, AiClient ai, String name) {
@@ -114,9 +127,7 @@ final class LiveConversation {
         tts = new TextToSpeech(ctx, status -> {
             if (status != TextToSpeech.SUCCESS) { ui.status("Text-to-speech isn't available"); return; }
             tts.setLanguage(Locale.getDefault());
-            tts.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            tts.setAudioAttributes(outAttrs());
             tts.setOnUtteranceProgressListener(new Progress());
             ttsReady = true;
             if (pendingVoice != null) setVoice(pendingVoice, speechRate);
@@ -269,6 +280,14 @@ final class LiveConversation {
         am.setMode(AudioManager.MODE_IN_COMMUNICATION);
         if (!BluetoothAudio.applyPreferred(ctx, ctx.getSharedPreferences("callvars", Context.MODE_PRIVATE)))
             am.setSpeakerphoneOn(!am.isWiredHeadsetOn());
+        // 4.2.2: a call that starts with the call volume turned way down sounds like she's whispering.
+        try {
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
+            if (am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) < max * 7 / 10)
+                am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, max * 8 / 10, 0);
+        } catch (Exception ignored) { }
+        softReply = false;
+        if (tts != null && ttsReady) tts.setAudioAttributes(outAttrs());
         say(greeting != null ? greeting : "Hey, I'm " + name + ". What's on your mind?");
         if (ai.configured()) startFullDuplex();
         else { ui.status("Turn-taking mode (add an AI key in Settings for full duplex)"); main.postDelayed(this::listenOnce, 2500); }
@@ -316,6 +335,7 @@ final class LiveConversation {
 
     /** A typed message: answered the same way as a spoken one. */
     void typed(String text) {
+        softReply = false;   // 4.2.2: a typed message is never a whisper, so she answers at full volume
         int gen = generation.incrementAndGet();
         stopSpeaking();
         worker.execute(() -> answer(text, gen));
@@ -337,6 +357,7 @@ final class LiveConversation {
     }
 
     private void speakTts(String text) {
+        if (ttsReady) tts.setAudioAttributes(outAttrs());
         Bundle p = new Bundle();
         p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, vol());
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, REPLY);
@@ -357,9 +378,7 @@ final class LiveConversation {
                     try {
                         stopSpeaking();
                         android.media.MediaPlayer mp = new android.media.MediaPlayer();
-                        mp.setAudioAttributes(new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                        mp.setAudioAttributes(outAttrs());
                         mp.setDataSource(f.getAbsolutePath());
                         mp.setVolume(vol(), vol());
                         try { mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(Math.max(0.5f, Math.min(2f, speechRate)))); } catch (Exception ignored) { }
@@ -583,7 +602,10 @@ final class LiveConversation {
         }
         if (gen != generation.get()) { carryOver = (carryOver + " " + heard).trim(); return; }
         if (!carryOver.isEmpty()) { heard = carryOver + " " + heard; carryOver = ""; }
-        if (heard.isEmpty()) { main.post(() -> face.setMood(FaceView.LISTENING)); return; }
+        if (heard.isEmpty() || Phantom.isPhantom(heard, pcm)) {
+            main.post(() -> { face.setMood(FaceView.LISTENING); ui.status("Listening. I didn't catch words, so I stayed quiet"); });
+            return;
+        }
         answer(heard, gen);
     }
 
@@ -768,9 +790,7 @@ final class LiveConversation {
                 if (f == null) { speakPhonePart(part.text, part.offset); return; }   // partDone() continues the queue
                 try {
                     android.media.MediaPlayer mp = new android.media.MediaPlayer();
-                    mp.setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                    mp.setAudioAttributes(outAttrs());
                     mp.setDataSource(f.getAbsolutePath());
                     mp.setVolume(vol(), vol());
                     try { mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(Math.max(0.5f, Math.min(2f, speechRate)))); } catch (Exception ignored) { }

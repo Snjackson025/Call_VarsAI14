@@ -11,7 +11,7 @@ final class TurnTaker {
     static final int SAMPLE_RATE = 16000;
 
     int endOfTurnMs = 650, backchannelGapMs = 240, backchannelMinTalkMs = 1600,
-        backchannelCooldownMs = 4500, bargeInMs = 220, minUtteranceMs = 300;
+        backchannelCooldownMs = 4500, bargeInMs = 220, minUtteranceMs = 450;   // 4.2.2: was 300; clicks and bumps were sent as speech
     double speechAboveNoiseDb = 12, bargeInExtraDb = 10, minSpeechDb = -55.0;
 
     private double level = -90, noise = -60, echo = -60;
