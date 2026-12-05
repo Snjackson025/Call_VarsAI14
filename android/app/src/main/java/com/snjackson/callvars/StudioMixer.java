@@ -36,12 +36,15 @@ final class StudioMixer extends AudioSource implements LiveConversation.VoiceTap
     private boolean stereo = true;
 
     // Her voice, already at the stream rate, waiting to be mixed.
-    private final short[] her = new short[44100 * 120];
+    // Allocated when the stream starts (the app builds the studio at launch; no reason to hold ~5 MB until then).
+    private final Object herLock = new Object();
+    private short[] her = new short[0];
     private int herRead, herWrite, herCount;
     // The call's microphone (upsampled), when a call is running.
-    private final short[] callMic = new short[44100 * 2];
+    private short[] callMic = new short[0];
     private int cmRead, cmWrite, cmCount;
     private volatile long callMicAt;
+    private final Object callMicLock = new Object();
     private volatile AudioTrack track;
     private volatile boolean stopLine;
 
@@ -56,6 +59,8 @@ final class StudioMixer extends AudioSource implements LiveConversation.VoiceTap
     public void start(GetMicrophoneData getMicrophoneData) {
         setGetMicrophoneData(getMicrophoneData);
         if (running) return;
+        synchronized (herLock) { if (her.length != rate * 60) { her = new short[rate * 60]; herRead = herWrite = herCount = 0; } }
+        synchronized (callMicLock) { if (callMic.length != rate * 2) { callMic = new short[rate * 2]; cmRead = cmWrite = cmCount = 0; } }
         running = true;
         thread = new Thread(this::loop, "studio-mixer");
         thread.start();
@@ -164,7 +169,8 @@ final class StudioMixer extends AudioSource implements LiveConversation.VoiceTap
         short[] part = new short[n];
         System.arraycopy(frame, 0, part, 0, n);
         short[] up = StudioAudio.resample(part, fromRate, rate);
-        synchronized (callMic) {
+        synchronized (callMicLock) {
+            if (callMic.length == 0) return;
             for (short v : up) {
                 if (cmCount == callMic.length) { cmRead = (cmRead + 1) % callMic.length; cmCount--; }
                 callMic[cmWrite] = v;
@@ -176,7 +182,8 @@ final class StudioMixer extends AudioSource implements LiveConversation.VoiceTap
     }
 
     private int takeCallMic(short[] out) {
-        synchronized (callMic) {
+        synchronized (callMicLock) {
+            if (callMic.length == 0) { java.util.Arrays.fill(out, (short) 0); return out.length; }
             int n = Math.min(out.length, cmCount);
             for (int i = 0; i < n; i++) { out[i] = callMic[cmRead]; cmRead = (cmRead + 1) % callMic.length; }
             cmCount -= n;
@@ -191,7 +198,7 @@ final class StudioMixer extends AudioSource implements LiveConversation.VoiceTap
     // ---------- her voice (LiveConversation.VoiceTap) ----------
 
     private int takeHer(short[] out, int want) {
-        synchronized (her) {
+        synchronized (herLock) {
             int n = Math.min(want, herCount);
             for (int i = 0; i < n; i++) { out[i] = her[herRead]; herRead = (herRead + 1) % her.length; }
             herCount -= n;
@@ -200,9 +207,9 @@ final class StudioMixer extends AudioSource implements LiveConversation.VoiceTap
     }
 
     private void pushHer(short[] pcm) {
-        synchronized (her) {
+        synchronized (herLock) {
             for (short v : pcm) {
-                if (herCount == her.length) break;
+                if (herCount >= her.length) break;
                 her[herWrite] = v;
                 herWrite = (herWrite + 1) % her.length;
                 herCount++;
@@ -210,7 +217,7 @@ final class StudioMixer extends AudioSource implements LiveConversation.VoiceTap
         }
     }
 
-    boolean herQueued() { synchronized (her) { return herCount > 0; } }
+    boolean herQueued() { synchronized (herLock) { return herCount > 0; } }
 
     /** Plays one line: into the stream mix and (monitor on) the phone speaker. Blocks until it has played. */
     @Override
@@ -259,7 +266,7 @@ final class StudioMixer extends AudioSource implements LiveConversation.VoiceTap
     @Override
     public void cut() {
         stopLine = true;
-        synchronized (her) { herCount = 0; herRead = herWrite = 0; }
+        synchronized (herLock) { herCount = 0; herRead = herWrite = 0; }
         AudioTrack t = track;
         if (t != null) try { t.pause(); t.flush(); } catch (Exception ignored) { }
     }
