@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4.3: machines' web HMIs are usually plain http:// on the local network (PLCs, drives, gateways), so the
+     machine browser view needs cleartext. Everything else the app talks to uses https. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

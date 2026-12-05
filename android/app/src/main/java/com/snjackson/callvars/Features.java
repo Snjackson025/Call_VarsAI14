@@ -51,6 +51,14 @@ final class Features {
         void resumeConversation(long id, String title, java.util.List<String[]> lines);
         /** 3.9: attach pictures (data: URLs) and ask her about them; she answers out loud. */
         void askAbout(java.util.List<String> dataUrls, String text);
+        /** 4.3.1: post a link card (title + picture) into the chat. */
+        void postLink(String url, String title);
+        /** 4.4: she is talking right now (Live Studio waits for her to finish; the tracker doesn't transcribe her). */
+        boolean herSpeaking();
+        /** 4.4: a call with her is running. */
+        boolean callRunning();
+        /** 4.4: end the call (the conversation tracker needs the microphone). */
+        void stopCall();
     }
 
     private final Activity a;
@@ -83,6 +91,20 @@ final class Features {
     final CreativeStudio studio;
     /** 4.1: post videos to TikTok, Instagram, Facebook, X and more; save videos into the app. */
     final SocialVideos social;
+    /** 4.3: Fix-It mode (identify and repair anything, live camera walkthrough). */
+    final FixIt fixIt;
+    /** 4.3: machine interface (OBD-II, Modbus TCP/RTU, OPC UA check, web HMI). */
+    final Machines machines;
+    /** 4.3: Offline mode (on-device brain, offline speech, queued web tasks). */
+    final Offline offline;
+    /** 4.3.1: web search / page reading, the in-app browser she can drive, link cards, Investigate. */
+    final WebHub web;
+    /** 4.4: reads links he types in chat before she answers ("open that link" opens the newest). */
+    final LinkReader links;
+    /** 4.4: Live Studio (co-host / solo livestreaming over RTMP, scenes, overlays, viewer prompts). */
+    final LiveStudio liveStudio;
+    /** 4.4: Conversation tracker ("sit in": transcript, notes, sourced fact-checks). */
+    final ConversationTracker tracker;
 
     Features(Activity a, Host host) {
         this.a = a;
@@ -108,6 +130,13 @@ final class Features {
         media = new MediaGen(a, host, prefs);
         studio = new CreativeStudio(a, host, media, store.links);
         social = new SocialVideos(a);
+        fixIt = new FixIt(a, host, camera);
+        machines = new Machines(a, host);
+        offline = new Offline(a, host);
+        web = new WebHub(a, host, offline);
+        links = new LinkReader(a, host, web.web);
+        liveStudio = new LiveStudio(a, host, screen, web::openBrowser);
+        tracker = new ConversationTracker(a, host, web.web);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
             @Override public void openPermissions() { PermissionCenter.review(a); }
@@ -124,7 +153,7 @@ final class Features {
         guide.maybeStart();
     }
 
-    boolean cameraBusy() { return camera.running(); }
+    boolean cameraBusy() { return camera.running() || liveStudio.cameraBusy(); }
 
     // ---------- The ⋯ menu ----------
 
@@ -145,6 +174,14 @@ final class Features {
                 "\uD83D\uDED2 My store agent",
                 "\uD83D\uDCF2 Social videos (TikTok, Instagram, Facebook, X)",
                 "App links",
+                "\uD83D\uDD27 Fix-It (identify & repair anything)",
+                "\u2699\uFE0F Machines (OBD-II, Modbus, OPC UA, HMI)",
+                "\uD83D\uDCF4 Offline mode",
+                "AI provider (OpenAI / Gemini)",
+                "\uD83C\uDF10 Browser",
+                "\uD83D\uDD0E Investigate (public-source research)",
+                (liveStudio.isLive() ? "\uD83D\uDD34 Live Studio (LIVE now)" : "\uD83D\uDD34 Live Studio (stream with her)"),
+                (tracker.running() ? "\uD83D\uDCDD Conversation tracker (listening)" : "\uD83D\uDCDD Conversation tracker (sit in)"),
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -164,6 +201,14 @@ final class Features {
                 case 12: store.page(); break;
                 case 13: social.page(); break;
                 case 14: store.links.page(); break;
+                case 15: fixIt.page(); break;
+                case 16: machines.page(); break;
+                case 17: offline.page(); break;
+                case 18: host.openSettings(); break;
+                case 19: web.browser.open(null); break;
+                case 20: web.investigate.page(); break;
+                case 21: liveStudio.page(); break;
+                case 22: if (tracker.running()) tracker.page(); else tracker.start(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -173,6 +218,19 @@ final class Features {
 
     Runnable settingsSection(LinearLayout form) {
         Runnable saveListening = listening.settingsSection(form);
+        Runnable saveWeb = web.settingsSection(form);
+        Ui.header(form, "Live Studio and conversation tracker (4.4)");
+        Ui.note(form, "Live Studio streams you and her (or her alone) to TikTok, Instagram, Facebook, X, YouTube, Twitch, Kick or any RTMP "
+                + "server with your stream keys, takes viewers' questions, and records to the phone. The conversation tracker sits in on a "
+                + "real conversation, keeps notes and fact-checks claims with sources (get everyone's consent first).");
+        form.addView(Ui.buttonRow(a, Ui.pill(a, "Live Studio", 0xFFFF3B30, v -> liveStudio.page()),
+                Ui.pill(a, "Conversation tracker", 0xFF2D7FF9, v -> { if (tracker.running()) tracker.page(); else tracker.start(); })));
+        Ui.header(form, "Fix-It, machines and offline (4.3)");
+        Ui.note(form, "Fix-It identifies and helps repair anything from a scan or photo. Machines reads cars and industrial machines "
+                + "through adapters (read-only unless you authorize a machine). Offline mode runs a small AI on the phone when there's no internet.");
+        form.addView(Ui.buttonRow(a, Ui.pill(a, "Fix-It", 0xFF2D7FF9, v -> fixIt.page()),
+                Ui.pill(a, "Machines", 0xFF2D7FF9, v -> machines.page()),
+                Ui.pill(a, "Offline mode", 0xFF2D7FF9, v -> offline.page())));
         Ui.header(form, "Store agent");
         Ui.note(form, "Runs your online store (starts on the built-in Practice store: no real money or customers). Daily check, approvals, reports, voice guide.");
         form.addView(Ui.buttonRow(a, Ui.pill(a, "My store agent", 0xFF2D7FF9, v -> store.page()), Ui.pill(a, "App links", 0xFF8E8E93, v -> store.links.page())));
@@ -211,6 +269,7 @@ final class Features {
 
         return () -> {
             saveListening.run();
+            saveWeb.run();
             SecureStore.get(a).edit().putString("replicate_token", token.getText().toString().trim()).apply();
             prefs.edit().putString("replicate_music_model", music.getText().toString().trim())
                     .putString("replicate_video_model", video.getText().toString().trim()).apply();
@@ -223,10 +282,16 @@ final class Features {
         return backup.onResult(request, result, data) || screen.onResult(request, result, data) || listening.onResult(request, result, data)
                 || store.onResult(request, result, data) || studio.onResult(request, result, data)
                 || social.onResult(request, result, data)
+                || fixIt.onResult(request, result, data) || offline.onResult(request, result, data)
                 || request == Updater.REQUEST;
     }
 
     void onDestroy() {
+        liveStudio.release();
+        tracker.release();
+        web.release();
+        fixIt.release();
+        offline.release();
         store.release();
         history.release();
         studio.release();
@@ -250,7 +315,7 @@ final class Features {
                 props("topic", str("Feature, like screen sharing, game coach, hazard, VR, TV, bluetooth, backup, remote, music, apps, updates, permissions, cameras, wyze, ring; empty for an overview")),
                 (String[]) null));
         t.put(fn("start_mode", "Start or stop a mode for the user: screen_share, game_coach, watch_surroundings, vr, tv. The phone shows its own consent screens.",
-                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page), glasses (the Smart glasses page), store (the store agent), app_links, history, studio or social (Social videos: post to TikTok/Instagram/Facebook/X, save videos)"), "stop", bool("True to stop it")), "mode"));
+                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page), glasses (the Smart glasses page), store (the store agent), app_links, history, studio, social (Social videos: post to TikTok/Instagram/Facebook/X, save videos), fixit, machines, offline, browser (the in-app web browser), investigate (Investigate case files), live_studio (Live Studio livestreaming; stop asks the user to confirm ending) or tracker (Conversation tracker; shows a consent reminder)"), "stop", bool("True to stop it")), "mode"));
         t.put(fn("look_at_screen", "Look at the user's shared phone screen right now (only while they share it) and answer a question about it.",
                 props("question", str("What to look for")), (String[]) null));
         t.put(fn("list_remote_machines", "The user's own machines you can reach over SSH (names and addresses).", props(), (String[]) null));
@@ -287,6 +352,12 @@ final class Features {
         store.schema(t);
         history.schema(t);
         studio.schema(t);
+        web.schema(t);
+        liveStudio.schema(t);
+        tracker.schema(t);
+        fixIt.schema(t);
+        machines.schema(t);
+        offline.schema(t);
         t.put(fn("propose_self_change", "Propose a change to your own source code (repo Snjackson025/Call_VarsAI14) as a new branch and a DRAFT pull "
                         + "request. Only when the user asks you to improve yourself. Describe the change and get a yes in the call, then call with "
                         + "confirmed=true; the user approves it again on screen. Give full new contents for each file. Never touch workflows or keystores.",
@@ -318,7 +389,13 @@ final class Features {
             case "play_store_page": return apps.playStore(a.getString("name"), a.optBoolean("confirmed", false));
             case "propose_self_change": return selfChange.propose(a);
             default: {
-                String r = store.run(name, a);
+                String r = web.run(name, a);
+                if (r == null) r = liveStudio.run(name, a);
+                if (r == null) r = tracker.run(name, a);
+                if (r == null) r = fixIt.run(name, a);
+                if (r == null) r = machines.run(name, a);
+                if (r == null) r = offline.run(name, a);
+                if (r == null) r = store.run(name, a);
                 if (r == null) r = history.run(name, a);
                 if (r == null) r = studio.run(name, a);
                 if (r == null) r = cameras.run(name, a);
@@ -358,6 +435,13 @@ final class Features {
                 case "history": if (!stop) history.page(); break;
                 case "studio": if (!stop) studio.page(); break;
                 case "social": if (!stop) social.page(); break;
+                case "fixit": case "fix_it": if (stop) fixIt.stopWalk(); else fixIt.page(); break;
+                case "machines": if (!stop) machines.page(); break;
+                case "offline": if (!stop) offline.page(); break;
+                case "browser": if (!stop) web.browser.open(null); break;
+                case "investigate": if (!stop) web.investigate.page(); break;
+                case "live_studio": case "studio_live": case "livestream": if (stop) liveStudio.confirmStop(); else liveStudio.page(); break;
+                case "tracker": case "conversation_tracker": case "sit_in": if (stop) tracker.stop(); else tracker.start(); break;
                 default: break;
             }
         });
@@ -371,6 +455,14 @@ final class Features {
             a.runOnUiThread(cameras.wyze::page);
             return "Here are your Wyze cameras.";
         }
+        String ls = liveStudio.intercept(heard);   // 4.4: studio commands first while it's open or live
+        if (ls != null) return ls;
+        String tr = tracker.intercept(h);
+        if (tr != null) return tr;
+        String lk = links.intercept(h, web::openBrowser);
+        if (lk != null) return lk;
+        String wb = web.intercept(heard);
+        if (wb != null) return wb;
         String st = store.intercept(heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replace("\u2019", "'"));
         if (st != null) return st;
         String hi = history.intercept(heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replace("\u2019", "'"));
@@ -404,6 +496,14 @@ final class Features {
         sb.append(store.promptNote());
         sb.append(history.promptNote());
         sb.append(studio.promptNote());
+        sb.append(web.promptNote());
+        sb.append(liveStudio.promptNote());
+        sb.append(tracker.promptNote());
+        sb.append(" Links he types in chat are opened and read for you automatically before you answer (pages, YouTube title/description/"
+                + "transcript when available, pictures as images); if he says \"open that link\" it opens in the in-app browser.");
+        sb.append(fixIt.promptNote());
+        sb.append(machines.promptNote());
+        sb.append(offline.promptNote());
         if (hazard.running()) sb.append(" Watch my surroundings is on: hazard warnings are spoken automatically.");
         if (coach.running()) sb.append(" Game coach is on: you give tips automatically, and you can still hear the user while their game is in front; keep chat short.");
         return sb.toString();

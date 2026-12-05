@@ -2,7 +2,14 @@ package com.snjackson.callvars;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Camera;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -29,6 +36,12 @@ final class FaceView extends View {
     double chinY = 0.747, jawHalfWidth = 0.14, jawDrop = 0.026;
 
     private Bitmap photo;
+    private boolean preset;                 // 4.2: the built-in 3D character, landmarks measured by hand
+    private volatile boolean fx = true;     // 4.2: 3D head motion + VFX (halo, rim light, particles, light sweep)
+    private final Camera cam3d = new Camera();
+    private final Matrix m3d = new Matrix();
+    private final float[][] motes = new float[40][4];   // x, y, speed, size (fractions)
+    private final Paint fxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private volatile int mood = IDLE;
     private volatile long nodStart = -100000;
     private volatile String word = "";
@@ -41,7 +54,21 @@ final class FaceView extends View {
 
     FaceView(Context c) {
         super(c);
-        setBackgroundColor(Color.rgb(232, 232, 236));
+        setBackgroundColor(Color.rgb(6, 10, 28));
+        for (float[] p : motes) { p[0] = rnd.nextFloat(); p[1] = rnd.nextFloat(); p[2] = 0.01f + rnd.nextFloat() * 0.03f; p[3] = 0.5f + rnd.nextFloat() * 1.8f; }
+    }
+
+    void setEffects(boolean on) { fx = on; invalidate(); }
+
+    /** 4.2: the built-in 3D-rendered character (848 x 1264), with its eyes and mouth placed by hand. */
+    void setPreset3D(Bitmap b) {
+        photo = b;
+        preset = true;
+        eyeLx = 0.342; eyeLy = 0.384; eyeLrx = 0.053; eyeLry = 0.0135;
+        eyeRx = 0.654; eyeRy = 0.382; eyeRrx = 0.053; eyeRry = 0.0135;
+        mouthX = 0.501; mouthY = 0.607; mouthHalfWidth = 0.12;
+        chinY = 0.716; jawHalfWidth = 0.20; jawDrop = 0.024;
+        invalidate();
     }
 
     void setMood(int m) { mood = m; }
@@ -51,13 +78,14 @@ final class FaceView extends View {
 
     void setPhoto(Bitmap b) {
         photo = b;
+        preset = false;
         if (b != null) findLandmarks(b);
         invalidate();
     }
 
     /** Places the eyes and mouth with Android's face detector; keeps the preset if none is found. */
     private void findLandmarks(Bitmap b) {
-        if (b.getWidth() == 1200 && b.getHeight() == 1740) return;  // the preset photo
+        if (preset || (b.getWidth() == 1200 && b.getHeight() == 1740)) return;  // the preset photo
         try {
             Bitmap even = Bitmap.createScaledBitmap(b, b.getWidth() & ~1, b.getHeight(), true)
                     .copy(Bitmap.Config.RGB_565, false);
@@ -119,14 +147,31 @@ final class FaceView extends View {
         double bt = (now - blinkStart) / 150.0;
         double lid = (bt >= 0 && bt < 2) ? (bt < 1 ? bt : 2 - bt) : 0;
 
+        if (fx) {
+            // 4.2: real 3D head motion: a slow turn, a tilt on nods and while thinking, seen through a perspective camera.
+            float yaw = (float) (Math.sin(t * 0.45) * 4.5 + (m == LISTENING ? 1.5 : 0));
+            float pitch = (float) (-nod * 0.35 / getResources().getDisplayMetrics().density + (m == THINKING ? -3 : 0) + Math.sin(t * 0.31) * 1.2);
+            cam3d.save();
+            cam3d.setLocation(0, 0, -14);
+            cam3d.rotateY(yaw);
+            cam3d.rotateX(pitch);
+            cam3d.getMatrix(m3d);
+            cam3d.restore();
+            m3d.preTranslate(-w / 2f, -h * 0.42f);
+            m3d.postTranslate(w / 2f, h * 0.42f);
+            canvas.save();
+            canvas.concat(m3d);
+        }
         if (photo != null) drawPhoto(canvas, w, h, lean, breathe + nod + think, lid);
         else drawCartoon(canvas, w, h, lean, breathe + nod + think, lid, m);
+        if (fx) { canvas.restore(); drawFx(canvas, w, h, t, m); }
         postInvalidateOnAnimation();
     }
 
     private void drawPhoto(Canvas c, int w, int h, double dx, double dy, double lid) {
         int pw = photo.getWidth(), ph = photo.getHeight();
-        float scale = Math.min((float) w / pw, (float) h / ph);
+        // With effects on, fill the screen (a little over) so the 3D turn never shows the photo's edges.
+        float scale = fx ? Math.max((float) w / pw, (float) h / ph) * 1.08f : Math.min((float) w / pw, (float) h / ph);
         float ox = (w - pw * scale) / 2f + (float) dx, oy = (h - ph * scale) / 2f + (float) dy;
         c.drawBitmap(photo, null, new RectF(ox, oy, ox + pw * scale, oy + ph * scale), paint);
 
@@ -201,6 +246,56 @@ final class FaceView extends View {
                 c.restore();
             }
         }
+    }
+
+    /** 4.2 VFX: mood-colored halo and rim light, drifting light motes, a slow light sweep, and a vignette. */
+    private void drawFx(Canvas c, int w, int h, double t, int m) {
+        float d = getResources().getDisplayMetrics().density;
+        int tint = m == THINKING ? 0xFF9B5CFF : m == SPEAKING || talking ? 0xFF5CF2E0 : m == LISTENING ? 0xFF38C8FF : 0xFF6E8BFF;
+        float pulse = (float) (0.55 + 0.25 * Math.sin(t * 2.2) + 0.5 * mouthNow);
+        float cx = w / 2f, cy = h * 0.40f, r = Math.min(w, h) * 0.62f;
+        fxPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SCREEN));
+        // halo ring
+        fxPaint.setStyle(Paint.Style.STROKE);
+        fxPaint.setStrokeWidth(3 * d);
+        fxPaint.setShader(null);
+        fxPaint.setColor(tint);
+        fxPaint.setAlpha((int) (70 * pulse));
+        c.drawCircle(cx, cy, r * 0.82f, fxPaint);
+        fxPaint.setStrokeWidth(14 * d);
+        fxPaint.setAlpha((int) (22 * pulse));
+        c.drawCircle(cx, cy, r * 0.82f, fxPaint);
+        fxPaint.setStyle(Paint.Style.FILL);
+        // rim light from both sides
+        int a = (int) (60 * pulse);
+        fxPaint.setShader(new LinearGradient(0, 0, w * 0.35f, 0, (tint & 0x00FFFFFF) | (a << 24), 0x00000000, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w * 0.35f, h, fxPaint);
+        fxPaint.setShader(new LinearGradient(w, 0, w * 0.65f, 0, 0x009B5CFF | (a << 24), 0x00000000, Shader.TileMode.CLAMP));
+        c.drawRect(w * 0.65f, 0, w, h, fxPaint);
+        // light sweep, every ~7 s
+        double sweep = (t % 7.0) / 7.0;
+        if (sweep < 0.45) {
+            float y = (float) (h * (sweep / 0.45) * 1.2 - h * 0.1);
+            fxPaint.setShader(new LinearGradient(0, y - 40 * d, 0, y + 40 * d,
+                    new int[]{0x00FFFFFF, 0x1AFFFFFF, 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
+            c.drawRect(0, y - 40 * d, w, y + 40 * d, fxPaint);
+        }
+        // drifting motes
+        fxPaint.setShader(null);
+        for (float[] p : motes) {
+            p[1] -= p[2] / 60f;
+            if (p[1] < -0.02f) { p[1] = 1.02f; p[0] = rnd.nextFloat(); }
+            float x = p[0] * w + (float) Math.sin(t + p[0] * 9) * 6 * d;
+            fxPaint.setColor(p[0] < 0.5f ? 0xFF38C8FF : 0xFFB18CFF);
+            fxPaint.setAlpha((int) (90 + 80 * Math.sin(t * 2 + p[3] * 5)));
+            c.drawCircle(x, p[1] * h, p[3] * d, fxPaint);
+        }
+        fxPaint.setXfermode(null);
+        // vignette
+        fxPaint.setShader(new RadialGradient(cx, h * 0.45f, Math.max(w, h) * 0.75f,
+                new int[]{0x00000000, 0x00000000, 0x99000000}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, fxPaint);
+        fxPaint.setShader(null);
     }
 
     private void blit(Canvas c, int sx0, int sy0, int sx1, int sy1, float ox, float oy, float scale, int dy0, int dy1) {
