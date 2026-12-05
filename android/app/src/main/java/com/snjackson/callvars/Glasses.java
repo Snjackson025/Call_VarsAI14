@@ -465,9 +465,7 @@ final class Glasses {
     static AiClient client(Context c) {
         SharedPreferences p = prefs(c);
         AiClient ai = new AiClient();
-        ai.key = p.getString("key", "");
-        ai.chatUrl = p.getString("url", "https://api.openai.com/v1/chat/completions");
-        ai.model = p.getString("model", "gpt-4o-mini");
+        Provider.apply(ai, p);   // 4.3: OpenAI or Gemini, as chosen in Settings
         return ai;
     }
 

@@ -85,6 +85,8 @@ final class LiveConversation {
     /** When above 0, the conversation ends after this long with nobody talking (wake-word calls). */
     private volatile long autoEndMs;
     private volatile long lastActivity;
+    /** 4.3: this call takes turns with the phone's recognizer (no AI key, or offline without the Vosk speech model). */
+    private volatile boolean turnTaking;
 
     void setSpeakerGate(java.util.function.Predicate<short[]> gate) { speakerGate = gate; }
     void setInterceptor(java.util.function.Function<String, String> f) { interceptor = f; }
@@ -256,7 +258,7 @@ final class LiveConversation {
 
     /** Says a sample line, for trying voices in Settings. */
     void preview(String text) {
-        if (!aiVoice.isEmpty() && ai.configured()) {
+        if (!aiVoice.isEmpty() && ai.naturalVoices()) {
             currentReply = text;
             buildCaptions(text);
             replying = true;
@@ -289,7 +291,9 @@ final class LiveConversation {
         softReply = false;
         if (tts != null && ttsReady) tts.setAudioAttributes(outAttrs());
         say(greeting != null ? greeting : "Hey, I'm " + name + ". What's on your mind?");
-        if (ai.configured()) startFullDuplex();
+        turnTaking = !ai.canTranscribe();
+        if (!turnTaking) startFullDuplex();
+        else if (ai.offlineNow()) { ui.status("Offline: taking turns with the phone's own speech recognizer"); main.postDelayed(this::listenOnce, 2500); }
         else { ui.status("Turn-taking mode (add an AI key in Settings for full duplex)"); main.postDelayed(this::listenOnce, 2500); }
     }
 
@@ -352,7 +356,7 @@ final class LiveConversation {
         replying = true;
         face.setMood(FaceView.SPEAKING);
         face.setTalking(true);
-        if (!aiVoice.isEmpty() && ai.configured()) { sayWithAi(text); return; }
+        if (!aiVoice.isEmpty() && ai.naturalVoices()) { sayWithAi(text); return; }
         speakTts(text);
     }
 
@@ -391,7 +395,7 @@ final class LiveConversation {
                             face.setTalking(false);
                             face.setMood(running ? FaceView.LISTENING : FaceView.IDLE);
                             main.postDelayed(() -> { if (!replying) ui.liveCaption(""); }, 900);
-                            if (running && !ai.configured()) listenOnce();
+                            if (running && turnTaking) listenOnce();
                         });
                         mp.prepare();
                         player = mp;
@@ -507,7 +511,7 @@ final class LiveConversation {
             main.post(() -> {
                 face.setTalking(false);
                 face.setMood(running ? FaceView.LISTENING : FaceView.IDLE);
-                if (running && !ai.configured()) listenOnce();
+                if (running && turnTaking) listenOnce();
             });
         }
     }
@@ -754,7 +758,7 @@ final class LiveConversation {
         buildCaptions(currentReply);
         touch();
         partsPending++;
-        if (!aiVoice.isEmpty() && ai.configured()) {
+        if (!aiVoice.isEmpty() && ai.naturalVoices()) {
             String voice = aiVoice;
             java.util.concurrent.Future<java.io.File> f = ttsFetch.submit(() -> {
                 byte[] mp3 = ai.speech(text, voice);
@@ -848,13 +852,15 @@ final class LiveConversation {
         String m = e == null || e.getMessage() == null ? "" : e.getMessage();
         String low = m.toLowerCase(Locale.ROOT);
         if (low.contains("insufficient_quota") || low.contains("billing"))
-            return "My AI account is out of credit. Add credit at platform.openai.com, under Billing, then ask me again.";
+            return "My AI account is out of credit or over its limit. Add credit with your AI provider (platform.openai.com, or Google AI Studio for Gemini), then ask me again.";
         if (low.startsWith("http 401") || low.contains("invalid_api_key") || low.contains("incorrect api key"))
             return "My AI key was turned down. Paste a fresh key in Settings, then ask me again.";
+        if (low.contains(Offline.BLOCKED.toLowerCase(Locale.ROOT)))
+            return Offline.BLOCKED;
         if (low.startsWith("http 429"))
             return "The AI service says I'm asking too fast. Give it a minute and ask again.";
         if (low.contains("model") && (low.startsWith("http 404") || low.startsWith("http 400")))
-            return "The AI model in Settings isn't available on this key. Switch it to gpt-4o-mini in Settings.";
+            return "The AI model in Settings isn't available on this key. In Settings, use gpt-4o-mini for OpenAI or gemini-2.5-flash for Gemini.";
         if (e instanceof java.net.UnknownHostException || low.contains("unable to resolve host") || low.contains("timeout") || low.contains("timed out"))
             return "I can't reach the internet right now. Check Wi-Fi or data and ask again.";
         if (low.startsWith("http 5")) return "The AI service is having trouble on its end. Try again in a minute.";
@@ -896,6 +902,7 @@ final class LiveConversation {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        if (ai.offlineNow()) i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);   // 4.3 Offline mode
         // 3.9 Response speed: a hint to the recognizer (some phones ignore it).
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, (long) ResponseSpeed.silenceMs);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, (long) ResponseSpeed.silenceMs);

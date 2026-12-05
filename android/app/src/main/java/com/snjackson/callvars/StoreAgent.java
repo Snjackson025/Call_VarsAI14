@@ -41,9 +41,7 @@ final class StoreAgent {
     static AiClient ai(Context c) {
         SharedPreferences p = prefs(c);
         AiClient a = new AiClient();
-        a.key = p.getString("key", "");
-        a.chatUrl = p.getString("url", "https://api.openai.com/v1/chat/completions");
-        a.model = p.getString("model", "gpt-4o-mini");
+        Provider.apply(a, p);   // 4.3: OpenAI or Gemini, as chosen in Settings
         return a;
     }
 
