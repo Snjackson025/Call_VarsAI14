@@ -85,7 +85,7 @@ final class StudioMixer extends AudioSource implements LiveConversation.VoiceTap
         long frameNs = 1_000_000_000L * FRAME / rate;
         long next = System.nanoTime();
         while (running) {
-            boolean useCall = System.currentTimeMillis() - callMicAt < 400;
+            boolean useCall = MicDoctor.callActive || System.currentTimeMillis() - callMicAt < 400;   // 4.4.1: let go the moment a call starts
             int got;
             if (useCall) {
                 closeRec();

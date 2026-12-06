@@ -46,7 +46,8 @@ final class VoiceGuide {
     static final String HELP_OVERVIEW = "Here's what I can do. Tap Call and just talk. Ask me to write code, check the weather, read "
             + "your calendar or email, use GitHub, draw pictures, or look through the camera. The three dots menu has: share my "
             + "screen, game coach, watch my surroundings, VR mode, show me on a TV or Chromecast, Bluetooth, security cameras, Wyze cameras, smart glasses, response speed, history and ideas, Creative Studio, my store agent, app links, Fix-It, machines, offline mode, the web browser, Investigate, Live Studio, the conversation tracker, and help. I can also search the web and send you links in the chat. In "
-            + "Settings you'll find permissions, check for updates, backup and import, remote machines, and AI video and music. "
+            + "Settings you'll find permissions, check for updates, backup and import, remote machines, AI video and music, Mic test and "
+            + "Copy diagnostics for when I'm not hearing you, and Keys, where you back up, restore or import all your keys with one PIN. "
             + "Ask me for help with any one of those and I'll explain it.";
 
     static String help(String topic) {
@@ -105,6 +106,19 @@ final class VoiceGuide {
         if (t.contains("offline") || t.contains("no internet") || t.contains("on-device") || t.contains("on device"))
             return "Offline mode: three dots, Offline mode. Download a small AI model once over Wi-Fi, and when there's no internet I answer "
                     + "on the phone. Anything that needs the web, like email or GitHub, I save and do as soon as we're back online, and I tell you.";
+        // 4.4.1: mic test, diagnostics, key backup.
+        if (t.contains("mic test") || t.contains("hear me") || t.contains("hearing me") || t.contains("doesn't hear") || t.contains("not hear")
+                || t.contains("diagnostic") || t.contains("microphone") || t.contains("mic "))
+            return "Mic test: tap the mic button on the call screen, or Settings, Microphone and diagnostics, Mic test. Talk for three seconds. "
+                    + "It shows the level while you talk, plays the recording back, writes it down, and tells you which microphone and which "
+                    + "recognizer worked. On a call, the bar at the bottom moves when I hear you, and the Heard line shows what I wrote down. "
+                    + "If something's still wrong, tap Copy diagnostics and paste it to whoever is helping you. It has no keys in it.";
+        if (t.contains("back up key") || t.contains("backup key") || t.contains("key backup") || t.contains("restore") || t.contains("import key")
+                || t.contains("keys again") || t.contains("lost my keys") || t.contains("lose my keys") || t.contains("my keys"))
+            return "Keys: Settings, Keys, Back up keys. Pick a PIN, and I save every API key, stream key and setting in one locked file in "
+                    + "Documents, CallVarsAI, and keep it up to date whenever a key changes. After a reinstall, open the app and tap Restore my "
+                    + "keys, pick the file if I ask, and enter the PIN. Import keys also takes a simple list like OPENAI_API_KEY equals your key, "
+                    + "from a file or the clipboard. I only ever show the last four characters of a key.";
         if (t.contains("sound check") || t.contains("volume") || t.contains("can't hear") || t.contains("quiet") || t.contains("microphone"))
             return "Sound check: Settings, Volume, Sound check. It plays a test line the way my chat replies play, shows your volume levels "
                     + "with a Raise volumes button, and a live meter so you can see if the microphone hears you.";
@@ -197,6 +211,7 @@ final class VoiceGuide {
     void start() {
         if (active) return;
         active = true;
+        ListenService.hold(a, "guide", true);   // 4.4.1: the wake word lets go of the mic while the guide listens
         step = 0;
         tts = new TextToSpeech(a, s -> {
             if (s != TextToSpeech.SUCCESS) return;
@@ -311,6 +326,7 @@ final class VoiceGuide {
 
     private void finishQuietly() {
         active = false;
+        ListenService.hold(a, "guide", false);
         stopListening();
         if (rec != null) { rec.destroy(); rec = null; }
         if (tts != null) tts.stop();

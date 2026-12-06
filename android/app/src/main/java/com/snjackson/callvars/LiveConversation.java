@@ -37,6 +37,12 @@ final class LiveConversation {
         void status(String text);
         /** The words being spoken right now, for on-screen captions ("" clears). */
         void liveCaption(String text);
+        /** 4.4.1: the live microphone level during a call (dBFS), the room's noise floor, and which source is in use. */
+        default void micLevel(double db, double floorDb, String source) {}
+        /** 4.4.1: what she heard you say, and which recognizer wrote it down ("" text = heard sound but no words). */
+        default void heard(String text, String how) {}
+        /** 4.4.1: the microphone can't be used (permission off, busy, silent); offerSettings shows an App settings button. */
+        default void micProblem(String message, boolean offerSettings) {}
     }
 
     /** The face on screen: a photo face or the user's own video loops. */
@@ -87,6 +93,22 @@ final class LiveConversation {
     private volatile long lastActivity;
     /** 4.3: this call takes turns with the phone's recognizer (no AI key, or offline without the Vosk speech model). */
     private volatile boolean turnTaking;
+
+    // ---- 4.4.1: hearing him reliably ----
+    /** Greeting prefix: speak this greeting with the phone voice right away (no network), e.g. the wake-word "can you hear me". */
+    static final String LOCAL = "\u0001";
+    static final String HEAR_YOU = "Yes, I hear you loud and clear.";
+    /** The full-duplex mic loop should keep running (false hands the mic to the phone's recognizer). */
+    private volatile boolean duplexOn;
+    /** Cloud transcriptions in a row that failed or came back empty on real speech. */
+    private int cloudFails;
+    private volatile String micSource = "";
+    private volatile double micDb = -120, floorDb = -70;
+    private int recognizerErrors;
+    /** Mic test during a call: the next few seconds of raw call audio. */
+    private volatile short[] capBuf;
+    private volatile int capLen;
+    private volatile java.util.function.Consumer<short[]> capDone;
 
     // ---- 4.4 Live Studio: her voice goes into the stream audio, and the call microphone is shared with it ----
     /** Takes her rendered voice (16-bit mono PCM) into the live stream mix and plays it on the phone. */
@@ -229,6 +251,12 @@ final class LiveConversation {
                 + "workspace, run JavaScript, and open HTML you made, see the user's surroundings with look_around (back or front camera), know where the phone is with where_am_i (GPS), ask ChatGPT or Gemini with ask_ai, draw pictures with create_image (example images, sketches, rough drafts, blueprints, diagrams; say in a sentence what you drew), and look at photos, videos, audio and files the "
                 + "user shares with you. Follow the approval rules below. "
                 + "If a line of yours ends with [cut off], they interrupted you: don't repeat it, follow where they went. "
+                + "If the user asks whether you can hear them, say yes plainly. If they say you can't hear them, or the mic, calls or keys "
+                + "aren't working, tell them about these buttons: Mic test (Settings, or the mic button on the call screen) records three "
+                + "seconds, plays it back, writes it down and shows which microphone and recognizer worked; Copy diagnostics copies a "
+                + "report with no keys in it that they can paste to whoever helps them; and Settings > Keys > Back up keys saves every key "
+                + "in one PIN-locked file in Documents/CallVarsAI, so after a reinstall they tap Restore my keys and enter the PIN instead "
+                + "of typing keys again. "
                 + "You are an AI, and you say so plainly if asked. Never claim to have a soul, secret plans, or hidden "
                 + "voices, even as a joke that could be taken seriously.";
     }
@@ -358,7 +386,22 @@ final class LiveConversation {
     /** Starts the call; greeting replaces her usual hello (e.g. a short "Yes?" after the wake word). */
     void start(String greeting) {
         if (running) return;
+        // 4.4.1: check the microphone permission first, and say plainly when it's off (with a way to App settings).
+        if (!MicDoctor.permitted(ctx)) {
+            MicDoctor.log("Call start: microphone permission is OFF");
+            String msg = "I can't hear you because the microphone permission is off. Tap App settings, then Permissions, then Microphone, and choose Allow.";
+            ui.status("Microphone permission is off");
+            ui.micProblem(msg, true);
+            sayLocal("I can't hear you because the microphone permission is off. Turn it on in App settings.");
+            Runnable r = onStopped;
+            if (r != null) r.run();
+            return;
+        }
         running = true;
+        MicDoctor.callActive = true;   // Live Studio and the conversation tracker let go of their recorders
+        cloudFails = 0;
+        recognizerErrors = 0;
+        MicDoctor.log("Call started (" + (ai.offlineNow() ? "offline" : ai.onlineConfigured() ? (ai.gemini() ? "Gemini" : "OpenAI") : "no AI key") + ")");
         touch();
         AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
         am.setMode(AudioManager.MODE_IN_COMMUNICATION);
@@ -372,7 +415,8 @@ final class LiveConversation {
         } catch (Exception ignored) { }
         softReply = false;
         if (tts != null && ttsReady) tts.setAudioAttributes(outAttrs());
-        say(greeting != null ? greeting : "Hey, I'm " + name + ". What's on your mind?");
+        if (greeting != null && greeting.startsWith(LOCAL)) sayLocal(greeting.substring(LOCAL.length()));
+        else say(greeting != null ? greeting : "Hey, I'm " + name + ". What's on your mind?");
         turnTaking = !ai.canTranscribe();
         if (!turnTaking) startFullDuplex();
         else if (ai.offlineNow()) { ui.status("Offline: taking turns with the phone's own speech recognizer"); main.postDelayed(this::listenOnce, 2500); }
@@ -382,6 +426,11 @@ final class LiveConversation {
     void stop() {
         boolean was = running;
         running = false;
+        duplexOn = false;
+        MicDoctor.callActive = false;
+        capBuf = null;
+        if (was) MicDoctor.log("Call ended");
+        ui.micLevel(-120, -70, "");
         autoEndMs = 0;
         generation.incrementAndGet();
         stopSpeaking();
@@ -451,7 +500,29 @@ final class LiveConversation {
         if (ttsReady) tts.setAudioAttributes(outAttrs());
         Bundle p = new Bundle();
         p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, vol());
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, REPLY);
+        int r = TextToSpeech.ERROR;
+        try { r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, p, REPLY); } catch (Exception ignored) { }
+        if (r != TextToSpeech.SUCCESS) { MicDoctor.log("Phone voice refused a line"); replyFinished(); }   // 4.4.1: never leave her "talking" (and the mic muted) forever
+    }
+
+    /** 4.4.1: speaks with the phone voice right away, no network (the wake-word "Yes, I hear you loud and clear"). */
+    private void sayLocal(String text) { sayLocal(text, 0); }
+
+    private void sayLocal(String text, int tries) {
+        if (!ttsReady) {
+            if (tries < 30) main.postDelayed(() -> sayLocal(text, tries + 1), 150);
+            else ui.status(text);
+            return;
+        }
+        currentReply = text;
+        buildCaptions(text);
+        spokenChars = 0;
+        touch();
+        replying = true;
+        face.setMood(FaceView.SPEAKING);
+        face.setTalking(true);
+        if (voiceTap != null) { sayIntoStream(text, -1); return; }
+        speakTts(text);
     }
 
     /** Speaks with a natural AI voice; falls back to the phone voice if it fails. */
@@ -479,6 +550,7 @@ final class LiveConversation {
                             main.removeCallbacks(captionTick);
                             spokenChars = currentReply.length();
                             replying = false;
+                            echoUntil = System.currentTimeMillis() + 300;   // 4.4.1: her last word's echo isn't you
                             face.setTalking(false);
                             face.setMood(running ? FaceView.LISTENING : FaceView.IDLE);
                             main.postDelayed(() -> { if (!replying) ui.liveCaption(""); }, 900);
@@ -596,6 +668,7 @@ final class LiveConversation {
             touch();
             spokenChars = currentReply.length();
             replying = false;
+            echoUntil = System.currentTimeMillis() + 300;   // 4.4.1: her last word's echo isn't you
             main.postDelayed(() -> { if (!replying) ui.liveCaption(""); }, 900);
             main.post(() -> {
                 face.setTalking(false);
@@ -609,106 +682,326 @@ final class LiveConversation {
 
     private void startFullDuplex() {
         ui.status("Listening. Just talk, and interrupt any time");
+        duplexOn = true;
         audioThread = new Thread(this::audioLoop, "live-audio");
         audioThread.start();
     }
 
+    /** 4.4.1: the source in use right now ("" when none). */
+    String micSource() { return micSource; }
+
+    /** 4.4.1 Mic test during a call: hands the next ms of raw call audio to done (on the audio thread). False if no mic loop runs. */
+    boolean captureNext(int ms, java.util.function.Consumer<short[]> done) {
+        if (!running || !duplexOn) return false;
+        capLen = 0;
+        capDone = done;
+        capBuf = new short[TurnTaker.SAMPLE_RATE * ms / 1000];
+        return true;
+    }
+
+    /**
+     * 4.4.1: the call's microphone loop. Tries the sources in MicDoctor's chain (the one that worked last time first),
+     * gives up on a source that only hands back digital silence for ~2 s, drops a Bluetooth route whose microphone sends
+     * nothing, and reports the level to the screen so he can see it hearing him.
+     */
     @SuppressWarnings("MissingPermission")
     private void audioLoop() {
         int rate = TurnTaker.SAMPLE_RATE;
-        int min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        AudioRecord rec;
-        try {
-            rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, rate,
-                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, rate));
-        } catch (Exception e) {
-            main.post(() -> ui.status("Microphone unavailable"));
+        java.util.List<Integer> order = MicDoctor.order(ctx);
+        int pos = 0;
+        boolean btDropped = false, giveUpChecking = false, remembered = false;
+        AudioRecord rec = null;
+        int source = -1;
+        for (int attempt = 0; attempt < 4 && rec == null && running && duplexOn; attempt++) {
+            for (int k = 0; k < order.size() && rec == null; k++) {
+                rec = MicDoctor.open(order.get(k));
+                if (rec != null) { source = order.get(k); pos = k; }
+            }
+            if (rec == null) try { Thread.sleep(400); } catch (InterruptedException e) { break; }   // the wake word may still be letting go
+        }
+        if (rec == null) {
+            MicDoctor.log("Call: no microphone source would open");
+            main.post(() -> {
+                ui.status("Microphone unavailable");
+                ui.micProblem("The microphone is busy or blocked. Close any app that might be recording, make sure the phone's "
+                        + "Microphone access switch (quick settings) is on, then tap Call again.", true);
+            });
+            if (running && duplexOn) main.post(() -> switchToPhoneEar("no microphone source would open"));
             return;
         }
-        VoiceLock.effects(rec.getAudioSessionId());   // noise suppressor, echo canceler, automatic gain control
+        String srcName = MicDoctor.name(source);
+        micSource = srcName;
+        MicDoctor.log("Call mic: trying " + srcName);
+        MicDoctor.DeadCheck dead = new MicDoctor.DeadCheck(2000);
         TurnTaker turns = new TurnTaker();
         Whisper boost = new Whisper(Whisper.on(ctx));   // 4.2: hear whispers
         Whisper.tune(turns, Whisper.on(ctx));
+        tuneBargeIn(turns, source);
         short[] frame = new short[320];
-        rec.startRecording();
-        while (running && !Thread.currentThread().isInterrupted()) {
-            int n = rec.read(frame, 0, frame.length);
-            if (n <= 0) continue;
-            MicTap mt = micTap;   // 4.4: Live Studio mixes the call microphone into the stream
-            if (mt != null) try { mt.pcm(frame, n, rate); } catch (Exception ignored) { }
-            boost.process(frame, n);
-            if (turns.userTalking()) boost.noteSpeech();
-            turns.endOfTurnMs = ResponseSpeed.silenceMs;   // 3.9 Response speed: how long a pause ends your turn
-            if (!replying && (System.currentTimeMillis() < echoUntil || speaking()))
-                java.util.Arrays.fill(frame, 0, n, (short) 0);   // her own little sounds, not you
-            if (replying && !ResponseSpeed.bargeIn)
-                java.util.Arrays.fill(frame, 0, n, (short) 0);   // interrupting is off: she finishes first
-            int e = turns.feed(frame, n, replying);
-            if (e == TurnTaker.NONE && idleTooLong()) { main.post(this::stop); break; }
-            switch (e) {
-                case TurnTaker.USER_STARTED:
-                    boost.resetUtterance();
-                    touch();
-                    main.post(() -> face.setMood(FaceView.LISTENING));
-                    break;
-                case TurnTaker.BARGE_IN: {
-                    generation.incrementAndGet();
-                    String heard = spokenSoFar();
-                    main.post(LiveConversation.this::stopSpeaking);
-                    replying = false;
-                    worker.execute(() -> ai.markLastReplyCut(heard));
-                    ui.liveCaption("");
-                    main.post(() -> { face.setTalking(false); face.setMood(FaceView.LISTENING); face.nod(); });
-                    break;
+        long lastMeter = 0, audibleAt = System.currentTimeMillis();
+        try {
+            while (running && duplexOn && !Thread.currentThread().isInterrupted()) {
+                int n = rec.read(frame, 0, frame.length);
+                if (n == 0) continue;
+                double raw = n > 0 ? MicDoctor.db(frame, n) : -120;
+                boolean sourceFailed = n < 0;
+                if (!sourceFailed && !giveUpChecking && dead.feed(raw, n)) sourceFailed = true;
+                if (sourceFailed) {
+                    MicDoctor.log("Call mic: " + srcName + (n < 0 ? " read error " + n : " gave only silence for 2 s") + "; switching");
+                    MicDoctor.close(rec);
+                    rec = null;
+                    for (int k = pos + 1; k < order.size() && rec == null; k++) {
+                        rec = MicDoctor.open(order.get(k));
+                        if (rec != null) { source = order.get(k); pos = k; }
+                    }
+                    if (rec == null && !btDropped) {
+                        // Every source was silent: a Bluetooth headset or glasses mic that sends nothing is the usual cause.
+                        btDropped = true;
+                        AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                        boolean wasBt = false;
+                        try {
+                            if (android.os.Build.VERSION.SDK_INT >= 31) { android.media.AudioDeviceInfo d = am.getCommunicationDevice(); wasBt = d != null && d.getType() != android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE && d.getType() != android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER; }
+                            else wasBt = am.isBluetoothScoOn();
+                        } catch (Exception ignored) { }
+                        if (wasBt) {
+                            MicDoctor.log("Call mic: all sources silent on a Bluetooth route; using the phone's own mic and speaker");
+                            BluetoothAudio.release(ctx);
+                            try { am.setSpeakerphoneOn(!am.isWiredHeadsetOn()); } catch (Exception ignored) { }
+                            main.post(() -> ui.status("Your Bluetooth device's mic wasn't sending sound, so I switched to the phone's mic"));
+                        }
+                        for (int k = 0; k < order.size() && rec == null; k++) {
+                            rec = MicDoctor.open(order.get(k));
+                            if (rec != null) { source = order.get(k); pos = k; }
+                        }
+                    }
+                    if (rec == null) {
+                        // Nothing gives sound. Keep the first source that opens and stop switching; say so on screen.
+                        giveUpChecking = true;
+                        rec = MicDoctor.open(order.get(0));
+                        if (rec != null) { source = order.get(0); pos = 0; }
+                        MicDoctor.log("Call mic: every source was silent");
+                        main.post(() -> {
+                            ui.status("I'm getting no sound from the microphone");
+                            ui.micProblem("Every microphone source is silent. Check that nothing covers the mic, that the phone's Microphone "
+                                    + "access switch (quick settings) is on, and that no other app is recording. Then run Mic test.", true);
+                        });
+                        if (rec == null) break;
+                    }
+                    srcName = MicDoctor.name(source);
+                    micSource = srcName;
+                    tuneBargeIn(turns, source);
+                    dead = new MicDoctor.DeadCheck(2000);
+                    remembered = false;
+                    continue;
                 }
-                case TurnTaker.BACKCHANNEL:
-                    backchannel(BACKCHANNELS[rnd.nextInt(BACKCHANNELS.length)]);
-                    main.post(face::nod);
-                    break;
-                case TurnTaker.USER_FINISHED: {
-                    softReply = Whisper.back(ctx) && boost.wasWhisper();   // 4.2: whisper back
-                    short[] pcm = turns.takeUtterance();
-                    int gen = generation.incrementAndGet();
-                    main.post(() -> { face.nod(); face.setMood(FaceView.THINKING); });
-                    worker.execute(() -> handleTurn(pcm, gen, turns));
-                    break;
+                if (!remembered && dead.alive()) {
+                    remembered = true;
+                    MicDoctor.remember(ctx, source);
+                    MicDoctor.log("Call mic working: " + srcName);
                 }
-                default:
-                    break;
+                micDb = raw;
+                long now = System.currentTimeMillis();
+                if (now - lastMeter >= 100) {
+                    lastMeter = now;
+                    double fl = turns.noiseDb();
+                    floorDb = fl;
+                    String sn = srcName;
+                    main.post(() -> ui.micLevel(raw, fl, sn));
+                }
+                // Mic test during a call: copy raw audio.
+                short[] cb = capBuf;
+                if (cb != null) {
+                    int take = Math.min(n, cb.length - capLen);
+                    System.arraycopy(frame, 0, cb, capLen, take);
+                    capLen += take;
+                    if (capLen >= cb.length) {
+                        java.util.function.Consumer<short[]> d = capDone;
+                        capBuf = null;
+                        capDone = null;
+                        if (d != null) try { d.accept(cb); } catch (Exception ignored) { }
+                    }
+                }
+                MicTap mt = micTap;   // 4.4: Live Studio mixes the call microphone into the stream
+                if (mt != null) try { mt.pcm(frame, n, rate); } catch (Exception ignored) { }
+                // A reply that never makes a sound (voice engine died, network stalled) must not keep the mic muted.
+                if (!replying || speaking()) audibleAt = now;
+                else if (now - audibleAt > 20000) {
+                    audibleAt = now;
+                    MicDoctor.log("Reply made no sound for 20 s; listening again");
+                    main.post(() -> { replying = false; face.setTalking(false); face.setMood(FaceView.LISTENING); ui.liveCaption(""); });
+                }
+                boost.process(frame, n);
+                if (turns.userTalking()) boost.noteSpeech();
+                turns.endOfTurnMs = ResponseSpeed.silenceMs;   // 3.9 Response speed: how long a pause ends your turn
+                if (!replying && (now < echoUntil || speaking()))
+                    java.util.Arrays.fill(frame, 0, n, (short) 0);   // her own little sounds, not you
+                if (replying && !ResponseSpeed.bargeIn)
+                    java.util.Arrays.fill(frame, 0, n, (short) 0);   // interrupting is off: she finishes first
+                int e = turns.feed(frame, n, replying);
+                if (e == TurnTaker.NONE && idleTooLong()) { main.post(this::stop); break; }
+                switch (e) {
+                    case TurnTaker.USER_STARTED:
+                        boost.resetUtterance();
+                        touch();
+                        main.post(() -> face.setMood(FaceView.LISTENING));
+                        break;
+                    case TurnTaker.BARGE_IN: {
+                        generation.incrementAndGet();
+                        String heard = spokenSoFar();
+                        main.post(LiveConversation.this::stopSpeaking);
+                        replying = false;
+                        worker.execute(() -> ai.markLastReplyCut(heard));
+                        ui.liveCaption("");
+                        main.post(() -> { face.setTalking(false); face.setMood(FaceView.LISTENING); face.nod(); });
+                        break;
+                    }
+                    case TurnTaker.BACKCHANNEL:
+                        backchannel(BACKCHANNELS[rnd.nextInt(BACKCHANNELS.length)]);
+                        main.post(face::nod);
+                        break;
+                    case TurnTaker.USER_FINISHED: {
+                        softReply = Whisper.back(ctx) && boost.wasWhisper();   // 4.2: whisper back
+                        short[] pcm = turns.takeUtterance();
+                        double fl = turns.noiseDb();
+                        int gen = generation.incrementAndGet();
+                        main.post(() -> { face.nod(); face.setMood(FaceView.THINKING); ui.status("Writing down what you said\u2026"); });
+                        worker.execute(() -> handleTurn(pcm, gen, fl));
+                        break;
+                    }
+                    default:
+                        break;
+                }
             }
+        } finally {
+            MicDoctor.close(rec);   // 4.4.1: always give the mic back, even if something above threw
+            micSource = "";
         }
-        rec.stop();
-        rec.release();
     }
 
-    private void handleTurn(short[] pcm, int gen, TurnTaker turns) {
+    /**
+     * 4.4.1: sources other than the voice-call one usually skip the phone's echo canceler, so on the loudspeaker her own
+     * voice reaches the mic louder. Interrupting her then takes a clearly louder voice, so she doesn't cut herself off.
+     */
+    private void tuneBargeIn(TurnTaker t, int source) {
+        boolean voiceCall = source == MediaRecorder.AudioSource.VOICE_COMMUNICATION;
+        t.bargeInExtraDb = voiceCall ? 10 : 15;
+        t.bargeInMs = voiceCall ? 220 : 320;
+    }
+
+    /**
+     * 4.4.1: hands this call's listening to the phone's own speech recognizer (Google / Samsung) for the rest of the
+     * call: the cloud couldn't write down what he said twice, the AI key was refused, or no mic source would open.
+     */
+    private void switchToPhoneEar(String why) {
+        if (!running || turnTaking) return;
+        if (!PhoneStt.available(ctx)) {
+            MicDoctor.log("Wanted the phone recognizer (" + why + ") but this phone has none");
+            ui.status("The phone has no speech recognizer to fall back on");
+            return;
+        }
+        MicDoctor.log("Call: switching to the phone's speech recognizer (" + why + ")");
+        turnTaking = true;
+        duplexOn = false;
+        Thread t = audioThread;
+        audioThread = null;
+        if (t != null) t.interrupt();
+        ui.status("Listening with the phone's speech recognizer");
+        main.postDelayed(() -> { if (running && !replying) listenOnce(); }, 700);   // after the mic loop has let go
+    }
+
+    /**
+     * 4.4.1: writes down one turn and answers it. The cloud (OpenAI / Gemini, or Vosk in Offline mode) goes first. If it
+     * fails, or comes back empty on audio that clearly had speech in it twice in a row, the same audio gets a second try
+     * with the offline Vosk model (if installed) and the phone's own recognizer (Android 13+). If nothing can write it
+     * down, the rest of the call listens with the phone's recognizer instead of going deaf.
+     */
+    private void handleTurn(short[] pcm, int gen, double noiseFloor) {
         java.util.function.Predicate<short[]> gate = speakerGate;
         if (gate != null && !gate.test(pcm)) {
-            main.post(() -> { ui.status("Not the enrolled voice, so I ignored it"); face.setMood(FaceView.LISTENING); });
+            MicDoctor.log("Turn ignored by voice lock");
+            main.post(() -> { ui.status("Not the enrolled voice, so I ignored it (voice lock)"); face.setMood(FaceView.LISTENING); });
             return;
         }
         touch();
-        String heard;
+        double db = Phantom.speechDb(pcm);
+        boolean energetic = db > -60 && db > noiseFloor + 8;
+        long ms = pcm.length * 1000L / TurnTaker.SAMPLE_RATE;
+        byte[] wav = AiClient.wav(pcm, TurnTaker.SAMPLE_RATE);
+        String heard = "";
+        String how = ai.offlineNow() ? "offline speech" : ai.gemini() ? "Gemini" : "OpenAI";
+        Exception err = null;
         try {
-            heard = ai.transcribe(AiClient.wav(pcm, TurnTaker.SAMPLE_RATE));
+            String t = ai.transcribe(wav);
+            heard = t == null ? "" : t.trim();
         } catch (Exception e) {
-            main.post(() -> ui.status("Couldn't hear that: " + e.getMessage()));
-            return;
+            err = e;
+        }
+        boolean cloudBad = err != null || (heard.isEmpty() && energetic);
+        MicDoctor.log(String.format(Locale.US, "Turn %d ms, loudest %.0f dBFS, floor %.0f: %s via %s", ms, db, noiseFloor,
+                err != null ? "error (" + MicDoctor.redact(String.valueOf(err.getMessage())) + ")" : heard.isEmpty() ? "no words" : "words", how));
+        if (cloudBad) cloudFails++; else if (!heard.isEmpty()) cloudFails = 0;
+        if (cloudBad && (err != null || cloudFails >= 2)) {
+            String alt = "";
+            if (!ai.offlineNow() && VoskModels.haveSpeech(ctx)) {
+                try { String t = ai.transcribeOffline(wav); alt = t == null ? "" : t.trim(); if (!alt.isEmpty()) how = "offline speech"; }
+                catch (Exception ignored) { }
+            }
+            if (alt.isEmpty()) {
+                main.post(() -> ui.status("Trying the phone's speech recognizer\u2026"));
+                String p = PhoneStt.transcribePcm(ctx, pcm, 8000);
+                if (p != null && !p.isEmpty()) { alt = p; how = "phone recognizer"; }
+            }
+            if (!alt.isEmpty()) {
+                heard = alt;
+                MicDoctor.log("Backup recognizer got it (" + how + ")");
+            } else if (energetic || err != null) {
+                String reason = err != null ? whyFailed(err) : "";
+                boolean keyProblem = err != null && keyOrNetworkProblem(err);
+                if (cloudFails >= 2 || keyProblem) {
+                    String sayIt = (keyProblem ? reason + " Meanwhile, " : "I'm having trouble writing down what you say, so ")
+                            + "I'm switching to the phone's speech recognizer. Say that again?";
+                    main.post(() -> { ui.heard("", "couldn't write it down"); ui.caption(name, sayIt); sayLocal(sayIt); switchToPhoneEar(keyProblem ? "AI key or internet problem" : "two empty transcripts"); });
+                } else {
+                    String r = reason;
+                    main.post(() -> { ui.heard("", "couldn't write it down"); ui.status("Couldn't write that down: " + r); face.setMood(FaceView.LISTENING); });
+                }
+                return;
+            }
         }
         if (gen != generation.get()) { carryOver = (carryOver + " " + heard).trim(); return; }
         if (!carryOver.isEmpty()) { heard = carryOver + " " + heard; carryOver = ""; }
-        if (heard.isEmpty() || Phantom.isPhantom(heard, pcm)) {
-            main.post(() -> { face.setMood(FaceView.LISTENING); ui.status("Listening. I didn't catch words, so I stayed quiet"); });
+        if (heard.isEmpty() || Phantom.isPhantom(heard, pcm, noiseFloor)) {
+            boolean empty = heard.isEmpty();
+            MicDoctor.log(empty ? "Turn had no words" : "Turn dropped as noise (near-silent audio, filler text)");
+            main.post(() -> { face.setMood(FaceView.LISTENING); ui.heard("", empty ? "sound, no words" : "background noise");
+                ui.status(energetic ? "I heard sound but no words. Try again a little closer" : "Listening. I didn't catch words, so I stayed quiet"); });
             return;
         }
+        String h = heard, hw = how;
+        main.post(() -> ui.heard(h, hw));
         ai.typedTurn = false;   // 4.3.1: spoken: no URLs in the reply
         answer(heard, gen);
+    }
+
+    /** 4.4.1: the AI key was refused, the account is out of credit, or there's no internet. */
+    static boolean keyOrNetworkProblem(Exception e) {
+        String m = e == null || e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.ROOT);
+        return m.startsWith("http 401") || m.startsWith("http 403") || m.contains("insufficient_quota") || m.contains("billing")
+                || m.contains("invalid_api_key") || m.contains("incorrect api key") || m.contains("api key not valid")
+                || e instanceof java.net.UnknownHostException || m.contains("unable to resolve host")
+                || m.contains("timeout") || m.contains("timed out") || m.contains("failed to connect");
     }
 
     /** Thinks about what was heard and says the answer, unless they kept talking. */
     private void answer(String heard, int gen) {
         String said = heard;
         main.post(() -> ui.caption("You", said));
+        // 4.4.1: "Hey Call_Vars, can you hear me?" gets an instant answer on the phone, no network needed.
+        if (WakeWord.asksCanYouHear(heard)) {
+            MicDoctor.log("Answered 'can you hear me' locally");
+            main.post(() -> { ui.caption(name, HEAR_YOU); sayLocal(HEAR_YOU); });
+            return;
+        }
         main.post(() -> face.setMood(FaceView.THINKING));
         main.postDelayed(() -> {
             if (gen == generation.get() && !replying && running) backchannel(FILLERS[rnd.nextInt(FILLERS.length)]);
@@ -725,10 +1018,10 @@ final class LiveConversation {
         String reply = ai.hasAttachments() ? "" : NativeEngine.solve(heard);
         if (reply.isEmpty() && ai.configured() && ResponseSpeed.stream) { answerStreaming(heard, gen); return; }
         if (reply.isEmpty()) {
-            if (!ai.configured()) reply = "I heard you say: " + heard + ". Add an AI key in Settings and I can really talk.";
+            if (!ai.configured()) reply = offlineOr(heard, "I heard you say: " + heard + ". Add an AI key in Settings, or restore your keys, and I can really talk.");
             else {
                 try { reply = ai.ask(heard); }
-                catch (Exception e) { reply = whyFailed(e); }
+                catch (Exception e) { reply = keyOrNetworkProblem(e) ? offlineOr(heard, whyFailed(e)) : whyFailed(e); }
             }
         }
         if (gen != generation.get()) { carryOver = heard; return; }
@@ -740,6 +1033,17 @@ final class LiveConversation {
             say(r);
             if (bye) main.postDelayed(this::stop, 4000);
         });
+    }
+
+    /** 4.4.1: when no AI key works, the on-device model (if downloaded) answers; otherwise the plain spoken message. */
+    private String offlineOr(String heard, String message) {
+        if (!ai.offlineModelReady()) return message;
+        try {
+            MicDoctor.log("Online AI unavailable; answering with the offline model");
+            return ai.askOfflineAnyway(heard);
+        } catch (Exception e) {
+            return message;
+        }
     }
 
     // ---- 3.9: streamed replies, spoken sentence by sentence ----
@@ -769,7 +1073,7 @@ final class LiveConversation {
         if (gen != generation.get()) { if (!started[0]) carryOver = heard; return; }
         String rest = buf.toString().trim();
         if (full == null && !started[0]) {
-            String sorry = whyFailed(err[0]);
+            String sorry = keyOrNetworkProblem(err[0]) ? offlineOr(heard, whyFailed(err[0])) : whyFailed(err[0]);
             main.post(() -> { ui.caption(name, sorry); say(sorry); });
             return;
         }
@@ -974,12 +1278,30 @@ final class LiveConversation {
             recognizer.setRecognitionListener(new RecognitionListener() {
                 @Override public void onReadyForSpeech(Bundle b) { face.setMood(FaceView.LISTENING); ui.status("Listening"); }
                 @Override public void onBeginningOfSpeech() {}
-                @Override public void onRmsChanged(float v) {}
+                @Override public void onRmsChanged(float v) { ui.micLevel(-62 + v * 4.5, -62, "Phone recognizer"); }   // 4.4.1 meter
                 @Override public void onBufferReceived(byte[] b) {}
                 @Override public void onEndOfSpeech() { face.nod(); face.setMood(FaceView.THINKING); }
                 @Override public void onError(int error) {
                     if (running && idleTooLong()) { stop(); return; }
-                    if (running && !replying) main.postDelayed(LiveConversation.this::listenOnce, 400);
+                    // 4.4.1: say what's wrong instead of retrying silently forever.
+                    boolean quiet = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
+                    if (!quiet) {
+                        recognizerErrors++;
+                        MicDoctor.log("Phone recognizer error " + error);
+                        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            ui.micProblem("The phone's speech recognizer isn't allowed to use the microphone. Allow the microphone for this app "
+                                    + "(and for the Google app on this phone), then call again.", true);
+                        } else if (recognizerErrors == 4) {
+                            ui.status("The phone's speech recognizer keeps failing (error " + error + "). Try Mic test in Settings");
+                        }
+                        // A busy or broken recognizer gets a fresh instance.
+                        if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_AUDIO) {
+                            try { recognizer.destroy(); } catch (Exception ignored) { }
+                            recognizer = null;
+                        }
+                    } else ui.status("Listening");
+                    long wait = quiet ? 300 : Math.min(3000, 400L * recognizerErrors);
+                    if (running && !replying) main.postDelayed(LiveConversation.this::listenOnce, wait);
                 }
                 @Override public void onPartialResults(Bundle b) { if (rnd.nextInt(4) == 0) face.nod(); }
                 @Override public void onEvent(int t, Bundle b) {}
@@ -987,6 +1309,8 @@ final class LiveConversation {
                     ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (r == null || r.isEmpty()) { listenOnce(); return; }
                     String heard = r.get(0);
+                    recognizerErrors = 0;
+                    ui.heard(heard, "phone recognizer");
                     softReply = false;
                     touch();
                     int gen = generation.incrementAndGet();
@@ -1001,6 +1325,7 @@ final class LiveConversation {
         // 3.9 Response speed: a hint to the recognizer (some phones ignore it).
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, (long) ResponseSpeed.silenceMs);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, (long) ResponseSpeed.silenceMs);
-        recognizer.startListening(i);
+        try { recognizer.startListening(i); }
+        catch (Exception e) { MicDoctor.log("Phone recognizer wouldn't start"); recognizer = null; if (running) main.postDelayed(this::listenOnce, 1500); }
     }
 }

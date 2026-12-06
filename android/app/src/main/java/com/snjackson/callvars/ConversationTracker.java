@@ -131,14 +131,9 @@ final class ConversationTracker {
 
     @SuppressLint("MissingPermission")
     private void loop() {
-        int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        AudioRecord rec;
-        try {
-            rec = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, RATE));
-            rec.startRecording();
-        } catch (Exception e) {
-            setLive("Microphone unavailable: " + e.getMessage());
+        AudioRecord rec = MicDoctor.callActive ? null : MicDoctor.open(MediaRecorder.AudioSource.VOICE_RECOGNITION);   // 4.4.1
+        if (rec == null && !MicDoctor.callActive) {
+            setLive("Microphone unavailable (another app may be using it)");
             a.runOnUiThread(this::stop);
             return;
         }
@@ -147,6 +142,16 @@ final class ConversationTracker {
         int len = 0, quietMs = 0, voicedMs = 0;
         try {
             while (running) {
+                // 4.4.1: a call owns the mic: let go of ours until it ends, then take it back.
+                if (MicDoctor.callActive) {
+                    if (rec != null) { MicDoctor.close(rec); rec = null; MicDoctor.log("Tracker paused its mic for a call"); setLive("Paused while you're on a call"); }
+                    try { Thread.sleep(250); } catch (InterruptedException ie) { break; }
+                    continue;
+                }
+                if (rec == null) {
+                    rec = MicDoctor.open(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION);
+                    if (rec == null) { try { Thread.sleep(500); } catch (InterruptedException ie) { break; } continue; }
+                }
                 int n = rec.read(frame, 0, frame.length);
                 if (n <= 0) continue;
                 // While she's talking (called on / speak up), don't transcribe her own voice.
@@ -173,8 +178,7 @@ final class ConversationTracker {
                 work.execute(() -> transcribe(pcm));
             }
         } finally {
-            try { rec.stop(); } catch (Exception ignored) { }
-            rec.release();
+            MicDoctor.close(rec);
         }
     }
 

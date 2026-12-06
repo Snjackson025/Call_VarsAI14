@@ -84,7 +84,7 @@ final class Whisper {
     /** TurnTaker tuned for quiet speech when the boost is on. */
     static void tune(TurnTaker t, boolean whisper) {
         if (!whisper) return;
-        t.speechAboveNoiseDb = 10;
-        t.minSpeechDb = -58;
+        t.speechAboveNoiseDb = 7;    // 4.4.1: the defaults are now 9 / -62, so the whisper tuning goes further
+        t.minSpeechDb = -66;
     }
 }

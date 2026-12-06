@@ -367,6 +367,21 @@ final class AiClient {
         return reply;
     }
 
+    /** 4.4.1: the Vosk offline speech model as a backup ear, even when Offline mode isn't on. Null if not installed. */
+    String transcribeOffline(byte[] wav) throws Exception {
+        Offline o = offline;
+        return o == null || !o.canTranscribe() ? null : o.transcribe(wav);
+    }
+
+    /** 4.4.1: the on-device model is downloaded (it can answer when no online key works). */
+    boolean offlineModelReady() { Offline o = offline; return o != null && o.modelReady(); }
+
+    /** 4.4.1: one answer from the on-device model, used when the online AI refuses the key or there's no internet. */
+    String askOfflineAnyway(String userText) throws Exception {
+        if (!offlineModelReady()) throw new Exception("No offline model");
+        return askOffline(userText, null);
+    }
+
     String transcribe(byte[] wav) throws Exception {
         if (offlineNow()) return offline.transcribe(wav);
         if (gemini()) return transcribeGemini(wav, "wav");

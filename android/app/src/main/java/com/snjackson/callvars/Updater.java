@@ -47,7 +47,7 @@ final class Updater {
     @SuppressWarnings("deprecation")
     private String legacyInstaller() { return a.getPackageManager().getInstallerPackageName(a.getPackageName()); }
 
-    static String version(Activity a) {
+    static String version(android.content.Context a) {
         try {
             return a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName;
         } catch (Exception e) {

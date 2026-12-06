@@ -17,18 +17,30 @@ final class Phantom {
             "[blank_audio]", "(silence)", "applause", "[applause]", "laughter", "*music*", "♪"
     };
 
-    static boolean isPhantom(String text, short[] pcm) {
+    static boolean isPhantom(String text, short[] pcm) { return isPhantom(text, pcm, -70); }
+
+    /**
+     * 4.4.1: only drops a turn when the audio was near-silent. Real speech (clear energy over the room's noise floor)
+     * with a non-empty transcript always gets through, even a short "okay", "yeah", "thank you" or "bye". Before,
+     * anything on the noise list quieter than -38 dBFS (a normal voice on a quiet phone mic) was thrown away.
+     */
+    static boolean isPhantom(String text, short[] pcm, double noiseFloorDb) {
+        if (text == null) return true;
         String t = text.trim().toLowerCase(Locale.ROOT).replaceAll("[\\s]+", " ");
-        String bare = t.replaceAll("[^a-z' ]", "").trim();
+        String bare = t.replaceAll("[^a-z0-9' ]", "").trim();
         if (bare.isEmpty()) return true;                       // only punctuation, music notes, brackets
-        if (t.startsWith("[") || t.startsWith("(") || t.startsWith("*")) return true;
-        if (t.contains("amara.org") || t.contains("subtitles by") || t.contains("thanks for watching")
-                || t.contains("thank you for watching")) return true;
+        double db = speechDb(pcm);
+        boolean nearSilent = db < -58 || db < noiseFloorDb + 6;
+        boolean loudAndClear = db > -45 && db > noiseFloorDb + 12;
+        // Bracketed sound tags ("[music]", "(silence)") are never words someone said.
+        if (t.matches("^[\\[\\(\\*][^\\]\\)\\*]*[\\]\\)\\*][.!]?$")) return true;
+        boolean credits = t.contains("amara.org") || t.contains("subtitles by") || t.contains("thanks for watching")
+                || t.contains("thank you for watching") || t.contains("please subscribe");
+        if (credits) return !loudAndClear;                     // classic Whisper hallucinations; real only if clearly spoken
         boolean noisePhrase = false;
         for (String n : NOISE) if (t.equals(n) || bare.equals(n.replaceAll("[^a-z' ]", "").trim())) { noisePhrase = true; break; }
-        if (!noisePhrase) return false;
-        // A real short "thank you" or "okay" is loud and clear; a phantom one comes from quiet audio.
-        return speechDb(pcm) < -38;
+        if (!noisePhrase) return false;                        // real words: never dropped
+        return nearSilent;
     }
 
     /** Loudness of the loudest half-second stretch, in dBFS. */

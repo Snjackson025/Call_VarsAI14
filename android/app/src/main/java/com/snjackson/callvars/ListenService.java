@@ -51,12 +51,18 @@ public final class ListenService extends Service {
     static final String ACTION_MUTE = "com.snjackson.callvars.LISTEN_MUTE";
     static final String EXTRA_WAKE = "callvars_wake", EXTRA_RESUME = "callvars_resume_listening";
     static final String PREF = "always_listening";
+    /** 4.4.1: listen for the wake phrase while the app is open on screen, even with Always listening off (default on). */
+    static final String PREF_IN_APP = "wake_in_app";
+    /** 4.4.1: the last wake phrase came with "can you hear me" (read once by the app). */
+    private static volatile boolean lastWakeHearMe;
+    static boolean consumeHearMe() { boolean h = lastWakeHearMe; lastWakeHearMe = false; return h; }
+    static boolean inAppWanted(Context c) { return prefs(c).getBoolean(PREF_IN_APP, true); }
     private static final String CHANNEL = "listening", CHANNEL_ALERT = "listening_alert";
     static final int NOTE = 4502, NOTE_TAP = 4503;
 
     static volatile WakeListener wakeListener;
     static volatile boolean running, muted;
-    /** Who needs the mic kept open: "coach", "live", "enroll". */
+    /** Who needs the mic kept open: "coach", "live", "enroll"; 4.4.1 "inapp" = the app is on screen (wake word, not a mic user). */
     static final Set<String> holds = ConcurrentHashMap.newKeySet();
     private static ListenService instance;
 
@@ -96,7 +102,7 @@ public final class ListenService extends Service {
         ListenService s = instance;
         if (s != null) {
             if (Looper.myLooper() == Looper.getMainLooper()) s.update(); else s.main.post(s::update);
-        } else if (on && "coach".equals(who)) {
+        } else if (on && ("coach".equals(who) || ("inapp".equals(who) && inAppWanted(c)))) {
             start(c);
         }
     }
@@ -125,6 +131,7 @@ public final class ListenService extends Service {
         if (ACTION_STOP.equals(action)) {
             prefs(this).edit().putBoolean(PREF, false).apply();
             holds.remove("coach");
+            if (holds.contains("inapp")) prefs(this).edit().putBoolean(PREF_IN_APP, false).apply();   // Stop means stop, in the app too
         } else if (ACTION_MUTE.equals(action)) {
             muted = !muted;
         }
@@ -150,11 +157,12 @@ public final class ListenService extends Service {
     /** Decides what to do now: wake-word listening, holding the mic for someone, or stopping. */
     void update() {
         boolean enabled = enabled(this);
-        boolean needed = enabled || holds.contains("coach");
+        boolean inApp = holds.contains("inapp") && inAppWanted(this);   // 4.4.1: the app is open on screen
+        boolean needed = enabled || inApp || holds.contains("coach");
         if (!needed || !micAllowed(this)) { shutdown(); return; }
-        boolean busy = false;
-        for (String h : holds) if (!"coach".equals(h)) busy = true;
-        boolean wake = enabled && !muted && !busy && !waitingForTap;
+        boolean busy = MicDoctor.callActive;
+        for (String h : holds) if (!"coach".equals(h) && !"inapp".equals(h)) busy = true;
+        boolean wake = (enabled || inApp) && !muted && !busy && !waitingForTap;
         if (wake) startWake(); else stopWake();
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) try { nm.notify(NOTE, notification()); } catch (Exception ignored) { }
@@ -213,48 +221,86 @@ public final class ListenService extends Service {
         SpeakerModel spk = VoiceLock.ready(this, true) ? VoskModels.speaker(this) : null;
         Recognizer rec = null;
         AudioRecord mic = null;
-        boolean fire = false, glassesMic = false;
+        boolean fire = false, glassesMic = false, hearMe = false, deaf = false;
         try {
             rec = new Recognizer(model, 16000f, WakeWord.grammar(phrase));
             if (spk != null) rec.setSpeakerModel(spk);
-            mic = VoiceLock.openMic();
+            // 4.4.1: the same source chain as calls (the source that worked last time first), skipping silent ones.
+            java.util.List<Integer> order = MicDoctor.order(this);
+            int pos = -1;
+            for (int k = 0; k < order.size() && mic == null; k++) { mic = MicDoctor.open(order.get(k)); if (mic != null) pos = k; }
             if (mic == null) {
+                MicDoctor.log("Wake word: microphone busy");
                 main.post(() -> setNote("The microphone is busy; trying again soon"));
                 Thread me = Thread.currentThread();
                 main.postDelayed(() -> { if (wakeThread == me) { wakeThread = null; update(); } }, 5000);
                 return;
             }
             glassesMic = Glasses.useForWake(this, mic);   // 3.9: listen through the glasses' microphone (opt-in)
-            mic.startRecording();
+            MicDoctor.log("Wake word listening (" + MicDoctor.name(order.get(pos)) + ", Vosk)");
+            MicDoctor.DeadCheck dead = new MicDoctor.DeadCheck(2500);
+            boolean remembered = false;
             short[] buf = new short[1600];
             Whisper boost = new Whisper(Whisper.on(this));   // 4.2: a whispered wake phrase works too
+            long firedAt = 0;
             while (wakeRunning && !Thread.currentThread().isInterrupted()) {
                 int n = mic.read(buf, 0, buf.length);
-                if (n < 0) break;
+                if (n < 0 || (!glassesMic && dead.feed(MicDoctor.db(buf, Math.max(n, 0)), Math.max(n, 0)))) {
+                    // A dead source: try the next one; when none gives sound, hand over to the phone's recognizer.
+                    MicDoctor.log("Wake word: " + MicDoctor.name(order.get(pos)) + (n < 0 ? " read error" : " silent") + "; switching");
+                    MicDoctor.close(mic);
+                    mic = null;
+                    for (int k = pos + 1; k < order.size() && mic == null; k++) { mic = MicDoctor.open(order.get(k)); if (mic != null) pos = k; }
+                    if (mic == null) { deaf = true; break; }
+                    dead = new MicDoctor.DeadCheck(2500);
+                    remembered = false;
+                    continue;
+                }
                 if (n == 0) continue;
+                if (dead.alive() && !remembered) { MicDoctor.remember(this, order.get(pos)); remembered = true; }
                 boost.process(buf, n);
-                if (rec.acceptWaveForm(buf, n)) {
-                    String res = rec.getResult();
+                boolean done = rec.acceptWaveForm(buf, n);
+                String res = done ? rec.getResult() : rec.getPartialResult();
+                if (firedAt > 0) {
+                    // 4.4.1: the phrase was heard; listen ~1.6 s more for "can you hear me" so she can answer it at once.
+                    if (WakeWord.isHearMe(res, phrase)) { hearMe = true; break; }
+                    if (System.currentTimeMillis() - firedAt > 1600) break;
+                    continue;
+                }
+                if (done) {
                     if (!WakeWord.matches(res, phrase)) continue;
                     if (spk != null && !VoiceLock.isActiveUser(this, VoiceLock.spk(res))) {
                         main.post(() -> setNote("Heard the wake phrase, but not " + VoiceLock.active(this) + "'s voice"));
                         continue;
                     }
                     fire = true;
-                    break;
-                } else if (spk == null && WakeWord.matches(rec.getPartialResult(), phrase)) {
+                    if (WakeWord.isHearMe(res, phrase)) { hearMe = true; break; }
+                    firedAt = System.currentTimeMillis();
+                } else if (spk == null && WakeWord.matches(res, phrase)) {
                     fire = true;
-                    break;
+                    if (WakeWord.isHearMe(res, phrase)) { hearMe = true; break; }
+                    firedAt = System.currentTimeMillis();
                 }
             }
+            if (fire && !hearMe && rec != null) { try { hearMe = WakeWord.isHearMe(rec.getFinalResult(), phrase); } catch (Throwable ignored) { } }
         } catch (Throwable t) {
+            MicDoctor.log("Wake word: offline model failed (" + t.getClass().getSimpleName() + "); using the phone's recognizer");
             main.post(() -> { if (wakeThread != null) { wakeThread = null; startFallback(); } });
         } finally {
-            if (mic != null) { try { mic.stop(); } catch (Exception ignored) { } mic.release(); }
+            if (mic != null) MicDoctor.close(mic);
             if (glassesMic) Glasses.releaseWake(this);
             if (rec != null) try { rec.close(); } catch (Throwable ignored) { }
         }
-        if (fire && wakeRunning) main.post(this::woke);
+        if (deaf && wakeRunning) {
+            MicDoctor.log("Wake word: every mic source silent for the offline model; using the phone's recognizer");
+            main.post(() -> { if (wakeThread != null) { wakeThread = null; startFallback(); } });
+            return;
+        }
+        if (fire && wakeRunning) {
+            lastWakeHearMe = hearMe;
+            MicDoctor.log("Wake phrase heard" + (hearMe ? " with 'can you hear me'" : ""));
+            main.post(this::woke);
+        }
     }
 
     /** Android's own recognizer, when the offline model isn't there (no voice lock in this mode). */
@@ -272,10 +318,20 @@ public final class ListenService extends Service {
             @Override public void onError(int error) {
                 listenAgain(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS ? 2000 : 300);
             }
-            @Override public void onPartialResults(Bundle b) { if (heard(b, phrase)) fallbackWoke(); }
-            @Override public void onResults(Bundle b) { if (heard(b, phrase)) fallbackWoke(); else listenAgain(200); }
+            @Override public void onPartialResults(Bundle b) { }   // 4.4.1: wait for the full result so "can you hear me" is in it
+            @Override public void onResults(Bundle b) {
+                if (heard(b, phrase)) { lastWakeHearMe = heardHearMe(b); MicDoctor.log("Wake phrase heard (phone recognizer)"); fallbackWoke(); }
+                else listenAgain(200);
+            }
         });
         listenAgain(0);
+    }
+
+    private static boolean heardHearMe(Bundle b) {
+        ArrayList<String> r = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (r == null) return false;
+        for (String s : r) if (WakeWord.asksCanYouHear(s)) return true;
+        return false;
     }
 
     private static boolean heard(Bundle b, String phrase) {
@@ -342,6 +398,8 @@ public final class ListenService extends Service {
         else if (holds.contains("enroll")) text = "Learning a voice";
         else if (!enabled && holds.contains("coach")) text = "Game coach can hear you while you play";
         else if (muted) text = "Muted. Tap Unmute to listen for \u201C" + phrase + "\u201D";
+        else if (!enabled && holds.contains("inapp")) text = "Listening for \u201C" + phrase + "\u201D while the app is open"
+                    + (fallback != null ? " · Android recognizer" : "");
         else text = "Listening for \u201C" + phrase + "\u201D" + (VoiceLock.ready(this, true) ? " (only " + VoiceLock.active(this) + ")" : "")
                     + (fallback != null ? " · Android recognizer" : "");
         if (!note.isEmpty()) text = text + " · " + note;

@@ -48,6 +48,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private boolean useVideo;
     private SelfView self;
     private TextView nameLabel, status, caption, youSaid;
+    // 4.4.1: live mic meter and what she heard, so a demo can see her hearing him.
+    private android.widget.ProgressBar micMeter;
+    private TextView micText, heardLine;
+    private LinearLayout micRow;
     private LinearLayout typeRow;
     private FrameLayout codePanel;
     private TextView codeText, codeTitle;
@@ -138,6 +142,29 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         bottom.setPadding(dp(16), dp(40), dp(16), dp(18));
         bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                 new int[]{0xCC000000, 0x00000000}));
+
+        // 4.4.1: mic level meter + Mic test button, and a "Heard: ..." line.
+        micRow = new LinearLayout(this);
+        micRow.setGravity(Gravity.CENTER_VERTICAL);
+        micMeter = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        micMeter.setMax(100);
+        micMeter.setVisibility(View.GONE);
+        micRow.addView(micMeter, new LinearLayout.LayoutParams(0, dp(14), 1f));
+        micText = text(12, false);
+        micText.setAlpha(0.85f);
+        micText.setPadding(dp(8), 0, dp(8), 0);
+        micRow.addView(micText);
+        Button micTest = pill("\uD83C\uDFA4 Mic test", 0x55FFFFFF);
+        micTest.setTextSize(12);
+        micTest.setOnClickListener(v -> MicTest.show(this, ai, live));
+        micRow.addView(micTest, new LinearLayout.LayoutParams(-2, dp(34)));
+        bottom.addView(micRow, new LinearLayout.LayoutParams(-1, -2));
+        heardLine = text(14, false);
+        heardLine.setGravity(Gravity.CENTER);
+        heardLine.setTextColor(0xFFB9F6CA);
+        heardLine.setPadding(0, dp(4), 0, 0);
+        heardLine.setVisibility(View.GONE);
+        bottom.addView(heardLine);
 
         youSaid = text(14, false);
         youSaid.setGravity(Gravity.CENTER);
@@ -257,6 +284,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         ListenService.wakeListener = wakeHook;
         if (ListenService.enabled(this)) ListenService.start(this);
         if (saved == null) handleLaunch(getIntent());
+        // 4.4.1: keep the key backup current, and offer Restore my keys when the key store is empty.
+        KeyVault.init(this);
+        if (saved == null) root.postDelayed(() -> { if (!isFinishing()) KeyVault.offerRestoreAtStart(this, this::recreate); }, 1200);
     }
 
     @Override
@@ -304,15 +334,21 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         }
         if (live.isRunning()) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-            beginCall(wake ? "Yes?" : "Hi, what can I do for you?", wake ? Listening.wakeIdle(this) : 0);
+            beginCall(wake ? wakeGreeting() : "Hi, what can I do for you?", wake ? Listening.wakeIdle(this) : 0);
         else toggle();
+    }
+
+    /** 4.4.1: "Hey Call_Vars, can you hear me?" gets "Yes, I hear you loud and clear." at once, on the phone, no network. */
+    private String wakeGreeting() {
+        return ListenService.consumeHearMe() ? LiveConversation.LOCAL + LiveConversation.HEAR_YOU : "Yes?";
     }
 
     /** ListenService heard the wake phrase. Starts the conversation in place, even with another app in front. */
     private boolean onWake() {
         if (live == null || isFinishing() || isDestroyed()) return false;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false;
-        if (!live.isRunning()) beginCall("Yes?", Listening.wakeIdle(this));
+        if (!live.isRunning()) beginCall(wakeGreeting(), Listening.wakeIdle(this));
+        else if (ListenService.consumeHearMe()) live.typed("Can you hear me?");
         return true;
     }
 
@@ -322,8 +358,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         if (resumed && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && !features.cameraBusy()) self.start();
         live.setVoice(prefs.getString("voice", ""), prefs.getFloat("rate", 1.0f));
         callStartIndex = transcript.length();
+        if (heardLine != null) { heardLine.setText(""); heardLine.setVisibility(View.GONE); }
         live.setAutoEnd(autoEndMs);
         live.start(greeting);
+        if (!live.isRunning()) { ListenService.hold(this, "live", false); return; }   // 4.4.1: mic permission off: start() explained why
         setVolumeControlStream(android.media.AudioManager.STREAM_VOICE_CALL);   // 4.2.2
         setRoundColor(callButton, 0xFFFF3B30);
         callButton.setText("End");
@@ -713,6 +751,21 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         note(form, "No internet? Offline mode can answer with a small AI on the phone.");
         form.addView(Ui.buttonRow(this, Ui.pill(this, "Offline mode", 0xFF2D7FF9, v -> features.offline.page())));
 
+        // 4.4.1: keys backup / restore / import, mic test and diagnostics.
+        KeyVault.settingsSection(this, form, () -> { dlg.dismiss(); recreate(); });
+        header(form, "Microphone and diagnostics");
+        note(form, "If she isn't hearing you: Mic test records 3 seconds, plays it back, writes it down, and shows which microphone "
+                + "and recognizer worked. Copy diagnostics copies a report with no keys in it, to paste wherever you get help.");
+        form.addView(Ui.buttonRow(this,
+                Ui.pill(this, "Mic test", 0xFF34C759, v -> MicTest.show(this, ai, live)),
+                Ui.pill(this, "Copy diagnostics", 0xFF8E8E93, v -> MicTest.copyDiagnostics(this))));
+        android.widget.Switch inAppWake = toggleRow(form, "Hear \u201C" + WakeWord.phrase(prefs) + "\u201D while the app is open", ListenService.inAppWanted(this));
+        inAppWake.setOnCheckedChangeListener((b, on) -> {
+            prefs.edit().putBoolean(ListenService.PREF_IN_APP, on).apply();
+            ListenService.hold(this, "inapp", on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
+        });
+        note(form, "Works without Always listening. Android shows a microphone notification while it listens.");
+
         // Accounts
         header(form, "Accounts");
         EditText gh = field(form, "GitHub token", prefs.getString("github_token", ""), true);
@@ -962,6 +1015,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (KeyVault.onActivityResult(this, request, result, data, this::recreate)) return;   // 4.4.1 key backup / restore / import
         if (features != null && features.onActivityResult(request, result, data)) return;
         if (result == RESULT_OK && data != null && request >= ADD_IMAGE && request <= ADD_FILE) { handleShared(request, data); return; }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
@@ -1039,6 +1093,42 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     }
 
     private final Runnable clearYou = () -> youSaid.setText("");
+
+    // ---------- 4.4.1: mic meter, "Heard:", mic problems ----------
+
+    @Override
+    public void micLevel(double db, double floorDb, String source) {
+        runOnUiThread(() -> {
+            if (micMeter == null) return;
+            boolean on = live != null && live.isRunning() && db > -119;
+            micMeter.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (!on) { micText.setText(""); return; }
+            micMeter.setProgress((int) Math.max(0, Math.min(100, (db + 70) * 100 / 70)));
+            String word = db < floorDb + 6 ? "quiet" : db < -45 ? "soft voice" : "hearing you";
+            micText.setText(String.format(java.util.Locale.US, "Mic: %s \u00B7 %s", source == null || source.isEmpty() ? "on" : source, word));
+        });
+    }
+
+    @Override
+    public void heard(String text, String how) {
+        runOnUiThread(() -> {
+            if (heardLine == null) return;
+            heardLine.setVisibility(View.VISIBLE);
+            heardLine.setText(text == null || text.isEmpty() ? "Heard: (" + how + ")" : "Heard: \u201C" + text + "\u201D  \u00B7 " + how);
+        });
+    }
+
+    @Override
+    public void micProblem(String message, boolean offerSettings) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Microphone").setMessage(message)
+                    .setNegativeButton("OK", null)
+                    .setNeutralButton("Mic test", (d, w) -> MicTest.show(this, ai, live));
+            if (offerSettings) b.setPositiveButton("App settings", (d, w) -> openAppSettings());
+            b.show();
+        });
+    }
 
     @Override
     public void liveCaption(String text) {
@@ -1736,12 +1826,16 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         super.onPause();
         resumed = false;
         self.stop();
+        ListenService.hold(this, "inapp", false);   // 4.4.1: the in-app wake word stops when the app leaves the screen
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
+        // 4.4.1: listen for "Hey Call Vars" while the app is on screen (Settings > Microphone can turn this off).
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && ListenService.inAppWanted(this))
+            ListenService.hold(this, "inapp", true);
         if (refreshPermissions != null) refreshPermissions.run();
         if (PermissionCenter.reviewRefresh != null) PermissionCenter.reviewRefresh.run();
         if (live != null && live.isRunning() && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
