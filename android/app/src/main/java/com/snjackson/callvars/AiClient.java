@@ -382,19 +382,162 @@ final class AiClient {
         return askOffline(userText, null);
     }
 
+    /** 4.4.2: a vocabulary hint for the recognizer, so the assistant's made-up name comes out right. */
+    static final String STT_HINT = "Call Vars, Call_VarsAI14.";
+    static final String STT_INSTRUCTION = "Transcribe the speech in this audio verbatim, in English. It is one person talking to a "
+            + "voice assistant named Call Vars (also written Call_VarsAI14). Write exactly the words spoken, including short "
+            + "replies like yes, okay or thank you. Return only the words, with no quotes, labels, timestamps, translation or "
+            + "commentary. If there is no speech at all, return an empty response.";
+    /** 4.4.2: which model wrote down the last call turn ("gpt-4o-mini-transcribe", "whisper-1", "gemini-2.5-flash"). */
+    volatile String lastSttModel = "";
+
+    /** For Copy diagnostics: what an OpenAI-compatible setup uses to write down speech. */
+    static String sttLabel(String chatUrl) {
+        return chatUrl != null && chatUrl.contains("api.openai.com")
+                ? "OpenAI gpt-4o-mini-transcribe (whisper-1 as backup), language en, name hint"
+                : "OpenAI-compatible service, whisper-1, language en, name hint";
+    }
+
+    /**
+     * Writes down one spoken turn (16 kHz mono 16-bit WAV) in English. Calls, Mic test and the tracker use this; shared
+     * audio files use {@link #transcribeFile}, which doesn't force English.
+     */
     String transcribe(byte[] wav) throws Exception {
-        if (offlineNow()) return offline.transcribe(wav);
-        if (gemini()) return transcribeGemini(wav, "wav");
-        return transcribeFile(wav, "turn.wav", "audio/wav");
+        if (offlineNow()) { lastSttModel = "Vosk"; return offline.transcribe(wav); }
+        if (gemini()) return transcribeGeminiSpeech(wav);
+        return transcribeOpenAiSpeech(wav);
+    }
+
+    /**
+     * 4.4.2 OpenAI: gpt-4o-mini-transcribe on api.openai.com (better than whisper-1 on quiet, noisy phone audio and far
+     * less prone to inventing words), with language=en and the name hint. If it errors (other than a key / network
+     * problem) or writes nothing, whisper-1 gets the same audio. Other OpenAI-compatible services keep their model.
+     */
+    String transcribeOpenAiSpeech(byte[] wav) throws Exception {
+        boolean official = chatUrl != null && chatUrl.contains("api.openai.com");
+        String first = official && "whisper-1".equals(sttModel) ? "gpt-4o-mini-transcribe" : sttModel;
+        if (!"whisper-1".equals(first)) {
+            try {
+                String t = openAiTranscription(wav, "turn.wav", "audio/wav", first, true);
+                lastSttModel = first;
+                if (!t.isEmpty()) return t;
+                MicDoctor.log("Speech-to-text: " + first + " wrote nothing; asking whisper-1 too");
+            } catch (Exception e) {
+                if (LiveConversation.keyOrNetworkProblem(e)) throw e;
+                MicDoctor.sttError(first, e);
+            }
+        }
+        String t = openAiTranscription(wav, "turn.wav", "audio/wav", "whisper-1", true);
+        lastSttModel = "whisper-1";
+        return t;
+    }
+
+    private String openAiTranscription(byte[] data, String filename, String mime, String modelName, boolean english) throws Exception {
+        String url = chatUrl.contains("/chat/completions")
+                ? chatUrl.replace("/chat/completions", "/audio/transcriptions")
+                : chatUrl;
+        String boundary = "----callvars" + System.nanoTime();
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        StringBuilder head = new StringBuilder();
+        java.util.function.BiConsumer<String, String> field = (k, v) -> head.append("--").append(boundary)
+                .append("\r\nContent-Disposition: form-data; name=\"").append(k).append("\"\r\n\r\n").append(v).append("\r\n");
+        field.accept("model", modelName);
+        field.accept("response_format", "json");
+        field.accept("temperature", "0");
+        if (english) { field.accept("language", "en"); field.accept("prompt", STT_HINT); }
+        head.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"file\"; filename=\"").append(filename)
+                .append("\"\r\nContent-Type: ").append(mime).append("\r\n\r\n");
+        b.write(head.toString().getBytes(StandardCharsets.UTF_8));
+        b.write(data);
+        b.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        String response = post(url, "multipart/form-data; boundary=" + boundary, b.toByteArray());
+        return new JSONObject(response).optString("text", "").trim();
+    }
+
+    /**
+     * 4.4.2 Gemini: the audio goes inline as audio/wav to Gemini's own generateContent API with a verbatim-English
+     * instruction (and thinking off on Flash, so it's quick). If that call fails for a reason other than the key or the
+     * network, the OpenAI-compatible endpoint gets the same audio.
+     */
+    String transcribeGeminiSpeech(byte[] wav) throws Exception {
+        String m = geminiSttModel == null || geminiSttModel.trim().isEmpty() ? model : geminiSttModel.trim();
+        try {
+            String t = geminiNative(wav, "audio/wav", m);
+            lastSttModel = m;
+            return t;
+        } catch (Exception e) {
+            if (LiveConversation.keyOrNetworkProblem(e)) throw e;
+            MicDoctor.sttError("Gemini " + m, e);
+        }
+        lastSttModel = m + " (OpenAI-compatible)";
+        return transcribeGemini(wav, "wav", true);
+    }
+
+    private String geminiNative(byte[] audio, String mime, String modelName) throws Exception {
+        String name = modelName.startsWith("models/") ? modelName.substring(7) : modelName;
+        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + java.net.URLEncoder.encode(name, "UTF-8") + ":generateContent";
+        JSONArray parts = new JSONArray()
+                .put(new JSONObject().put("text", STT_INSTRUCTION))
+                .put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", mime)
+                        .put("data", android.util.Base64.encodeToString(audio, android.util.Base64.NO_WRAP))));
+        JSONObject gen = new JSONObject().put("temperature", 0);
+        String low = name.toLowerCase(java.util.Locale.ROOT);
+        if (low.contains("flash") && (low.contains("2.5") || low.contains("2.0"))) gen.put("thinkingConfig", new JSONObject().put("thinkingBudget", 0));
+        JSONObject body = new JSONObject().put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", parts)))
+                .put("generationConfig", gen);
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(60000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("x-goog-api-key", key == null ? "" : key.trim());
+        try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (in != null) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+        }
+        String text = out.toString("UTF-8");
+        if (code >= 400) throw new Exception("HTTP " + code + ": " + (text.length() > 200 ? text.substring(0, 200) : text));
+        JSONArray cands = new JSONObject(text).optJSONArray("candidates");
+        if (cands == null || cands.length() == 0) return "";
+        JSONObject content = cands.getJSONObject(0).optJSONObject("content");
+        JSONArray ps = content == null ? null : content.optJSONArray("parts");
+        StringBuilder sb = new StringBuilder();
+        if (ps != null) for (int i = 0; i < ps.length(); i++) {
+            JSONObject p = ps.getJSONObject(i);
+            if (p.optBoolean("thought", false)) continue;
+            sb.append(p.optString("text", ""));
+        }
+        return cleanTranscript(sb.toString());
+    }
+
+    /** Strips what chat models wrap around a transcript ("Transcript:", quotes, "(no speech)"). */
+    static String cleanTranscript(String raw) {
+        String t = raw == null ? "" : raw.trim();
+        t = t.replaceFirst("(?is)^(here(?: is|'s) (?:the |a )?(?:verbatim )?transcri(?:pt|ption)(?: of the audio)?\\s*[:.]|transcri(?:pt|ption)\\s*:)\\s*", "");
+        t = t.trim();
+        if (t.length() >= 2 && (t.startsWith("\"") && t.endsWith("\"") || t.startsWith("\u201C") && t.endsWith("\u201D")))
+            t = t.substring(1, t.length() - 1).trim();
+        String low = t.toLowerCase(java.util.Locale.ROOT);
+        if (low.matches("^[\\[(]?(no speech|silence|empty|inaudible|no audio|blank)[^a-z]*[\\])]?\\.?$") || low.equals("[no speech]")) return "";
+        return t;
     }
 
     /**
      * 4.3 Gemini: there is no /audio/transcriptions on Gemini's OpenAI endpoint, so the turn's audio goes to chat as
-     * input_audio with a strict "write down exactly what was said" instruction.
+     * input_audio with a strict "write down exactly what was said" instruction. 4.4.2: the backup for Gemini's own API.
      */
-    String transcribeGemini(byte[] audio, String format) throws Exception {
+    String transcribeGemini(byte[] audio, String format) throws Exception { return transcribeGemini(audio, format, false); }
+
+    String transcribeGemini(byte[] audio, String format, boolean english) throws Exception {
         JSONArray content = new JSONArray()
-                .put(new JSONObject().put("type", "text").put("text",
+                .put(new JSONObject().put("type", "text").put("text", english ? STT_INSTRUCTION :
                         "Transcribe this audio exactly as spoken, in the language spoken. Return only the words, with no "
                         + "quotes, labels, timestamps or commentary. If there is no speech, return an empty response."))
                 .put(new JSONObject().put("type", "input_audio").put("input_audio", new JSONObject()
@@ -404,10 +547,15 @@ final class AiClient {
                 .put("messages", messages).put("temperature", 0);
         JSONObject m = new JSONObject(post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)))
                 .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
-        String t = m.isNull("content") ? "" : m.optString("content", "").trim();
-        String low = t.toLowerCase(java.util.Locale.ROOT);
-        if (low.matches("^\\(?(no speech|silence|empty|inaudible)[^a-z]*\\)?\\.?$") || low.equals("[no speech]")) return "";
-        return t;
+        Object c = m.opt("content");
+        String t;
+        if (c instanceof JSONArray) {   // some compatible servers answer with content parts
+            StringBuilder sb = new StringBuilder();
+            JSONArray arr = (JSONArray) c;
+            for (int i = 0; i < arr.length(); i++) { JSONObject p = arr.optJSONObject(i); if (p != null) sb.append(p.optString("text", "")); }
+            t = sb.toString();
+        } else t = m.isNull("content") ? "" : m.optString("content", "");
+        return cleanTranscript(t);
     }
 
     String transcribeFile(byte[] data, String filename, String mime) throws Exception {
@@ -419,19 +567,7 @@ final class AiClient {
                     : m.contains("/") ? m.substring(m.indexOf('/') + 1) : "mp3";
             return transcribeGemini(data, fmt);
         }
-        String url = chatUrl.contains("/chat/completions")
-                ? chatUrl.replace("/chat/completions", "/audio/transcriptions")
-                : chatUrl;
-        String boundary = "----callvars" + System.nanoTime();
-        ByteArrayOutputStream b = new ByteArrayOutputStream();
-        String head = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n" + sttModel + "\r\n"
-                + "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + filename + "\"\r\n"
-                + "Content-Type: " + mime + "\r\n\r\n";
-        b.write(head.getBytes(StandardCharsets.UTF_8));
-        b.write(data);
-        b.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-        String response = post(url, "multipart/form-data; boundary=" + boundary, b.toByteArray());
-        return new JSONObject(response).optString("text", "").trim();
+        return openAiTranscription(data, filename, mime, sttModel, false);
     }
 
     /** Draws an image (OpenAI-compatible /images/generations). Returns PNG bytes. */
@@ -518,15 +654,6 @@ final class AiClient {
         }
     }
 
-    static byte[] wav(short[] pcm, int rate) {
-        int bytes = pcm.length * 2;
-        byte[] out = new byte[44 + bytes];
-        java.nio.ByteBuffer bb = java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        bb.put("RIFF".getBytes()).putInt(36 + bytes).put("WAVE".getBytes())
-          .put("fmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) 1).putInt(rate)
-          .putInt(rate * 2).putShort((short) 2).putShort((short) 16)
-          .put("data".getBytes()).putInt(bytes);
-        for (short s : pcm) bb.putShort(s);
-        return out;
-    }
+    /** 16 kHz-style mono WAV; 4.4.2: built by SttAudio from the real rate (callers pass what they recorded at). */
+    static byte[] wav(short[] pcm, int rate) { return SttAudio.wav(pcm, rate, 1); }
 }

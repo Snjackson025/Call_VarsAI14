@@ -76,6 +76,25 @@ final class WakeWord {
         return t;
     }
 
+    private static final java.util.Set<String> CALL_LIKE = new java.util.HashSet<>(java.util.Arrays.asList(
+            "call", "carl", "cole", "coal", "cold", "cal", "kohl", "paul", "called", "kyle", "cool", "col", "calls"));
+    private static final java.util.Set<String> VARS_LIKE = new java.util.HashSet<>(java.util.Arrays.asList(
+            "vars", "bars", "cars", "mars", "stars", "vas", "var", "bar", "far", "cards", "verse", "fars", "bards", "vards", "vers", "varsai14", "varsai"));
+
+    /**
+     * 4.4.2: on noisy audio recognizers split or bend the name ("cole bars", "call the vars", "call vars ai fourteen").
+     * Matches a call-like word followed (within one word) by a vars-like word.
+     */
+    static boolean nameNearby(String normText) {
+        String[] tk = normText.split(" ");
+        for (int i = 0; i + 1 < tk.length; i++) {
+            if (!CALL_LIKE.contains(tk[i])) continue;
+            if (VARS_LIKE.contains(tk[i + 1]) || (i + 2 < tk.length && VARS_LIKE.contains(tk[i + 2]))) return true;
+        }
+        for (String t : tk) if (t.startsWith("callvars")) return true;   // "Call_VarsAI14" written as one word
+        return false;
+    }
+
     /** 4.4.1: "can you hear me?" and its cousins (the demo question). */
     static boolean asksCanYouHear(String text) {
         String t = norm(text);
@@ -109,6 +128,7 @@ final class WakeWord {
         if (h.contains(p)) return true;
         // 4.4.1: the name with or without "hey", and its sound-alikes ("Hey Carl Vars", "hey call bars", "Call Vars").
         String core = stripGreeting(p);
+        if (isDefaultFamily(p) && nameNearby(h)) return true;
         if (isDefaultFamily(p)) {
             for (String alike : NAME_ALIKES) {
                 if (h.contains("hey " + alike) || h.contains("hi " + alike) || h.contains("okay " + alike)) return true;

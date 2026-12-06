@@ -50,7 +50,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private TextView nameLabel, status, caption, youSaid;
     // 4.4.1: live mic meter and what she heard, so a demo can see her hearing him.
     private android.widget.ProgressBar micMeter;
-    private TextView micText, heardLine;
+    private TextView micText, heardLine, sttLine;
     private LinearLayout micRow;
     private LinearLayout typeRow;
     private FrameLayout codePanel;
@@ -158,6 +158,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         micTest.setTextSize(12);
         micTest.setOnClickListener(v -> MicTest.show(this, ai, live));
         micRow.addView(micTest, new LinearLayout.LayoutParams(-2, dp(34)));
+        // 4.4.2: plays the exact audio the recognizer got for the last turn.
+        Button playHeard = pill("\u25B6 Heard", 0x55FFFFFF);
+        playHeard.setTextSize(12);
+        playHeard.setOnClickListener(v -> MicTest.playLast(this, live, null));
+        micRow.addView(playHeard, new LinearLayout.LayoutParams(-2, dp(34)));
         bottom.addView(micRow, new LinearLayout.LayoutParams(-1, -2));
         heardLine = text(14, false);
         heardLine.setGravity(Gravity.CENTER);
@@ -165,6 +170,13 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         heardLine.setPadding(0, dp(4), 0, 0);
         heardLine.setVisibility(View.GONE);
         bottom.addView(heardLine);
+        // 4.4.2: recognizer, audio rate / length / peak, and any error for the last turn.
+        sttLine = text(11, false);
+        sttLine.setGravity(Gravity.CENTER);
+        sttLine.setAlpha(0.7f);
+        sttLine.setVisibility(View.GONE);
+        sttLine.setOnClickListener(v -> MicTest.copyDiagnostics(this));
+        bottom.addView(sttLine);
 
         youSaid = text(14, false);
         youSaid.setGravity(Gravity.CENTER);
@@ -759,6 +771,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         form.addView(Ui.buttonRow(this,
                 Ui.pill(this, "Mic test", 0xFF34C759, v -> MicTest.show(this, ai, live)),
                 Ui.pill(this, "Copy diagnostics", 0xFF8E8E93, v -> MicTest.copyDiagnostics(this))));
+        form.addView(Ui.buttonRow(this, Ui.pill(this, "\u25B6 Play what she heard", 0xFF5856D6, v -> MicTest.playLast(this, live, null))));
         android.widget.Switch inAppWake = toggleRow(form, "Hear \u201C" + WakeWord.phrase(prefs) + "\u201D while the app is open", ListenService.inAppWanted(this));
         inAppWake.setOnCheckedChangeListener((b, on) -> {
             prefs.edit().putBoolean(ListenService.PREF_IN_APP, on).apply();
@@ -1115,6 +1128,15 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             if (heardLine == null) return;
             heardLine.setVisibility(View.VISIBLE);
             heardLine.setText(text == null || text.isEmpty() ? "Heard: (" + how + ")" : "Heard: \u201C" + text + "\u201D  \u00B7 " + how);
+        });
+    }
+
+    @Override
+    public void sttInfo(String line) {
+        runOnUiThread(() -> {
+            if (sttLine == null) return;
+            sttLine.setVisibility(line == null || line.isEmpty() ? View.GONE : View.VISIBLE);
+            sttLine.setText(line);
         });
     }
 

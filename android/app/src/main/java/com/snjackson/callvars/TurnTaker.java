@@ -19,6 +19,8 @@ final class TurnTaker {
     double speechAboveNoiseDb = 9, bargeInExtraDb = 10, minSpeechDb = -62.0;
     /** The floor used for decisions never goes below this, so a mic that hands digital silence between words doesn't make every tick "speech". */
     double floorMinDb = -72;
+    /** 4.4.2: audio kept from before speech starts, so recognizers get the whole first word. */
+    int preRollMs = 400;
 
     private double level = -90, noise = -60, echo = -60;
     private final double[] minWin = new double[150];   // 4.4.1: ~3 s of frame levels (20 ms frames)
@@ -70,7 +72,7 @@ final class TurnTaker {
         }
         boolean veryLoud = loud && agentMs >= 400 && level > Math.max(echo, floor) + bargeInExtraDb;
 
-        int keep = SAMPLE_RATE * 3 / 10;
+        int keep = SAMPLE_RATE * preRollMs / 1000;   // 4.4.2: 400 ms (was 300) so the first syllable is never clipped
         int newLen = Math.min(keep, preRoll.length + n);
         short[] pr = new short[newLen];
         int fromS = Math.min(n, newLen), fromOld = newLen - fromS;

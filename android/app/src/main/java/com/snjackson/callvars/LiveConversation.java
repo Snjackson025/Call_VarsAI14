@@ -41,6 +41,8 @@ final class LiveConversation {
         default void micLevel(double db, double floorDb, String source) {}
         /** 4.4.1: what she heard you say, and which recognizer wrote it down ("" text = heard sound but no words). */
         default void heard(String text, String how) {}
+        /** 4.4.2: what the recognizer got: which one, audio rate / length / peak, and any error (redacted). */
+        default void sttInfo(String line) {}
         /** 4.4.1: the microphone can't be used (permission off, busy, silent); offerSettings shows an App settings button. */
         default void micProblem(String message, boolean offerSettings) {}
     }
@@ -687,6 +689,12 @@ final class LiveConversation {
         audioThread.start();
     }
 
+    /** 4.4.2: the source and its real format ("Main mic 48000 Hz mono → 16000 Hz mono"). */
+    private volatile String micFormat = "";
+
+    /** 4.4.2: the call ignores the mic for ms (while "Play what she heard" plays on the speaker). */
+    void holdEarFor(long ms) { echoUntil = Math.max(echoUntil, System.currentTimeMillis() + ms); }
+
     /** 4.4.1: the source in use right now ("" when none). */
     String micSource() { return micSource; }
 
@@ -731,7 +739,8 @@ final class LiveConversation {
         }
         String srcName = MicDoctor.name(source);
         micSource = srcName;
-        MicDoctor.log("Call mic: trying " + srcName);
+        micFormat = srcName + " " + MicDoctor.format(rec);
+        MicDoctor.log("Call mic: trying " + srcName + " (" + MicDoctor.format(rec) + ")");
         MicDoctor.DeadCheck dead = new MicDoctor.DeadCheck(2000);
         TurnTaker turns = new TurnTaker();
         Whisper boost = new Whisper(Whisper.on(ctx));   // 4.2: hear whispers
@@ -741,7 +750,7 @@ final class LiveConversation {
         long lastMeter = 0, audibleAt = System.currentTimeMillis();
         try {
             while (running && duplexOn && !Thread.currentThread().isInterrupted()) {
-                int n = rec.read(frame, 0, frame.length);
+                int n = MicDoctor.read(rec, frame, 0, frame.length);   // 4.4.2: always 16 kHz mono, whatever the mic really records at
                 if (n == 0) continue;
                 double raw = n > 0 ? MicDoctor.db(frame, n) : -120;
                 boolean sourceFailed = n < 0;
@@ -789,6 +798,8 @@ final class LiveConversation {
                     }
                     srcName = MicDoctor.name(source);
                     micSource = srcName;
+                    micFormat = srcName + " " + MicDoctor.format(rec);
+                    MicDoctor.log("Call mic: now " + srcName + " (" + MicDoctor.format(rec) + ")");
                     tuneBargeIn(turns, source);
                     dead = new MicDoctor.DeadCheck(2000);
                     remembered = false;
@@ -926,7 +937,12 @@ final class LiveConversation {
         double db = Phantom.speechDb(pcm);
         boolean energetic = db > -60 && db > noiseFloor + 8;
         long ms = pcm.length * 1000L / TurnTaker.SAMPLE_RATE;
-        byte[] wav = AiClient.wav(pcm, TurnTaker.SAMPLE_RATE);
+        // 4.4.2: level-fix the turn (quiet raw Samsung audio peaks near -35 dBFS) to about -3 dBFS peak, never clipped,
+        // and build the WAV header from the real values: 16 kHz, mono, 16-bit. Decisions about noise use the raw audio.
+        SttAudio.Prepared prep = SttAudio.prepare(pcm);
+        short[] clean = prep.pcm;
+        byte[] wav = SttAudio.wav(clean, SttAudio.RATE, 1);
+        SttAudio.Heard sent = SttAudio.remember("call", prep, micFormat);
         String heard = "";
         String how = ai.offlineNow() ? "offline speech" : ai.gemini() ? "Gemini" : "OpenAI";
         Exception err = null;
@@ -935,24 +951,34 @@ final class LiveConversation {
             heard = t == null ? "" : t.trim();
         } catch (Exception e) {
             err = e;
+            MicDoctor.sttError(how, e);
         }
+        String model = ai.lastSttModel;
+        sent.recognizer = how + (model == null || model.isEmpty() || ai.offlineNow() ? "" : " " + model);
+        sent.error = err == null ? "" : MicDoctor.redact(String.valueOf(err.getMessage() == null ? err.getClass().getSimpleName() : err.getMessage()));
+        if (sent.error.length() > 160) sent.error = sent.error.substring(0, 160) + "\u2026";
+        sent.words = !heard.isEmpty();
         boolean cloudBad = err != null || (heard.isEmpty() && energetic);
-        MicDoctor.log(String.format(Locale.US, "Turn %d ms, loudest %.0f dBFS, floor %.0f: %s via %s", ms, db, noiseFloor,
-                err != null ? "error (" + MicDoctor.redact(String.valueOf(err.getMessage())) + ")" : heard.isEmpty() ? "no words" : "words", how));
+        MicDoctor.log(String.format(Locale.US, "Turn %d ms, loudest %.0f dBFS, floor %.0f, sent peak %.0f dBFS (gain %+.0f dB): %s via %s", ms, db, noiseFloor,
+                prep.peakDb, prep.gainDb, err != null ? "error (" + MicDoctor.redact(String.valueOf(err.getMessage())) + ")" : heard.isEmpty() ? "no words" : "words", sent.recognizer));
+        { String info = sent.line(); main.post(() -> ui.sttInfo(info)); }
         if (cloudBad) cloudFails++; else if (!heard.isEmpty()) cloudFails = 0;
         if (cloudBad && (err != null || cloudFails >= 2)) {
             String alt = "";
             if (!ai.offlineNow() && VoskModels.haveSpeech(ctx)) {
                 try { String t = ai.transcribeOffline(wav); alt = t == null ? "" : t.trim(); if (!alt.isEmpty()) how = "offline speech"; }
-                catch (Exception ignored) { }
+                catch (Exception e) { MicDoctor.sttError("Vosk", e); }
             }
             if (alt.isEmpty()) {
                 main.post(() -> ui.status("Trying the phone's speech recognizer\u2026"));
-                String p = PhoneStt.transcribePcm(ctx, pcm, 8000);
+                String p = PhoneStt.transcribePcm(ctx, clean, 8000);
                 if (p != null && !p.isEmpty()) { alt = p; how = "phone recognizer"; }
             }
             if (!alt.isEmpty()) {
                 heard = alt;
+                sent.recognizer = how;
+                sent.words = true;
+                { String info = sent.line(); main.post(() -> ui.sttInfo(info)); }
                 MicDoctor.log("Backup recognizer got it (" + how + ")");
             } else if (energetic || err != null) {
                 String reason = err != null ? whyFailed(err) : "";

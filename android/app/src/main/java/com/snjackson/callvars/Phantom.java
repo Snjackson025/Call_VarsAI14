@@ -30,7 +30,11 @@ final class Phantom {
         String bare = t.replaceAll("[^a-z0-9' ]", "").trim();
         if (bare.isEmpty()) return true;                       // only punctuation, music notes, brackets
         double db = speechDb(pcm);
-        boolean nearSilent = db < -58 || db < noiseFloorDb + 6;
+        // 4.4.2: looser, so a real "okay" / "yeah" on a quiet raw mic (Samsung) isn't thrown away: near-silent now means
+        // under -62 dBFS or within 4 dB of the room.
+        boolean nearSilent = db < -62 || db < noiseFloorDb + 4;
+        // 4.4.2: the recognizer only repeated the name hint it was given ("Call Vars, Call_VarsAI14") on quiet audio.
+        if (echoesHint(bare) && nearSilent) return true;
         boolean loudAndClear = db > -45 && db > noiseFloorDb + 12;
         // Bracketed sound tags ("[music]", "(silence)") are never words someone said.
         if (t.matches("^[\\[\\(\\*][^\\]\\)\\*]*[\\]\\)\\*][.!]?$")) return true;
@@ -41,6 +45,12 @@ final class Phantom {
         for (String n : NOISE) if (t.equals(n) || bare.equals(n.replaceAll("[^a-z' ]", "").trim())) { noisePhrase = true; break; }
         if (!noisePhrase) return false;                        // real words: never dropped
         return nearSilent;
+    }
+
+    /** 4.4.2: text that is only the name hint sent with the audio (a known way Whisper "hears" silence). */
+    static boolean echoesHint(String bare) {
+        String b = bare.replaceAll("[^a-z0-9]", "");
+        return b.equals("callvarscallvarsai14") || b.equals("callvarsai14") || b.equals("callvars");
     }
 
     /** Loudness of the loudest half-second stretch, in dBFS. */

@@ -152,7 +152,7 @@ final class ConversationTracker {
                     rec = MicDoctor.open(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION);
                     if (rec == null) { try { Thread.sleep(500); } catch (InterruptedException ie) { break; } continue; }
                 }
-                int n = rec.read(frame, 0, frame.length);
+                int n = MicDoctor.read(rec, frame, 0, frame.length);   // 4.4.2: always 16 kHz mono
                 if (n <= 0) continue;
                 // While she's talking (called on / speak up), don't transcribe her own voice.
                 if (host.herSpeaking()) { quietMs = 0; continue; }
@@ -198,7 +198,7 @@ final class ConversationTracker {
 
     private void transcribe(short[] pcm) {
         String text;
-        try { text = host.ai().transcribe(AiClient.wav(pcm, RATE)).trim(); }
+        try { text = host.ai().transcribe(SttAudio.wav(SttAudio.prepare(pcm).pcm, SttAudio.RATE, 1)).trim(); }   // 4.4.2: level-fixed
         catch (Exception e) { setLive("Couldn't transcribe a chunk: " + e.getMessage()); return; }
         if (text.isEmpty() || Phantom.isPhantom(text, pcm)) return;
         String stamp = elapsed();

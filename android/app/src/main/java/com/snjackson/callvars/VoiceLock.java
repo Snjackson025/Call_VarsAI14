@@ -128,15 +128,21 @@ final class VoiceLock {
     }
 
     /** Turns on Android's noise suppressor, echo canceler and automatic gain control where the phone has them. */
-    static void effects(int session) {
+    static void effects(int session) { effects(session, null, true, true, true); }
+
+    /**
+     * 4.4.2: turns on the phone's chosen effects for a recording session and keeps them in keep (so they're released with
+     * the recorder instead of leaking or being dropped by the garbage collector halfway through a call).
+     */
+    static void effects(int session, java.util.List<android.media.audiofx.AudioEffect> keep, boolean ns, boolean aec, boolean agc) {
         try {
-            if (NoiseSuppressor.isAvailable()) { NoiseSuppressor ns = NoiseSuppressor.create(session); if (ns != null) ns.setEnabled(true); }
+            if (ns && NoiseSuppressor.isAvailable()) { NoiseSuppressor e = NoiseSuppressor.create(session); if (e != null) { e.setEnabled(true); if (keep != null) keep.add(e); } }
         } catch (Exception ignored) { }
         try {
-            if (AcousticEchoCanceler.isAvailable()) { AcousticEchoCanceler e = AcousticEchoCanceler.create(session); if (e != null) e.setEnabled(true); }
+            if (aec && AcousticEchoCanceler.isAvailable()) { AcousticEchoCanceler e = AcousticEchoCanceler.create(session); if (e != null) { e.setEnabled(true); if (keep != null) keep.add(e); } }
         } catch (Exception ignored) { }
         try {
-            if (AutomaticGainControl.isAvailable()) { AutomaticGainControl g = AutomaticGainControl.create(session); if (g != null) g.setEnabled(true); }
+            if (agc && AutomaticGainControl.isAvailable()) { AutomaticGainControl e = AutomaticGainControl.create(session); if (e != null) { e.setEnabled(true); if (keep != null) keep.add(e); } }
         } catch (Exception ignored) { }
     }
 

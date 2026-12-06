@@ -263,13 +263,16 @@ final class Offline {
     String transcribe(byte[] wav) throws Exception {
         org.vosk.Model m = VoskModels.speech(a);
         if (m == null) throw new Exception("Offline speech needs the free speech model. Open Offline mode in Settings and tap Get offline speech.");
-        org.vosk.Recognizer r = new org.vosk.Recognizer(m, 16000f);
+        // 4.4.2: read the real WAV header (rate, channels, where the data starts) instead of assuming 44 bytes of 16 kHz mono.
+        short[] pcm = SttAudio.pcm16kOf(wav);
+        if (pcm == null) throw new Exception("Offline speech needs 16-bit PCM audio");
+        org.vosk.Recognizer r = new org.vosk.Recognizer(m, (float) SttAudio.RATE);
         try {
-            int off = 44, chunk = 8000;
+            int chunk = SttAudio.RATE / 4;
             StringBuilder text = new StringBuilder();
-            for (int i = off; i < wav.length; i += chunk) {
-                int len = Math.min(chunk, wav.length - i);
-                byte[] part = java.util.Arrays.copyOfRange(wav, i, i + len);
+            for (int i = 0; i < pcm.length; i += chunk) {
+                int len = Math.min(chunk, pcm.length - i);
+                short[] part = java.util.Arrays.copyOfRange(pcm, i, i + len);
                 if (r.acceptWaveForm(part, len)) append(text, r.getResult());
             }
             append(text, r.getFinalResult());

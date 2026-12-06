@@ -29,9 +29,18 @@ import java.util.regex.Pattern;
  */
 final class MicDoctor {
     static final int RATE = 16000;
-    static final int[] SOURCES = {MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC,
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION, MediaRecorder.AudioSource.CAMCORDER};
-    static final String PREF_SOURCE = "mic_source_ok";
+    /**
+     * 4.4.2: Main mic first, then Voice call (with the phone's noise suppressor, echo canceler and gain control), then
+     * Voice recognition. On Samsung, VOICE_RECOGNITION is the raw, unprocessed capture with no gain control: it "hears"
+     * (the meter moves) but speech arrives so quiet that recognizers return nothing or wrong words. 4.4.1 put it first.
+     * Mic test moves the source that actually got words written down to the front ({@link #PREF_BEST}).
+     */
+    static final int[] SOURCES = {MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.CAMCORDER};
+    /** 4.4.2: new key, so the source 4.4.1 remembered only because it wasn't silent no longer jumps the queue. */
+    static final String PREF_SOURCE = "mic_source_ok_442";
+    /** 4.4.2: the source whose audio a recognizer actually wrote words from in Mic test. */
+    static final String PREF_BEST = "mic_source_best";
 
     /** True while a live call owns the microphone; other recorders in the app close themselves. */
     static volatile boolean callActive;
@@ -54,12 +63,13 @@ final class MicDoctor {
         return c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** The chain to try, the source that worked last time first. */
+    /** The chain to try: the source that got words written down in Mic test, then the one that last gave sound, then the rest. */
     static List<Integer> order(Context c) {
         List<Integer> out = new ArrayList<>();
-        int saved = prefs(c).getInt(PREF_SOURCE, -1);
-        for (int s : SOURCES) if (s == saved) out.add(s);
-        for (int s : SOURCES) if (s != saved) out.add(s);
+        int best = prefs(c).getInt(PREF_BEST, -1), saved = prefs(c).getInt(PREF_SOURCE, -1);
+        for (int s : SOURCES) if (s == best) out.add(s);
+        for (int s : SOURCES) if (s == saved && !out.contains(s)) out.add(s);
+        for (int s : SOURCES) if (!out.contains(s)) out.add(s);
         return out;
     }
 
@@ -70,27 +80,104 @@ final class MicDoctor {
         }
     }
 
-    /** Opens one source at 16 kHz mono, with the phone's noise suppressor / echo canceler / gain control. Null if it won't open. */
+    /** 4.4.2: Mic test got words from this source: try it first from now on. */
+    static void rememberBest(Context c, int source) {
+        if (prefs(c).getInt(PREF_BEST, -1) != source) {
+            prefs(c).edit().putInt(PREF_BEST, source).apply();
+            log("Mic test: words came through on " + name(source) + "; it goes first now");
+        }
+    }
+
+    /** 4.4.2: per open recorder, the real format, a converter to 16 kHz mono when needed, and its audio effects. */
+    private static final class Live {
+        final int rate, channels;
+        final SttAudio.Converter conv;
+        final List<android.media.audiofx.AudioEffect> effects = new ArrayList<>();
+        short[] raw = new short[0];
+        Live(int rate, int channels) { this.rate = rate; this.channels = channels; conv = new SttAudio.Converter(rate, channels); }
+    }
+
+    private static final java.util.Map<AudioRecord, Live> LIVE = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+
+    /** Rates and channel layouts to try, best first. Anything but 16 kHz mono is converted in {@link #read}. */
+    private static final int[][] FORMATS = {{RATE, AudioFormat.CHANNEL_IN_MONO}, {48000, AudioFormat.CHANNEL_IN_MONO},
+            {44100, AudioFormat.CHANNEL_IN_MONO}, {48000, AudioFormat.CHANNEL_IN_STEREO}, {44100, AudioFormat.CHANNEL_IN_STEREO}};
+
+    /**
+     * Opens one source. 16 kHz mono 16-bit when the phone allows it, else 48 / 44.1 kHz mono or stereo. The real rate,
+     * channel count and encoding are read back from the recorder, never assumed; {@link #read} always hands out 16 kHz
+     * mono 16-bit. The phone's noise suppressor / echo canceler / gain control go on Voice call only (they're built for
+     * it; on the raw sources Samsung's versions mangle speech) and on Main mic during a call only the echo canceler.
+     */
     @SuppressWarnings("MissingPermission")
     static AudioRecord open(int source) {
-        AudioRecord rec = null;
-        try {
-            int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            rec = new AudioRecord(source, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min * 2, RATE));
-            if (rec.getState() != AudioRecord.STATE_INITIALIZED) { rec.release(); log("Mic source " + name(source) + " would not open"); return null; }
-            if (source == MediaRecorder.AudioSource.VOICE_COMMUNICATION || callActive) VoiceLock.effects(rec.getAudioSessionId());
-            rec.startRecording();
-            if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-                rec.release();
-                log("Mic source " + name(source) + " opened but would not record (another app may hold the mic)");
-                return null;
+        for (int[] f : FORMATS) {
+            AudioRecord rec = null;
+            try {
+                int min = AudioRecord.getMinBufferSize(f[0], f[1], AudioFormat.ENCODING_PCM_16BIT);
+                if (min <= 0) continue;
+                int ch = f[1] == AudioFormat.CHANNEL_IN_STEREO ? 2 : 1;
+                rec = new AudioRecord(source, f[0], f[1], AudioFormat.ENCODING_PCM_16BIT, Math.max(min * 2, f[0] * ch));
+                if (rec.getState() != AudioRecord.STATE_INITIALIZED) { rec.release(); rec = null; continue; }
+                int realRate = rec.getSampleRate(), realCh = rec.getChannelCount(), enc = rec.getAudioFormat();
+                if (enc != AudioFormat.ENCODING_PCM_16BIT || realRate <= 0 || realCh < 1 || realCh > 2) {
+                    log("Mic source " + name(source) + " opened as " + realRate + " Hz/" + realCh + " ch/encoding " + enc + "; not usable");
+                    rec.release(); rec = null; continue;
+                }
+                Live live = new Live(realRate, realCh);
+                int sid = rec.getAudioSessionId();
+                if (source == MediaRecorder.AudioSource.VOICE_COMMUNICATION) VoiceLock.effects(sid, live.effects, true, true, true);
+                else if (callActive && source == MediaRecorder.AudioSource.MIC) VoiceLock.effects(sid, live.effects, false, true, false);
+                rec.startRecording();
+                if (rec.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                    releaseEffects(live);
+                    rec.release();
+                    log("Mic source " + name(source) + " opened but would not record (another app may hold the mic)");
+                    return null;
+                }
+                LIVE.put(rec, live);
+                if (realRate != RATE || realCh != 1 || f[0] != RATE)
+                    log("Mic source " + name(source) + " records at " + live.conv.describe() + " (converted for the recognizer)");
+                return rec;
+            } catch (Throwable t) {
+                if (rec != null) try { rec.release(); } catch (Throwable ignored) { }
+                log("Mic source " + name(source) + " failed at " + f[0] + " Hz: " + t.getClass().getSimpleName());
             }
-            return rec;
-        } catch (Throwable t) {
-            if (rec != null) try { rec.release(); } catch (Throwable ignored) { }
-            log("Mic source " + name(source) + " failed: " + t.getClass().getSimpleName());
-            return null;
         }
+        log("Mic source " + name(source) + " would not open");
+        return null;
+    }
+
+    /**
+     * 4.4.2: reads up to len samples of 16 kHz mono 16-bit from a recorder opened by {@link #open}, whatever its real
+     * format is (resampled with a proper low-pass, stereo mixed down). Returns the count, or a negative AudioRecord error.
+     */
+    static int read(AudioRecord rec, short[] out, int off, int len) {
+        Live live = rec == null ? null : LIVE.get(rec);
+        if (live == null || live.conv.passthrough) return rec == null ? -1 : rec.read(out, off, len);
+        SttAudio.Converter cv = live.conv;
+        int guard = 0;
+        while (cv.available() < len && guard++ < 16) {
+            int want = cv.inputFor(len - cv.available());
+            want -= want % live.channels;
+            if (live.raw.length < want) live.raw = new short[want];
+            int n = rec.read(live.raw, 0, want);
+            if (n < 0) return n;
+            if (n == 0) break;
+            cv.feed(live.raw, n - n % live.channels);
+        }
+        return cv.take(out, off, len);
+    }
+
+    /** "16000 Hz mono" or "48000 Hz stereo → 16000 Hz mono" for a recorder opened by {@link #open}. */
+    static String format(AudioRecord rec) {
+        Live live = rec == null ? null : LIVE.get(rec);
+        return live == null ? "" : live.conv.describe();
+    }
+
+    private static void releaseEffects(Live live) {
+        for (android.media.audiofx.AudioEffect e : live.effects) try { e.setEnabled(false); e.release(); } catch (Throwable ignored) { }
+        live.effects.clear();
     }
 
     /** One opened source and which one it is. */
@@ -116,6 +203,8 @@ final class MicDoctor {
 
     static void close(AudioRecord r) {
         if (r == null) return;
+        Live live = LIVE.remove(r);
+        if (live != null) releaseEffects(live);
         try { r.stop(); } catch (Throwable ignored) { }
         try { r.release(); } catch (Throwable ignored) { }
     }
@@ -149,6 +238,16 @@ final class MicDoctor {
         }
         boolean alive() { return alive; }
         double peak() { return peak; }
+    }
+
+    /** 4.4.2: the last error a recognizer gave (redacted), for the screen and Copy diagnostics. */
+    static volatile String lastSttError = "";
+
+    static void sttError(String where, Throwable e) {
+        String m = e == null ? "" : redact(String.valueOf(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        if (m.length() > 220) m = m.substring(0, 220) + "\u2026";
+        lastSttError = where + ": " + m;
+        log("Speech-to-text error (" + where + "): " + m);
     }
 
     // ---------- diagnostics log ----------
@@ -197,8 +296,12 @@ final class MicDoctor {
         b.append("App ").append(Updater.version(c)).append(" · Android ").append(Build.VERSION.RELEASE).append(" (API ")
                 .append(Build.VERSION.SDK_INT).append(") · ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
         b.append("Microphone permission: ").append(permitted(c) ? "allowed" : "NOT allowed").append('\n');
-        int src = p.getInt(PREF_SOURCE, -1);
-        b.append("Last working mic source: ").append(src < 0 ? "none yet" : name(src)).append('\n');
+        int src = p.getInt(PREF_SOURCE, -1), best = p.getInt(PREF_BEST, -1);
+        b.append("Last working mic source: ").append(src < 0 ? "none yet" : name(src))
+                .append(" · best for words (Mic test): ").append(best < 0 ? "not tested yet" : name(best)).append('\n');
+        List<String> names = new ArrayList<>();
+        for (int s : order(c)) names.add(name(s));
+        b.append("Mic order: ").append(android.text.TextUtils.join(" > ", names)).append('\n');
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
             b.append("Audio mode: ").append(am.getMode()).append(" · speaker ").append(am.isSpeakerphoneOn() ? "on" : "off")
@@ -222,6 +325,12 @@ final class MicDoctor {
         b.append("Whisper boost: ").append(Whisper.on(c) ? "on" : "off").append(" · response pause ").append(ResponseSpeed.silenceMs).append(" ms")
                 .append(" · interrupting ").append(ResponseSpeed.bargeIn ? "on" : "off").append('\n');
         b.append("Key backup: ").append(KeyVault.statusLine(c)).append('\n');
+        b.append("Speech-to-text: ").append(Provider.gemini(p) ? "Gemini " + p.getString("gemini_stt_model", Provider.GEMINI_STT_DEFAULT)
+                + " (audio/wav, English, verbatim)" : AiClient.sttLabel(p.getString("url", "https://api.openai.com/v1/chat/completions")))
+                .append('\n');
+        b.append(SttAudio.summary());
+        String le = lastSttError;
+        if (!le.isEmpty()) b.append("Last speech-to-text error: ").append(le).append('\n');
         b.append("\nRecent events:\n");
         synchronized (LOG) { for (String l : LOG) b.append(l).append('\n'); }
         return redactSaved(c, b.toString());

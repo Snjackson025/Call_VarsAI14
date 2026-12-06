@@ -237,14 +237,16 @@ public final class ListenService extends Service {
                 return;
             }
             glassesMic = Glasses.useForWake(this, mic);   // 3.9: listen through the glasses' microphone (opt-in)
-            MicDoctor.log("Wake word listening (" + MicDoctor.name(order.get(pos)) + ", Vosk)");
+            MicDoctor.log("Wake word listening (" + MicDoctor.name(order.get(pos)) + " " + MicDoctor.format(mic) + ", Vosk at 16000 Hz)");
             MicDoctor.DeadCheck dead = new MicDoctor.DeadCheck(2500);
             boolean remembered = false;
             short[] buf = new short[1600];
             Whisper boost = new Whisper(Whisper.on(this));   // 4.2: a whispered wake phrase works too
+            SttAudio.Agc agc = Whisper.on(this) ? null : new SttAudio.Agc();   // 4.4.2: quiet raw audio up to a level Vosk hears well
             long firedAt = 0;
+            int partialHits = 0;   // 4.4.2: a match in a noisy partial result must hold for two updates in a row
             while (wakeRunning && !Thread.currentThread().isInterrupted()) {
-                int n = mic.read(buf, 0, buf.length);
+                int n = MicDoctor.read(mic, buf, 0, buf.length);   // 4.4.2: 16 kHz mono for Vosk, whatever the mic records at
                 if (n < 0 || (!glassesMic && dead.feed(MicDoctor.db(buf, Math.max(n, 0)), Math.max(n, 0)))) {
                     // A dead source: try the next one; when none gives sound, hand over to the phone's recognizer.
                     MicDoctor.log("Wake word: " + MicDoctor.name(order.get(pos)) + (n < 0 ? " read error" : " silent") + "; switching");
@@ -259,6 +261,7 @@ public final class ListenService extends Service {
                 if (n == 0) continue;
                 if (dead.alive() && !remembered) { MicDoctor.remember(this, order.get(pos)); remembered = true; }
                 boost.process(buf, n);
+                if (agc != null) agc.process(buf, n);
                 boolean done = rec.acceptWaveForm(buf, n);
                 String res = done ? rec.getResult() : rec.getPartialResult();
                 if (firedAt > 0) {
@@ -268,6 +271,7 @@ public final class ListenService extends Service {
                     continue;
                 }
                 if (done) {
+                    partialHits = 0;
                     if (!WakeWord.matches(res, phrase)) continue;
                     if (spk != null && !VoiceLock.isActiveUser(this, VoiceLock.spk(res))) {
                         main.post(() -> setNote("Heard the wake phrase, but not " + VoiceLock.active(this) + "'s voice"));
@@ -277,10 +281,11 @@ public final class ListenService extends Service {
                     if (WakeWord.isHearMe(res, phrase)) { hearMe = true; break; }
                     firedAt = System.currentTimeMillis();
                 } else if (spk == null && WakeWord.matches(res, phrase)) {
+                    if (++partialHits < 2) continue;   // reset below when a partial stops matching
                     fire = true;
                     if (WakeWord.isHearMe(res, phrase)) { hearMe = true; break; }
                     firedAt = System.currentTimeMillis();
-                }
+                } else partialHits = 0;
             }
             if (fire && !hearMe && rec != null) { try { hearMe = WakeWord.isHearMe(rec.getFinalResult(), phrase); } catch (Throwable ignored) { } }
         } catch (Throwable t) {
