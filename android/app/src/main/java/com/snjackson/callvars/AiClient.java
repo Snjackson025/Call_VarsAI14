@@ -259,7 +259,7 @@ final class AiClient {
     private JSONObject postStream(JSONObject body, java.util.function.Consumer<String> onText) throws Exception {
         if (offlineNow()) throw new java.io.IOException(Offline.BLOCKED);
         JSONObject req = new JSONObject(body.toString()).put("stream", true);
-        HttpURLConnection c = (HttpURLConnection) new URL(chatUrl).openConnection();
+        HttpURLConnection c = Net.open(chatUrl);
         c.setConnectTimeout(15000);
         c.setReadTimeout(120000);
         c.setRequestMethod("POST");
@@ -485,7 +485,7 @@ final class AiClient {
         if (low.contains("flash") && (low.contains("2.5") || low.contains("2.0"))) gen.put("thinkingConfig", new JSONObject().put("thinkingBudget", 0));
         JSONObject body = new JSONObject().put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", parts)))
                 .put("generationConfig", gen);
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = Net.open(url);
         c.setConnectTimeout(15000);
         c.setReadTimeout(60000);
         c.setRequestMethod("POST");
@@ -599,7 +599,7 @@ final class AiClient {
         JSONObject body = new JSONObject().put("model", "gpt-4o-mini-tts").put("voice", voice)
                 .put("input", text).put("response_format", "mp3")
                 .put("instructions", "Speak casually and warmly, like a friend on a video call.");
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = Net.open(url);
         c.setConnectTimeout(15000);
         c.setReadTimeout(60000);
         c.setRequestMethod("POST");
@@ -624,7 +624,7 @@ final class AiClient {
 
     private String post(String url, String contentType, byte[] body, String authKey) throws Exception {
         if (offlineNow()) throw new java.io.IOException(Offline.BLOCKED);
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = Net.open(url);
         c.setConnectTimeout(15000);
         c.setReadTimeout(120000);
         c.setRequestMethod("POST");

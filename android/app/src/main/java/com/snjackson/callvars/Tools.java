@@ -141,7 +141,7 @@ final class Tools {
                         "confirmed", bool("True only after the user said yes")),
                 "action"));
         t.put(fn("remember", "Save a lasting fact about the user so you know it in future calls.",
-                props("fact", str("One short sentence, like: Saul likes short, direct answers")), "fact"));
+                props("fact", str("One short sentence, like: The user likes short, direct answers")), "fact"));
         if (features != null) features.schema(t);
         t.put(fn("forget", "Forget remembered facts that contain this text, when the user asks.",
                 props("text", str("Words in the fact to forget")), "text"));
@@ -349,6 +349,8 @@ final class Tools {
         Location fresh = null;
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+                // 4.4.3: approximate location only (no ACCESS_FINE_LOCATION); GPS needs fine, so only the network provider is used.
+                if (LocationManager.GPS_PROVIDER.equals(p) && ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) continue;
                 if (!lm.isProviderEnabled(p)) continue;
                 final Location[] got = new Location[1];
                 java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
@@ -379,7 +381,8 @@ final class Tools {
         LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
         Location best = null;
         for (String p : lm.getProviders(true)) {
-            Location l = lm.getLastKnownLocation(p);
+            Location l;
+            try { l = lm.getLastKnownLocation(p); } catch (SecurityException e) { continue; }   // 4.4.3: coarse only
             if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
         }
         return best;
@@ -461,7 +464,7 @@ final class Tools {
     }
 
     private String mailUser() { return prefs.getString("mail_user", "").trim(); }
-    private String mailPass() { return prefs.getString("mail_pass", "").replace(" ", ""); }
+    private String mailPass() { return Secrets.get(ctx, Secrets.MAIL_PASS).replace(" ", ""); }
 
     private String listEmails(int count, boolean unread, String search) throws Exception {
         if (mailUser().isEmpty() || mailPass().isEmpty())
@@ -548,7 +551,7 @@ final class Tools {
     }
 
     private String gh(String method, String path, JSONObject body, String accept) throws Exception {
-        String token = prefs.getString("github_token", "").trim();
+        String token = Secrets.get(ctx, Secrets.GITHUB_TOKEN).trim();
         if (token.isEmpty()) throw new Exception("GitHub isn't set up. Tell the user to add a GitHub token in Settings.");
         HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com" + path).openConnection();
         c.setRequestMethod(method);
@@ -653,7 +656,7 @@ final class Tools {
     // ---------- HTTP ----------
 
     static String get(String url, String auth) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = Net.open(url);
         c.setConnectTimeout(15000);
         c.setReadTimeout(20000);
         if (auth != null) c.setRequestProperty("Authorization", auth);

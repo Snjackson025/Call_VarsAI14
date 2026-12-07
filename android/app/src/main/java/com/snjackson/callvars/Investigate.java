@@ -114,6 +114,11 @@ final class Investigate {
         if (subject == null || subject.trim().isEmpty()) return "Tell me who or what to investigate.";
         subject = subject.trim();
         if (kind.isEmpty()) return "Which kind: person, business, phone number, email, website, image or scam check?";
+        if (!accepted(a)) {
+            showNotice(null);
+            return "Not started: the phone is showing the Investigate notice (public information only; no stalking, harassment or "
+                    + "screening). Ask the user to read it and tap I agree, then try again.";
+        }
         String all = subject + " " + purpose + " " + notes;
         if (FORBIDDEN.matcher(all).find())
             return "I can't help with that part: I don't track anyone's live location, get into accounts, guess passwords, or help "
@@ -558,7 +563,32 @@ final class Investigate {
 
     // ---------- Screens ----------
 
+    // ---------- 4.4.3: acceptable-use notice (accepted once before the first investigation) ----------
+
+    static boolean accepted(android.content.Context c) {
+        return c.getSharedPreferences("callvars", android.content.Context.MODE_PRIVATE).getBoolean("investigate_notice_ok", false);
+    }
+
+    void showNotice(Runnable onAccept) {
+        a.runOnUiThread(() -> new android.app.AlertDialog.Builder(a).setTitle("Investigate: public information only")
+                .setMessage("Investigate searches public sources (websites, public records search pages, reviews, scam lists, domain "
+                        + "records) and writes a case file with a source link for every finding.\n\nYou agree that you will:\n"
+                        + "\u2022 only use it to look up public information for a legitimate reason, like checking a business, a contractor, "
+                        + "a website, a phone number or a possible scam;\n"
+                        + "\u2022 never use it to stalk, harass, threaten, dox or track anyone, or to find where someone is;\n"
+                        + "\u2022 never use it to screen anyone for a job, housing, credit or insurance (FCRA).\n\n"
+                        + "She never hacks, guesses passwords, gets into private accounts, identifies people from their face, or tracks "
+                        + "anyone's location, and refuses requests that look like stalking. Results can be wrong; people often share a name.")
+                .setCancelable(false)
+                .setPositiveButton("I agree", (d, w) -> {
+                    a.getSharedPreferences("callvars", android.content.Context.MODE_PRIVATE).edit().putBoolean("investigate_notice_ok", true).apply();
+                    if (onAccept != null) onAccept.run();
+                })
+                .setNegativeButton("Cancel", null).show());
+    }
+
     void page() {
+        if (!accepted(a)) { showNotice(this::page); return; }
         Dialog[] dlg = new Dialog[1];
         LinearLayout form = Ui.page(a, "Investigate", dlg);
         TextView g = Ui.note(form, "\u2696\uFE0F " + GUARDRAILS);

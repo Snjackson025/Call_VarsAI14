@@ -507,6 +507,11 @@ final class Machines {
             web.getSettings().setLoadWithOverviewMode(true);
             web.setWebViewClient(new android.webkit.WebViewClient() {
                 @Override
+                public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView view, android.webkit.WebResourceRequest r) {
+                    // 4.4.3: cleartext is off app-wide; the machine's own http:// page on the local network loads through Net.
+                    return Net.intercept(r);
+                }
+                @Override
                 public void onReceivedSslError(android.webkit.WebView view, android.webkit.SslErrorHandler handler, android.net.http.SslError error) {
                     // Machines often use self-signed certificates. Ask the user every time; never accept silently.
                     new AlertDialog.Builder(a).setTitle("Certificate not trusted")

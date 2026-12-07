@@ -150,7 +150,13 @@ final class InAppBrowser {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 String sch = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
-                if (sch.equals("http") || sch.equals("https") || sch.equals("about") || sch.equals("data") || sch.equals("blob")) return false;
+                if (sch.equals("http")) {
+                    // 4.4.3: cleartext is off except for devices on the local network; public http:// links open as https://.
+                    String up = Net.upgradeForWeb(u.toString());
+                    if (!up.equals(u.toString())) { v.loadUrl(up); return true; }
+                    return false;
+                }
+                if (sch.equals("https") || sch.equals("about") || sch.equals("data") || sch.equals("blob")) return false;
                 // tel:, mailto:, intent:, market:, app links: hand to the phone.
                 try {
                     Intent i = sch.equals("intent") ? Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME) : new Intent(Intent.ACTION_VIEW, u);
@@ -162,6 +168,9 @@ final class InAppBrowser {
                     Toast.makeText(a, "No app on this phone opens that link.", Toast.LENGTH_SHORT).show();
                 }
                 return true;
+            }
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return Net.intercept(r);   // 4.4.3: http:// pages on the user's own network
             }
             @Override public void onPageStarted(WebView v, String url, Bitmap fav) {
                 loading = true;
@@ -209,7 +218,7 @@ final class InAppBrowser {
         if (!u.matches("(?i)^[a-z][a-z0-9+.-]*:.*")) u = "https://" + u;
         currentUrl = u;
         address.setText(u);
-        web.loadUrl(u);
+        web.loadUrl(Net.upgradeForWeb(u));   // 4.4.3: public http:// opens as https://
     }
 
     static void openExternal(Activity a, String url) {

@@ -81,6 +81,22 @@ final class ConversationTracker {
                     .setPositiveButton("OK", null).show();
             return;
         }
+        // 4.4.3: a one-time consent notice before the first use (recording other people's voices), then the per-session reminder.
+        android.content.SharedPreferences sp = a.getSharedPreferences("callvars", android.content.Context.MODE_PRIVATE);
+        if (!sp.getBoolean("tracker_notice_ok", false)) {
+            new AlertDialog.Builder(a).setTitle("Before you use the Conversation tracker")
+                    .setMessage("The Conversation tracker records the voices of everyone near your phone, not just yours, for as long as it "
+                            + "runs.\n\n\u2022 What happens to the audio: it is sent in short chunks to the AI service you chose (OpenAI or "
+                            + "Google Gemini, or Offline mode's on-phone model) to write it down. The transcript and notes are saved on this "
+                            + "phone in History; the audio itself is not kept.\n\u2022 You must tell everyone in the conversation and get their "
+                            + "consent before you start. In many places recording people without their consent is illegal.\n\u2022 Never use it "
+                            + "to secretly record anyone.\n\u2022 A \"Listening\" banner and a notification with Stop stay on the whole time.\n\n"
+                            + "Do you agree to only use it with everyone's consent?")
+                    .setCancelable(false)
+                    .setPositiveButton("I agree", (d, w) -> { sp.edit().putBoolean("tracker_notice_ok", true).apply(); start(); })
+                    .setNegativeButton("Cancel", null).show();
+            return;
+        }
         new AlertDialog.Builder(a).setTitle("Sit in on a conversation?")
                 .setMessage("She'll listen through the microphone, write down what's said, keep notes and fact-check claims. A \"Listening\" "
                         + "banner and notification stay on the whole time.\n\nPlease tell everyone in the conversation and get their OK first. "

@@ -28,12 +28,12 @@ final class Provider {
     /** Points an AiClient at the chosen service with the saved keys and models. */
     static void apply(AiClient ai, SharedPreferences p) {
         String openaiUrl = p.getString("url", "https://api.openai.com/v1/chat/completions");
-        String openaiKey = p.getString("key", "");
+        String openaiKey = Secrets.read(p, Secrets.OPENAI_KEY);   // 4.4.3: encrypted store
         ai.provider = gemini(p) ? GEMINI : OPENAI;
         ai.openaiKey = openaiUrl.contains("api.openai.com") ? openaiKey : "";
         ai.geminiSttModel = p.getString("gemini_stt_model", GEMINI_STT_DEFAULT);
         if (gemini(p)) {
-            ai.key = p.getString("gemini_key", "");
+            ai.key = Secrets.read(p, Secrets.GEMINI_KEY);
             ai.chatUrl = GEMINI_URL;
             String m = p.getString("gemini_model", GEMINI_MODEL_DEFAULT).trim();
             ai.model = m.isEmpty() ? GEMINI_MODEL_DEFAULT : m;

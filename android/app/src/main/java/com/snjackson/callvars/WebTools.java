@@ -303,7 +303,7 @@ final class WebTools {
     static Fetched http(String method, String url, String[] headers, byte[] body, int max) throws Exception {
         String cur = url;
         for (int hop = 0; hop < 6; hop++) {
-            HttpURLConnection c = (HttpURLConnection) new URL(cur).openConnection();
+            HttpURLConnection c = Net.open(cur);
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(12000);
             c.setReadTimeout(20000);

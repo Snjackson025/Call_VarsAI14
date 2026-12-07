@@ -184,8 +184,7 @@ final class FixIt {
     }
 
     private void gallery() {
-        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
-        a.startActivityForResult(Intent.createChooser(i, "Photo for Fix-It"), REQ_GALLERY);
+        a.startActivityForResult(PhotoPicker.intent(a, PhotoPicker.IMAGES, 1), REQ_GALLERY);   // 4.4.3: system photo picker
     }
 
     private void typeCode() {

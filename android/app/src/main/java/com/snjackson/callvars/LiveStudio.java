@@ -634,6 +634,7 @@ final class LiveStudio implements LiveChat.Listener {
                     video.commentUser = Ui.clip(it.c.user, 24);
                     video.comment = Ui.clip(it.c.text, 200);
                     String say = ans;
+                    lastSaid = say;
                     a.runOnUiThread(() -> host.announce(say, false));
                     int seq = ++commentSeq;
                     main.postDelayed(() -> clearCommentWhenDone(seq), 3000);
@@ -652,6 +653,21 @@ final class LiveStudio implements LiveChat.Listener {
     }
 
     private volatile int commentSeq;
+
+    /** 4.4.3: the co-host's latest line on the stream, for Report. */
+    private volatile String lastSaid = "";
+
+    /** Report what she last said on the stream: she stops talking and the comment card comes off. */
+    private void reportLine() {
+        String what = lastSaid;
+        if (what == null || what.trim().isEmpty()) what = host.captionNow();
+        if (what == null || what.trim().isEmpty()) { toast("She hasn't said anything on the stream yet."); return; }
+        AiReport.show(a, "Live Studio co-host", what, () -> {
+            host.hush();
+            video.comment = "";
+            video.commentUser = "";
+        });
+    }
 
     /** Takes the comment card off the stream a moment after she finishes answering it (unless a newer one replaced it). */
     private void clearCommentWhenDone(int seq) {
@@ -696,7 +712,7 @@ final class LiveStudio implements LiveChat.Listener {
                 String user = opening ? "Open the show: greet viewers, say what today's stream is about, and invite questions in the chat."
                         : "It's " + mins + " minutes in and chat is quiet. Say the next short segment from the run of show, then invite questions.";
                 String t = ChatLinks.speakable(host.ai().complete(sys, user)).trim();
-                if (!t.isEmpty() && soloMode) a.runOnUiThread(() -> host.announce(t, false));
+                if (!t.isEmpty() && soloMode) { lastSaid = t; a.runOnUiThread(() -> host.announce(t, false)); }
             } catch (Exception ignored) {
             } finally {
                 answering = false;
@@ -812,6 +828,7 @@ final class LiveStudio implements LiveChat.Listener {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 12), Ui.dp(a, 8));
         bar.addView(Ui.pill(a, "Close", 0xFF3A3A3C, v -> d.dismiss()));
+        bar.addView(Ui.pill(a, "\u2691 Report", 0xFF8E1F1F, v -> reportLine()));   // 4.4.3: report the AI co-host's last line
         TextView title = Ui.label(a, "Live Studio", 19, Color.WHITE);
         title.setGravity(Gravity.CENTER);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);

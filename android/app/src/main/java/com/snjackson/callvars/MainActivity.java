@@ -188,6 +188,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         caption.setAllCaps(true);
         caption.setShadowLayer(dp(4), 0, dp(1), Color.BLACK);
         caption.setPadding(0, dp(6), 0, dp(14));
+        // 4.4.3: long-press the live caption to report what she said (Google Play AI-content policy).
+        caption.setOnLongClickListener(v -> { reportCaption(); return true; });
+        caption.setContentDescription("Live caption. Long-press to report this AI reply.");
         bottom.addView(caption);
 
         typeRow = new LinearLayout(this);
@@ -395,7 +398,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     }
 
     private void learnGitHub(boolean force) {
-        if (prefs.getString("github_token", "").trim().isEmpty()) {
+        if (Secrets.get(this, Secrets.GITHUB_TOKEN).trim().isEmpty()) {
             if (force) status("Add a GitHub token in Set first");
             return;
         }
@@ -641,6 +644,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         // Persona and voice
         header(form, "Voice and name");
         EditText name = field(form, "Name", prefs.getString("name", "Emma"), false);
+        // 4.4.3: the user's own name (optional). Her built-in knowledge no longer assumes who the user is.
+        EditText userName = field(form, "Your name (optional, so she knows what to call you)", prefs.getString("user_name", ""), false);
         TextView vl = new TextView(this);
         vl.setText("Voice");
         vl.setTextColor(0xFF222222);
@@ -753,10 +758,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         form.addView(providerGroup);
         note(form, "Gemini: free key at aistudio.google.com. On Gemini she hears calls through Gemini and speaks with the phone's "
                 + "voice (natural AI voices are OpenAI only). Drawing pictures still needs an OpenAI key.");
-        EditText key = field(form, "OpenAI API key (OpenAI-compatible)", prefs.getString("key", ""), true);
+        EditText key = field(form, "OpenAI API key (OpenAI-compatible)", Secrets.get(this, Secrets.OPENAI_KEY), true);
         EditText url = field(form, "Chat URL", prefs.getString("url", "https://api.openai.com/v1/chat/completions"), false);
         EditText model = field(form, "Model (a vision model like gpt-4o-mini can see photos)", prefs.getString("model", "gpt-4o-mini"), false);
-        EditText gem = field(form, "Gemini API key", prefs.getString("gemini_key", ""), true);
+        EditText gem = field(form, "Gemini API key", Secrets.get(this, Secrets.GEMINI_KEY), true);
         EditText gemModel = field(form, "Gemini model", prefs.getString("gemini_model", Provider.GEMINI_MODEL_DEFAULT), false);
         EditText gemStt = field(form, "Gemini model for hearing calls", prefs.getString("gemini_stt_model", Provider.GEMINI_STT_DEFAULT), false);
         Runnable saveSpeedModels = ResponseSpeed.modelFields(form, prefs);
@@ -774,17 +779,30 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         form.addView(Ui.buttonRow(this, Ui.pill(this, "\u25B6 Play what she heard", 0xFF5856D6, v -> MicTest.playLast(this, live, null))));
         android.widget.Switch inAppWake = toggleRow(form, "Hear \u201C" + WakeWord.phrase(prefs) + "\u201D while the app is open", ListenService.inAppWanted(this));
         inAppWake.setOnCheckedChangeListener((b, on) -> {
-            prefs.edit().putBoolean(ListenService.PREF_IN_APP, on).apply();
-            ListenService.hold(this, "inapp", on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
+            if (on == ListenService.inAppWanted(this)) return;
+            if (!on) {
+                prefs.edit().putBoolean(ListenService.PREF_IN_APP, false).apply();
+                ListenService.hold(this, "inapp", false);
+                return;
+            }
+            // 4.4.3: prominent disclosure before the microphone service starts.
+            Listening.disclosure(this, WakeWord.phrase(prefs), false, () -> PermissionCenter.ensure(this,
+                    new String[]{Manifest.permission.RECORD_AUDIO}, () -> {
+                        prefs.edit().putBoolean(ListenService.PREF_IN_APP, true).apply();
+                        ListenService.hold(this, "inapp", true);
+                    }, () -> inAppWake.setChecked(false)), () -> inAppWake.setChecked(false));
         });
-        note(form, "Works without Always listening. Android shows a microphone notification while it listens.");
+        note(form, "Off until you turn it on. Works without Always listening. It runs as a microphone foreground service with a "
+                + "notification (Stop) while the app is open.");
 
         // Accounts
         header(form, "Accounts");
-        EditText gh = field(form, "GitHub token", prefs.getString("github_token", ""), true);
+        EditText gh = field(form, "GitHub token", Secrets.get(this, Secrets.GITHUB_TOKEN), true);
         EditText mailUser = field(form, "Email address", prefs.getString("mail_user", ""), false);
-        EditText mailPass = field(form, "Email app password (Gmail: Google Account > Security > App passwords)", prefs.getString("mail_pass", ""), true);
+        EditText mailPass = field(form, "Email app password (Gmail: Google Account > Security > App passwords)", Secrets.get(this, Secrets.MAIL_PASS), true);
         EditText mailHost = field(form, "Email provider domain", prefs.getString("mail_host", "gmail.com"), false);
+        // 4.4.3: propose_self_change only works on a repo the user chose (their own fork); empty = off.
+        EditText selfRepo = field(form, "Repo for her proposed code changes (owner/name of your fork; empty = off)", SelfChange.repo(this), false);
 
         // 3.6 features: updates, backup, remote, Replicate, Bluetooth, setup and help.
         Runnable saveFeatures = features.settingsSection(form);
@@ -826,18 +844,21 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                     .putBoolean("auto_calendar", autoCal.isChecked())
                     .putBoolean("auto_email", autoMail.isChecked())
                     .putBoolean("auto_github", autoGh.isChecked())
-                    .putString("key", key.getText().toString().trim())
                     .putString("url", url.getText().toString().trim())
                     .putString("model", model.getText().toString().trim())
-                    .putString("github_token", gh.getText().toString().trim())
-                    .putString("gemini_key", gem.getText().toString().trim())
                     .putString("provider", useGemini.isChecked() ? Provider.GEMINI : Provider.OPENAI)
                     .putString("gemini_model", gemModel.getText().toString().trim().isEmpty() ? Provider.GEMINI_MODEL_DEFAULT : gemModel.getText().toString().trim())
                     .putString("gemini_stt_model", gemStt.getText().toString().trim().isEmpty() ? Provider.GEMINI_STT_DEFAULT : gemStt.getText().toString().trim())
                     .putString("mail_user", mailUser.getText().toString().trim())
-                    .putString("mail_pass", mailPass.getText().toString().trim())
+                    .putString("user_name", userName.getText().toString().trim())
+                    .putString(SelfChange.PREF_REPO, SelfChange.clean(selfRepo.getText().toString()))
                     .putString("mail_host", mailHost.getText().toString().trim().isEmpty() ? "gmail.com" : mailHost.getText().toString().trim())
                     .apply();
+            // 4.4.3: the AI keys, GitHub token and email app password are stored encrypted.
+            Secrets.put(this, Secrets.OPENAI_KEY, key.getText().toString());
+            Secrets.put(this, Secrets.GEMINI_KEY, gem.getText().toString());
+            Secrets.put(this, Secrets.GITHUB_TOKEN, gh.getText().toString());
+            Secrets.put(this, Secrets.MAIL_PASS, mailPass.getText().toString());
             saveFeatures.run();
             saveSpeedModels.run();
             loadSettings();
@@ -986,9 +1007,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             else if (which == 6) { prefs.edit().putBoolean("face_3d", true).apply(); loadFace(); }
             else if (which == 7) { prefs.edit().putBoolean("face_fx", !prefs.getBoolean("face_fx", true)).apply(); loadFace(); }
             else if (which == 4) {
-                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-                i.setType("image/*");
-                startActivityForResult(Intent.createChooser(i, "Choose a face photo"), PICK_PHOTO);
+                startActivityForResult(PhotoPicker.intent(this, PhotoPicker.IMAGES, 1), PICK_PHOTO);   // 4.4.3: system photo picker
             } else {
                 clip("listen.mp4").delete();
                 clip("talk.mp4").delete();
@@ -1020,9 +1039,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private int pendingClip = 0;
 
     private void pickClip(int which) {
-        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
-        pick.setType("video/*");
-        startActivityForResult(Intent.createChooser(pick, which == CLIP_LISTEN ? "Listening clip" : "Talking clip"), which);
+        startActivityForResult(PhotoPicker.intent(this, PhotoPicker.VIDEOS, 1), which);   // 4.4.3: system photo picker
     }
 
     @Override
@@ -1097,6 +1114,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         runOnUiThread(() -> {
             transcript.append(transcript.length() > 0 ? "\n\n" : "").append(who).append(": ").append(text);
             logEntry(new Entry(who, "text", text, ""));
+            if (!"You".equals(who)) lastReply = text;   // 4.4.3: what Report on the live caption reports
             if ("You".equals(who)) {
                 youSaid.setText(text);
                 youSaid.removeCallbacks(clearYou);
@@ -1194,6 +1212,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     }
 
     private void pick(String type, int code) {
+        // 4.4.3: pictures and videos through the system photo picker (no media permission); audio and files through the file picker.
+        if ("image/*".equals(type) || "video/*".equals(type)) {
+            try { startActivityForResult(PhotoPicker.intent(this, "image/*".equals(type) ? PhotoPicker.IMAGES : PhotoPicker.VIDEOS, 1), code); return; }
+            catch (Exception ignored) { }
+        }
         Intent i = new Intent(Intent.ACTION_GET_CONTENT);
         i.setType(type);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -1467,8 +1490,67 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         android.widget.Toast.makeText(this, "Copied", android.widget.Toast.LENGTH_SHORT).show();
     }
 
+    // ---------- 4.4.3: Report AI output ----------
+
+    private static String reportKey(Entry e) { return "image".equals(e.kind) ? e.extra : e.text; }
+
+    private String reportWhere(Entry e) {
+        return "image".equals(e.kind) ? "Generated image" : "code".equals(e.kind) ? "Chat code" : "link".equals(e.kind) ? "Chat link" : "Chat reply";
+    }
+
+    private String reportContent(Entry e) {
+        if ("image".equals(e.kind)) return (e.text.isEmpty() ? "" : e.text + "\n") + "[image file " + new File(e.extra).getName() + "]";
+        if ("link".equals(e.kind)) return e.text + " " + e.extra;
+        return e.text;
+    }
+
+    /** A Report link under one AI chat item; reporting hides it right away. */
+    private void addReport(LinearLayout wrap, Entry e) {
+        wrap.addView(AiReport.link(this, false, v -> {
+            String key = reportKey(e);
+            AiReport.show(this, reportWhere(e), reportContent(e), () -> {
+                if ("image".equals(e.kind)) AiReport.markHidden(this, key);
+                wrap.removeAllViews();
+                wrap.addView(hiddenNote());
+            });
+        }));
+    }
+
+    private View hiddenEntry(Entry e) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(0, dp(6), 0, dp(6));
+        wrap.addView(hiddenNote());
+        return wrap;
+    }
+
+    private TextView hiddenNote() {
+        TextView t = new TextView(this);
+        t.setText("\u2691 Hidden: you reported this AI output.");
+        t.setTextSize(12);
+        t.setTextColor(0xFF8E8E93);
+        t.setTypeface(Typeface.DEFAULT, Typeface.ITALIC);
+        t.setPadding(dp(6), dp(4), dp(6), dp(4));
+        return t;
+    }
+
+    /** The last full thing she said, for reporting from the live caption. */
+    private volatile String lastReply = "";
+
+    /** Long-press on the live caption: report what she just said; it's hidden in chat and she stops talking. */
+    private void reportCaption() {
+        String what = lastReply == null || lastReply.isEmpty() ? (caption == null ? "" : caption.getText().toString()) : lastReply;
+        if (what.trim().isEmpty()) { status("Nothing to report yet"); return; }
+        AiReport.show(this, "Live caption", what, () -> {
+            caption.setText("");
+            try { hush(); } catch (Exception ignored) { }
+            if (chatList != null) { chatList.removeAllViews(); for (Entry en : chatLog) chatList.addView(entryView(en)); }
+        });
+    }
+
     private View entryView(Entry e) {
         boolean me = "You".equals(e.who);
+        if (!me && AiReport.isHidden(this, reportKey(e))) return hiddenEntry(e);   // 4.4.3: reported AI output stays hidden
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.setGravity(me ? Gravity.END : Gravity.START);
@@ -1509,6 +1591,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             hs.addView(code);
             box.addView(hs);
             wrap.addView(box, new LinearLayout.LayoutParams(-1, -2));
+            if (!me) addReport(wrap, e);
             return wrap;
         }
 
@@ -1528,12 +1611,14 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                 cap.setTextIsSelectable(true);
                 wrap.addView(cap);
             }
+            if (!me) addReport(wrap, e);
             return wrap;
         }
 
         if ("link".equals(e.kind)) {
             // 4.3.1: a link card she posted with share_link.
             wrap.addView(ChatLinks.preview(this, e.extra, e.text == null ? "" : e.text, features.web.web, features.web::openBrowser));
+            if (!me) addReport(wrap, e);
             return wrap;
         }
 
@@ -1558,6 +1643,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             t.setOnLongClickListener(v -> { ChatLinks.longPressMenu(this, e.text, links, () -> copyText("message", e.text)); return true; });
             ChatLinks.addPreviews(this, wrap, e.text, features.web.web, features.web::openBrowser);
         }
+        if (!me) addReport(wrap, e);
         return wrap;
     }
 
@@ -1658,6 +1744,14 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             } catch (Exception e) { status("Couldn't share: " + e.getMessage()); }
         });
         btns.addView(share);
+        Button report = pill("Report", 0xCCFF3B30);   // 4.4.3: report a generated picture
+        report.setOnClickListener(v -> AiReport.show(this, "Generated image",
+                (caption == null || caption.isEmpty() ? "" : caption + "\n") + "[image file " + f.getName() + "]", () -> {
+                    AiReport.markHidden(this, f.getAbsolutePath());
+                    dlg.dismiss();
+                    if (chatList != null) { chatList.removeAllViews(); for (Entry en : chatLog) chatList.addView(entryView(en)); }
+                }));
+        btns.addView(report);
         Button close = pill("Close", 0xCC000000);
         close.setOnClickListener(v -> dlg.dismiss());
         btns.addView(close);
@@ -1763,7 +1857,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     public String askAi(String which, String question) throws Exception {
         String w = which == null ? "" : which.toLowerCase(java.util.Locale.ROOT);
         if (w.contains("gemini")) {
-            String gk = prefs.getString("gemini_key", "").trim();
+            String gk = Secrets.get(this, Secrets.GEMINI_KEY).trim();
             if (gk.isEmpty()) return "No Gemini key. The user can add one in Settings (free at aistudio.google.com).";
             status("Asking Gemini...");
             java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
@@ -1995,6 +2089,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     }
 
     @Override public String captionNow() { return caption == null ? "" : caption.getText().toString(); }
+    @Override public void reportLastReply() { runOnUiThread(this::reportCaption); }
     @Override public void openSettings() { settings(); }
     @Override public void recordFace() { recordClip(CLIP_LISTEN); }
     @Override public void reload() { recreate(); }

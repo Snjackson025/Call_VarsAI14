@@ -1,12 +1,9 @@
 package com.snjackson.callvars;
 
 import android.content.ContentResolver;
-import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -25,7 +22,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.MediaStore;
 import android.speech.tts.TextToSpeech;
 import android.view.KeyEvent;
 
@@ -41,7 +37,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 3.9 Smart glasses, the part that works without the call screen (also from the Always listening service):
  * which paired Bluetooth device is "my glasses", whether it's connected (AudioDeviceCallback, no permission needed),
  * call and wake-word audio routing to it, the glasses' touchpad buttons (a MediaSession that exists only while Glasses
- * mode is on), the newest photo or video from the glasses, and describing it with the AI.
+ * mode is on), the newest photo or video from the glasses (shared to the app or picked with the system photo picker; 4.4.3:
+ * the app has no photo or video permission and never scans the gallery), and describing it with the AI.
  *
  * These are white-label AI glasses run by the AIXcore app (com.legend.smartwatch.aigadgets). They act as a normal
  * Bluetooth headset; photos and videos reach the phone only after AIXcore syncs them over the glasses' own Wi-Fi.
@@ -84,12 +81,6 @@ final class Glasses {
     static String actionLabel(String action) {
         for (int i = 0; i < ACTIONS.length; i++) if (ACTIONS[i].equals(action)) return ACTION_LABELS[i];
         return ACTION_LABELS[3];
-    }
-
-    static boolean mediaAllowed(Context c) {
-        if (Build.VERSION.SDK_INT >= 33)
-            return c.checkSelfPermission("android.permission.READ_MEDIA_IMAGES") == PackageManager.PERMISSION_GRANTED;
-        return c.checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE") == PackageManager.PERMISSION_GRANTED;
     }
 
     static boolean aixcoreInstalled(Context c) { return c.getPackageManager().getLaunchIntentForPackage(AIX_PKG) != null; }
@@ -177,7 +168,7 @@ final class Glasses {
         refresh(c);
     }
 
-    /** Starts or stops the connection monitor, the button session and the media watcher to match the settings. */
+    /** Starts or stops the connection monitor and the button session to match the settings. */
     static void refresh(Context c) {
         Context ac = c.getApplicationContext();
         app = ac;
@@ -185,7 +176,6 @@ final class Glasses {
             boolean want = on(ac) && !holders.isEmpty();
             if (want) startMonitor(ac); else stopMonitor(ac);
             updateButton(ac);
-            GlassesWatch.refresh(ac, !holders.isEmpty());
         });
     }
 
@@ -349,7 +339,7 @@ final class Glasses {
             case LOOK:
                 new Thread(() -> {
                     Media m = latest(c);
-                    if (m == null) { say(c, "I don't have a photo from your glasses yet. Press the photo button, then let AIXcore sync it."); return; }
+                    if (m == null) { say(c, "I don't have a photo from your glasses yet. Sync in AIXcore, then share it to me or tap Pick glasses photos."); return; }
                     try { say(c, describe(c, m, "What am I looking at?")); }
                     catch (Exception e) { say(c, "I couldn't look at it: " + e.getMessage()); }
                 }, "glasses-look").start();
@@ -410,54 +400,18 @@ final class Glasses {
         }
     }
 
-    /** Remembers a photo or video that came from the glasses (shared from AIXcore, or seen by the watcher). */
+    /** Remembers a photo or video that came from the glasses (shared from AIXcore, or picked in the photo picker). */
     static void noteMedia(Context c, String uri, boolean video) {
         prefs(c).edit().putString("glasses_last_uri", uri).putBoolean("glasses_last_video", video)
                 .putLong("glasses_last_time", System.currentTimeMillis()).apply();
     }
 
-    static String album(Context c) { return prefs(c).getString("glasses_album", ""); }
-
-    /** The newest glasses media: the last one shared or noticed, or the newest in the glasses album (or on the phone). */
+    /** The newest glasses media: the last one shared from AIXcore or picked with Pick glasses photos (4.4.3: no gallery access). */
     static Media latest(Context c) {
         SharedPreferences p = prefs(c);
-        Media best = null;
         String u = p.getString("glasses_last_uri", "");
-        if (!u.isEmpty()) best = new Media(Uri.parse(u), p.getBoolean("glasses_last_video", false), p.getLong("glasses_last_time", 0), true);
-        if (mediaAllowed(c)) {
-            String alb = album(c);
-            Media img = newest(c, false, alb), vid = newest(c, true, alb);
-            for (Media m : new Media[]{img, vid}) if (m != null && (best == null || m.time > best.time + 2000)) best = m;
-        }
-        return best;
-    }
-
-    private static Media newest(Context c, boolean video, String album) {
-        Uri coll = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
-        String sel = album.isEmpty() ? null : MediaStore.MediaColumns.BUCKET_DISPLAY_NAME + " = ?";
-        String[] args = album.isEmpty() ? null : new String[]{album};
-        try (Cursor cur = c.getContentResolver().query(coll, new String[]{MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED},
-                sel, args, MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
-            if (cur != null && cur.moveToFirst())
-                return new Media(ContentUris.withAppendedId(coll, cur.getLong(0)), video, cur.getLong(1) * 1000L, !album.isEmpty());
-        } catch (Exception ignored) { }
-        return null;
-    }
-
-    /** Folders (albums) holding recent photos and videos, newest first, for choosing the one AIXcore saves into. */
-    static List<String> albums(Context c) {
-        LinkedHashSet<String> out = new LinkedHashSet<>();
-        for (Uri coll : new Uri[]{MediaStore.Images.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.EXTERNAL_CONTENT_URI}) {
-            try (Cursor cur = c.getContentResolver().query(coll, new String[]{MediaStore.MediaColumns.BUCKET_DISPLAY_NAME},
-                    null, null, MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
-                int n = 0;
-                while (cur != null && cur.moveToNext() && n++ < 600) {
-                    String b = cur.getString(0);
-                    if (b != null && !b.isEmpty()) out.add(b);
-                }
-            } catch (Exception ignored) { }
-        }
-        return new ArrayList<>(out);
+        if (u.isEmpty()) return null;
+        return new Media(Uri.parse(u), p.getBoolean("glasses_last_video", false), p.getLong("glasses_last_time", 0), true);
     }
 
     // ---------- Looking ----------

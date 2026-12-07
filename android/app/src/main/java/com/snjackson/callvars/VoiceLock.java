@@ -239,7 +239,7 @@ final class VoiceLock {
     static void enroll(Activity a, String suggestedName, Runnable done) {
         EditText name = new EditText(a);
         name.setSingleLine(true);
-        name.setHint("Name, like Saul");
+        name.setHint("Name, like Alex");
         name.setText(suggestedName == null ? "" : suggestedName);
         FrameLayout box = new FrameLayout(a);
         int p = Ui.dp(a, 20);

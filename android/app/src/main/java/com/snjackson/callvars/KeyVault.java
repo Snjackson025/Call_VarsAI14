@@ -185,6 +185,8 @@ final class KeyVault {
         while (it.hasNext()) {
             String k = it.next();
             if (k.startsWith(INTERNAL) || k.equals("secure_store_name")) continue;
+            // 4.4.3: microphone listening is only turned on after the on-screen disclosure, never by a restore.
+            if (k.equals("always_listening") || k.equals("wake_in_app")) continue;
             JSONObject t = entries.getJSONObject(k);
             switch (t.optString("t")) {
                 case "s": ed.putString(k, t.getString("v")); break;
@@ -587,13 +589,13 @@ final class KeyVault {
 
     /** Friendly names people keep in a text file, and where each goes ("s:" = encrypted store, else plain settings). */
     private static final String[][] NAMES = {
-            {"OPENAI_API_KEY", "key"}, {"OPENAI_KEY", "key"}, {"OPENAI", "key"},
-            {"GEMINI_API_KEY", "gemini_key"}, {"GEMINI_KEY", "gemini_key"}, {"GOOGLE_AI_KEY", "gemini_key"}, {"GEMINI", "gemini_key"},
-            {"GITHUB_TOKEN", "github_token"}, {"GH_TOKEN", "github_token"}, {"GITHUB", "github_token"},
+            {"OPENAI_API_KEY", "s:key"}, {"OPENAI_KEY", "s:key"}, {"OPENAI", "s:key"},
+            {"GEMINI_API_KEY", "s:gemini_key"}, {"GEMINI_KEY", "s:gemini_key"}, {"GOOGLE_AI_KEY", "s:gemini_key"}, {"GEMINI", "s:gemini_key"},
+            {"GITHUB_TOKEN", "s:github_token"}, {"GH_TOKEN", "s:github_token"}, {"GITHUB", "s:github_token"},
             {"BRAVE_API_KEY", "brave_key"}, {"BRAVE_KEY", "brave_key"},
             {"GOOGLE_CSE_KEY", "google_cse_key"}, {"GOOGLE_SEARCH_KEY", "google_cse_key"},
             {"GOOGLE_CSE_CX", "google_cse_cx"}, {"GOOGLE_CSE_ID", "google_cse_cx"},
-            {"MAIL_USER", "mail_user"}, {"EMAIL", "mail_user"}, {"MAIL_PASS", "mail_pass"}, {"EMAIL_APP_PASSWORD", "mail_pass"},
+            {"MAIL_USER", "mail_user"}, {"EMAIL", "mail_user"}, {"MAIL_PASS", "s:mail_pass"}, {"EMAIL_APP_PASSWORD", "s:mail_pass"},
             {"REPLICATE_API_TOKEN", "s:replicate_token"}, {"REPLICATE_TOKEN", "s:replicate_token"},
             {"HF_TOKEN", "s:hf_token"}, {"HUGGINGFACE_TOKEN", "s:hf_token"},
             {"YOUTUBE_API_KEY", "s:live_yt_key"}, {"YOUTUBE_DATA_API_KEY", "s:live_yt_key"},

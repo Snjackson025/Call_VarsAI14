@@ -199,7 +199,7 @@ final class LinkReader {
     // ---------- pictures ----------
 
     private String image(String url, String knownType) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = Net.open(url);
         c.setConnectTimeout(12000);
         c.setReadTimeout(20000);
         c.setRequestProperty("User-Agent", WebTools.UA);
