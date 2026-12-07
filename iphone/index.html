@@ -7,9 +7,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
-<meta name="theme-color" content="#000000">
-<title>Call_Vars AI 4.0</title>
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#060a1c">
+<title>Call_Vars AI 4.4</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:#fff;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
@@ -81,15 +83,26 @@ button.gray{background:#8E8E93}button.green{background:#34C759}button.red{backgr
 .camfull .out:empty{display:none}
 .macts{display:flex;gap:14px;padding:3px 10px 0;font-size:12px;color:#8E8E93}.macts span{cursor:pointer}
 #toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;padding:8px 14px;border-radius:16px;font-size:14px;display:none;z-index:30}
+/* 4.4: 3D character, mic meter, Heard line, restore keys */
+#f3d{position:absolute;inset:0;overflow:hidden;background:#060a1c;perspective:900px;display:none}
+#f3dHead{position:absolute;left:-5%;top:-4%;width:110%;height:108%;transform-origin:50% 42%;will-change:transform}
+#f3dCan,#f3dFx{position:absolute;inset:0;width:100%;height:100%;display:block}
+#f3dFx{pointer-events:none}
+#meter{height:4px;width:120px;background:rgba(255,255,255,.2);border-radius:2px;margin-top:5px;display:none;overflow:hidden}
+#meter i{display:block;height:100%;width:0;background:#34C759;transition:width .08s}
+#heardLine{font-size:12px;color:#cfe;text-shadow:0 1px 3px #000;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bRestore{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 96px);display:none;background:rgba(52,199,89,.92);white-space:nowrap}
 </style>
 </head>
 <body>
 <div id="call">
   <video id="face" playsinline muted loop></video>
   <img id="facePhoto" alt="">
+  <div id="f3d"><div id="f3dHead"><canvas id="f3dCan"></canvas></div><canvas id="f3dFx"></canvas></div>
   <div id="faceIdle"><div id="avatar">E</div><div id="idleText">Tap Call to start. Add your face video in Settings.</div></div>
   <video id="self" playsinline muted autoplay></video>
-  <div id="topbar"><div id="who">Emma</div><div id="status">Ready</div></div>
+  <div id="topbar"><div id="who">Emma</div><div id="status">Ready</div><div id="meter"><i></i></div><div id="heardLine"></div></div>
+  <button id="bRestore">&#128272; Restore my keys</button>
   <div id="captions"><div id="cap"></div><br><div id="you"></div></div>
   <button class="mini" id="bSpeed" aria-label="Response speed">&#9889;</button>
   <button class="mini" id="bMore" aria-label="More">&#8943;</button>
@@ -138,7 +151,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "4.0";
+const CV_VERSION = "4.4";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -146,7 +159,9 @@ const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/comple
   speedPreset: "balanced", silenceMs: 500, maxSent: 3, stream: true, bargeIn: false,
   fastModel: "gpt-4.1-nano", thoroughModel: "",
   // 3.9 cameras / watchers
-  watchEvery: 30, watchFor: "a person, a package, a vehicle, fire or smoke" };
+  watchEvery: 30, watchFor: "a person, a package, a vehicle, fire or smoke",
+  // 4.4: 3D character, hearing, whisper, conversation
+  face3d: true, fx: true, hearing: "auto", whisperBoost: false, whisperBack: false, stayInCall: true, releaseMic: false, inAppWake: false };
 const cfg = Object.assign({}, DEF, S.get("cfg", {}));
 cfg.rate = Math.min(2, Math.max(0.5, +cfg.rate || 1));
 function saveCfg() { S.set("cfg", cfg); }
@@ -264,7 +279,7 @@ async function ttsFetch(text) {
   const base = cfg.url.includes("/chat/completions") ? cfg.url.replace("/chat/completions", "/audio/speech") : "https://api.openai.com/v1/audio/speech";
   const r = await fetch(base, { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" },
     body: JSON.stringify({ model: "gpt-4o-mini-tts", voice: cfg.voice, input: text, speed: cfg.rate,
-      instructions: "Speak naturally and warmly, like a real person on a video call." }) });
+      instructions: whisperNow ? "Whisper softly and calmly, close to the microphone, because the user is whispering." : "Speak naturally and warmly, like a real person on a video call." }) });
   if (!r.ok) throw new Error("tts " + r.status);
   return r.blob();
 }
@@ -288,12 +303,14 @@ async function speakNow(text, audioP, gen) {
   if (gen !== speakGen) return;
   if (blob) {
     const url = URL.createObjectURL(blob);
+    F3D.envelopeFor(blob);
     await new Promise((res) => { player.onended = res; player.onerror = res; player.src = url; player.play().catch(res); });
     URL.revokeObjectURL(url);
     return;
   }
   await new Promise((res) => {
-    const u = new SpeechSynthesisUtterance(text); u.rate = cfg.rate;
+    const u = new SpeechSynthesisUtterance(text); u.rate = cfg.rate; if (whisperNow) u.volume = 0.45;
+    u.onboundary = (ev) => { const m = text.slice(ev.charIndex || 0).match(/^[A-Za-z']+/); F3D.word(m ? m[0] : ""); };
     const vs = speechSynthesis.getVoices(); const pref = vs.find(v => /en/i.test(v.lang) && /(Daniel|Aaron|Arthur|Fred|Gordon|Rishi|male)/i.test(v.name));
     if (pref) u.voice = pref; u.onend = res; u.onerror = res; speechSynthesis.speak(u);
   });
@@ -318,10 +335,13 @@ async function loadFace() {
   const f = $("face");
   if (clips.listen) { f.src = clips.listen; f.style.display = "block"; $("faceIdle").style.display = "none"; f.play().catch(() => {}); $("facePhoto").style.display = "none"; }
   else if (clips.photo) { $("facePhoto").src = clips.photo; $("facePhoto").style.display = "block"; f.style.display = "none"; $("faceIdle").style.display = "none"; }
+  else if (F3D.enabled()) { f.style.display = "none"; $("facePhoto").style.display = "none"; $("faceIdle").style.display = "none"; if (!(await F3D.show())) $("faceIdle").style.display = "flex"; return; }
   else { f.style.display = "none"; $("facePhoto").style.display = "none"; $("faceIdle").style.display = "flex"; }
+  F3D.hide();
 }
 let talkAnim = null;
 function setTalking(on) {
+  F3D.talk(on); if (!on) noteActivity();
   const f = $("face");
   if (clips.listen && clips.talk) { const src = on ? clips.talk : clips.listen; if (!f.src.endsWith(src)) { f.src = src; f.play().catch(() => {}); } }
   clearInterval(talkAnim);
@@ -357,6 +377,7 @@ async function snapshot(facing) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null, live = false, listenWanted = false, heard = "", heardTimer = null;
 function startListening() {
+  if (live && earsMode()) { listenWanted = true; Ears.want(); return; }   // 4.4: heard by OpenAI transcription
   if (!SR) { setStatus("Voice input isn't supported here. Use Chat to type."); return; }
   listenWanted = true; if (rec) return;
   rec = new SR(); rec.lang = navigator.language || "en-US"; rec.continuous = true; rec.interimResults = true;
@@ -377,27 +398,19 @@ function startListening() {
   rec.onerror = (e) => { if (e.error === "not-allowed") { setStatus("Microphone blocked. Allow it in Safari settings."); listenWanted = false; } };
   try { rec.start(); } catch (e) {}
 }
-function pauseListening() { listenWanted = false; if (rec) try { rec.abort(); } catch (e) {} rec = null; }
+function pauseListening() { listenWanted = false; Ears.pause(); if (rec) try { rec.abort(); } catch (e) {} rec = null; }
 function resumeListening() { if (live) setTimeout(() => { if (!speaking || cfg.bargeIn) { listenWanted = true; startListening(); } }, 300); }
 
-$("bCall").onclick = async () => {
-  unlockAudio();
-  if (live) { live = false; pauseListening(); stopSpeaking(); stopWatch(); stopCam(); $("self").style.display = "none"; $("bCall").textContent = "Call"; $("bCall").className = "round big green"; setStatus("Call ended"); learnFromCall(); return; }
-  if (!cfg.key) { toast("Add your AI key in Settings first"); openSettings(); return; }
-  saveSession(); newSession("call");
-  live = true; $("bCall").textContent = "End"; $("bCall").className = "round big red"; setStatus("Live");
-  startCam("user").catch(() => {});
-  listenWanted = true; startListening();
-  const hello = facts.length ? "Hey, good to see you again." : "Hey! I'm " + cfg.name + ". What are we working on?";
-  logEntry({ who: cfg.name, kind: "text", text: hello }); $("cap").textContent = hello; speak(hello);
-};
-$("call").addEventListener("click", (e) => { if (e.target.id === "face" || e.target.id === "facePhoto" || e.target.id === "faceIdle") { if (speaking) { stopSpeaking(); toast("Stopped"); } } });
+$("bCall").onclick = () => { if (live) endCall(); else startCall(false); };
+$("call").addEventListener("click", (e) => { if (e.target.id === "face" || e.target.id === "facePhoto" || e.target.id === "faceIdle" || e.target.id === "f3dCan") { if (speaking) { stopSpeaking(); toast("Stopped"); } } });
 
 // ---------------- Brain ----------------
 let hist = [];
 function persona() {
   return "You are " + cfg.name + ", Saul's AI on a live video call, face to face, like FaceTime. Talk like a real person: warm, quick, a little playful, short turns of one to three sentences, contractions and plain words. Everything you say is spoken aloud, so never use lists, markdown, emojis or URLs in speech. "
     + "You can do things with tools: show_code for any code (never read code aloud), make_app to build a working app (a complete single-file HTML app) the user can open, publish as a link and share, create_image for example pictures, sketches, drafts, blueprints and diagrams, look_around to see through the camera, where_am_i for GPS, weather, ask_ai to ask ChatGPT or Gemini, run_javascript to compute or test, remember and forget for lasting facts, glasses_look for the latest photo from the user's smart glasses (there is no live video from them), list_cameras / look_at_camera / show_cameras for home security cameras, show_wyze for Wyze help, open_app_link to give a button that opens AIXcore, Wyze or Ring, set_response_speed when the user wants faster or more thorough answers, and app_help when the user says help or asks how something works. Version 4.0 adds: a store agent running the Practice store (store_overview, store_list, store_change_price, store_update_product, store_refund, store_restock, store_reply_customer, store_daily_check, store_margin, store_finance, store_marketing, open_store); refunds, buying inventory, spending, price changes over the owner's limit, supplier deals, funds and legal commitments always go to the owner's approval queue, so never claim they're done. History of every chat (search_history, also for 'what did we brainstorm yesterday', save_idea, open_history), open_app for a button that opens CapCut, Chime, Cash App and other apps or the share sheet (payment apps only open), Creative Studio (studio_new_movie, studio_dimension; 4D means 3D plus time, 5D to 7D are projected visualizations), and report_ai_output. Use a tool whenever it beats guessing, then say in one sentence what you did. "
+    + "Version 4.4 adds: post_video to get a saved video ready for TikTok, Instagram, Facebook, X, YouTube, Snapchat, Threads or WhatsApp through the Share sheet (the user finishes in that app), show_social_videos, mic_test when the user says you can't hear them, and keys_backup. The user sees your 3D face on screen. If the user says goodbye, answer with one short goodbye; the call ends by itself. "
+    + (whisperNow ? "The user just whispered: answer softly, briefly and calmly. " : "")
     + "Before publishing anything online, the app asks the user itself, so just call the tool. Saul builds AI engines in C++ (Call_VarsAI14, AIDoors9, ForceFieldAI9, BlackLawAI, ScanLinkAI and more) under GitHub Snjackson025. Today is " + new Date().toDateString() + "."
     + (live ? speedNote() : "")
     + (facts.length ? "\n\nWhat you remember about the user (use naturally, never recite):\n- " + facts.join("\n- ") : "");
@@ -422,7 +435,7 @@ const TOOLS = [
   fn("show_wyze", "Open the Wyze cameras help screen (RTSP, bridge, or the Wyze app).", {}, []),
   fn("open_app_link", "Put a button in the chat that opens another app's App Store page (it shows Open when installed). Web apps can't open other apps by themselves.", { app: str("aixcore, wyze or ring") }, ["app"]),
   fn("set_response_speed", "Change how quickly she answers: fast, balanced or thorough.", { preset: str("fast, balanced or thorough") }, ["preset"]),
-  fn("app_help", "Explain how a feature of this iPhone app works. Topics: overview, speed, glasses, cameras, wyze, watch, backup, iphone.", { topic: str("Topic") }, [])
+  fn("app_help", "Explain how a feature of this iPhone app works. Topics: overview, speed, glasses, cameras, wyze, watch, backup, face, whisper, hearing, social, keys, iphone.", { topic: str("Topic") }, [])
 ];
 function fn(name, description, props, required) { return { type: "function", function: { name, description, parameters: { type: "object", properties: props, required } } }; }
 function str(d) { return { type: "string", description: d }; }
@@ -430,7 +443,8 @@ function str(d) { return { type: "string", description: d }; }
 let pendingImages = [];
 let busy = false, queued = [];
 async function userSaid(text) {
-  logEntry({ who: "You", kind: "text", text });
+  logEntry({ who: "You", kind: "text", text }); noteActivity();
+  if (live && isBye(text)) byePending = true;
   $("you").textContent = text; setTimeout(() => { if ($("you").textContent === text) $("you").textContent = ""; }, 5000);
   if (!cfg.key) { toast("Add your AI key in Settings"); return; }
   if (busy) { queued.push(text); return; }
@@ -467,8 +481,8 @@ async function runTurn(text) {
       if (spoken) logSaid(msg.content || ""); else say(msg.content || "");
       break;
     }
-  } catch (e) { say("Hmm, I hit a snag: " + e.message); }
-  finally { busy = false; setStatus(); }
+  } catch (e) { say("Hmm, I hit a snag: " + whyFailed(e)); }
+  finally { busy = false; setStatus(); afterTurn44(); }
   // collapse image content in hist to save tokens
   hist.forEach(m => { if (Array.isArray(m.content)) m.content = m.content.filter(p => p.type === "text").map(p => p.text).join(" ") + " [shared a picture]"; });
   if (queued.length) { const t = queued.splice(0).join(" "); runTurn(t); }
@@ -593,6 +607,7 @@ async function runTool(name, a) {
     case "set_response_speed": { const k = String(a.preset || "").toLowerCase(); if (!SPEED[k]) return "Use fast, balanced or thorough."; applyPreset(k); return "Response speed is now " + SPEED[k].label + "."; }
     case "app_help": return (HELP[String(a.topic || "overview").toLowerCase()] || HELP.overview) + " (Say this in your own words, briefly.)";
   }
+  if (TOOL44[name]) return TOOL44[name](a);
   return runTool4(name, a);
 }
 
@@ -777,6 +792,17 @@ function openSettings() {
     "<h3>Face</h3><small>Record two short selfie videos: one listening (relaxed, mouth closed), one talking. Or pick a photo.</small>" +
     "<div class='row'><button id='fListen'>Listening clip</button><button id='fTalk'>Talking clip</button></div>" +
     "<div class='row'><button class='gray' id='fPhoto'>Photo</button><button class='red' id='fClear'>Remove face</button></div>" +
+    "<h3>3D character</h3><small>The built-in 3D-rendered face shows when you haven't added your own clips or photo: it breathes, blinks, nods, turns in 3D and lip-syncs to her voice.</small>" +
+    "<div class='row'>3D character <input id='sF3d' type='checkbox' style='width:auto'" + (cfg.face3d !== false ? " checked" : "") + "></div>" +
+    "<div class='row'>Effects (3D motion, glow, particles) <input id='sFx' type='checkbox' style='width:auto'" + (cfg.fx !== false ? " checked" : "") + "></div>" +
+    "<h3>Hearing & conversation</h3><label>How she hears you on calls</label><select id='sHear'>" + [["auto", "Auto (OpenAI transcription with an OpenAI key)"], ["openai", "OpenAI transcription (gpt-4o-mini-transcribe, whisper-1 backup)"], ["safari", "Safari speech recognition (free)"]].map(([k, n]) => "<option value='" + k + "'" + ((cfg.hearing || "auto") === k ? " selected" : "") + ">" + n + "</option>").join("") + "</select>" +
+    "<div class='row'>Whisper boost (raise quiet speech) <input id='sWB' type='checkbox' style='width:auto'" + (cfg.whisperBoost ? " checked" : "") + "></div>" +
+    "<div class='row'>Whisper back (answer softly when you whisper) <input id='sWBk' type='checkbox' style='width:auto'" + (cfg.whisperBack ? " checked" : "") + "></div>" +
+    "<div class='row'>Stay in the conversation (say bye or tap End) <input id='sStay' type='checkbox' style='width:auto'" + (cfg.stayInCall !== false ? " checked" : "") + "></div>" +
+    "<div class='row'>Release the mic while she talks <input id='sRel' type='checkbox' style='width:auto'" + (cfg.releaseMic ? " checked" : "") + "></div>" +
+    "<div class='row'>\"Hey Call Vars\" while the app is open <input id='sWake' type='checkbox' style='width:auto'" + (cfg.inAppWake ? " checked" : "") + "></div>" +
+    "<small>Whisper boost works with OpenAI transcription. Try Release the mic if her voice is quiet during calls. Hey Call Vars only works while this app is open on screen; iPhone web apps can't listen in the background.</small>" +
+    "<div class='row'><button class='gray' id='gMic2'>Mic test</button><button class='gray' id='gKeys2'>Keys backup</button></div>" +
     "<h3>AI service</h3><label>OpenAI API key</label><input id='sKey' type='password' value='" + v("key") + "' autocomplete='off'>" +
     "<label>Chat URL</label><input id='sUrl' value='" + v("url") + "'><label>Model</label><input id='sModel' value='" + v("model") + "'>" +
     "<label>Gemini API key (optional)</label><input id='sGem' type='password' value='" + v("gemini") + "' autocomplete='off'>" +
@@ -787,6 +813,7 @@ function openSettings() {
     "<h3>Memory</h3><small>" + (facts.length ? facts.map(esc).join("<br>") : "Nothing yet.") + "</small><div class='row'><button class='red' id='clearMem'>Clear memory</button></div>" +
     "<h3>More</h3>" +
     "<button class='big green' id='gStore'>&#128722; Store agent</button><button class='big' id='gHist'>&#128340; History & Ideas</button><button class='big' style='background:#8E5CF6' id='gStudio'>&#127916; Creative Studio</button><button class='big' id='gLinks'>&#128279; App links & Share</button>" +
+    "<button class='big' style='background:#E1306C' id='gSocial'>&#127909; Social videos</button><button class='big' id='gKeys'>&#128272; Keys backup</button><button class='big gray' id='gMic'>&#127897; Mic test</button>" +
     "<button class='big' id='gGlasses'>&#128083; Smart glasses</button><button class='big' id='gCams'>&#128249; Security cameras</button>" +
     "<button class='big' id='gWyze'>Wyze cameras</button><button class='big gray' id='gBackup'>Backup</button><button class='big gray' id='gHelp'>Help: iPhone vs Android</button>" +
     "<h3>Install on iPhone</h3><small>Open this page in Safari, tap Share, then Add to Home Screen. Keys stay on this phone only.</small>";
@@ -795,6 +822,7 @@ function openSettings() {
   const go = (f) => () => { readForm(); saveCfg(); applyName(); closeSheet("settings"); f(); };
   $("gStore").onclick = go(() => openStore("home")); $("gHist").onclick = go(() => openHistory()); $("gStudio").onclick = go(openStudio); $("gLinks").onclick = go(openAppLinks);
   $("gGlasses").onclick = go(openGlasses); $("gCams").onclick = go(openCams); $("gWyze").onclick = go(openWyze); $("gBackup").onclick = go(openBackup); $("gHelp").onclick = go(() => openHelp("iphone"));
+  $("gSocial").onclick = go(openSocial); $("gKeys").onclick = go(openKeys); $("gMic").onclick = go(openMicTest); $("gKeys2").onclick = go(openKeys); $("gMic2").onclick = go(openMicTest);
   $("testVoice").onclick = () => { unlockAudio(); readForm(); speak("Hey, this is how I sound."); };
   const clip = (k, accept) => { const p = $("clipPick"); p.accept = accept; p.value = ""; p.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; await DB.put("face_" + k, f); await loadFace(); toast("Face saved"); }; p.click(); };
   $("fListen").onclick = () => clip("listen", "video/*"); $("fTalk").onclick = () => clip("talk", "video/*"); $("fPhoto").onclick = () => clip("photo", "image/*");
@@ -807,9 +835,11 @@ function readForm() {
   cfg.key = $("sKey").value.trim(); cfg.url = $("sUrl").value.trim() || DEF.url; cfg.model = $("sModel").value.trim() || DEF.model;
   cfg.gemini = $("sGem").value.trim(); cfg.gh = $("sGh").value.trim(); cfg.ghRepo = $("sRepo").value.trim() || DEF.ghRepo; cfg.ghBranch = $("sBranch").value.trim() || DEF.ghBranch;
   cfg.autoPublish = $("sAuto").checked; cfg.allowRun = $("sRun").checked;
+  cfg.face3d = $("sF3d").checked; cfg.fx = $("sFx").checked; cfg.hearing = $("sHear").value; cfg.whisperBoost = $("sWB").checked; cfg.whisperBack = $("sWBk").checked;
+  cfg.stayInCall = $("sStay").checked; cfg.releaseMic = $("sRel").checked; cfg.inAppWake = $("sWake").checked;
 }
 $("bSet").onclick = openSettings;
-$("saveSet").onclick = () => { readForm(); saveCfg(); applyName(); closeSheet("settings"); toast("Saved"); };
+$("saveSet").onclick = () => { readForm(); saveCfg(); applyName(); closeSheet("settings"); toast("Saved"); loadFace(); if (cfg.key) $("bRestore").style.display = "none"; if (cfg.inAppWake) Wake.start(); else Wake.stop(); };
 
 // =====================================================================
 // 3.9 additions: Response speed, Smart glasses, Security cameras, Wyze,
@@ -1247,9 +1277,10 @@ function openBackup() {
   const b = page("Backup",
     "<p>Export saves her memory, your apps, cameras and settings to one file you can keep in Files or send anywhere. It never includes your AI, Gemini or GitHub keys, or passwords typed inside camera addresses. Face clips aren't included (they're large); add them again after importing.</p>" +
     "<button class='big' id='bkExp'>Export backup</button><button class='big gray' id='bkImp'>Import a backup</button>" +
+    "<h3>Keys</h3><p>Your keys have their own encrypted backup with a PIN (works with Android backups too).</p><button class='big green' id='bkKeys'>&#128272; Keys backup / restore</button>" +
     "<h3>Updates</h3><p>You're on <span class='ver'>version " + CV_VERSION + "</span>.</p><button class='big gray' id='bkUpd'>Check for updates</button>" +
     "<p><a class='btn' target='_blank' rel='noopener' href='https://github.com/Snjackson025/Call_VarsAI14'>Source code</a></p>");
-  q(b, "#bkUpd").onclick = checkUpdates;
+  q(b, "#bkUpd").onclick = checkUpdates; q(b, "#bkKeys").onclick = openKeys;
   q(b, "#bkExp").onclick = async () => {
     const c = Object.assign({}, cfg); delete c.key; delete c.gemini; delete c.gh; delete c.replicate;
     const out = { app: "Call_VarsAI14 iPhone", version: CV_VERSION, date: new Date().toISOString(), cfg: c, facts, apps: [], cams: cams.map(x => Object.assign({}, x, { url: stripCreds(x.url), snap: stripCreds(x.snap) })) };
@@ -2601,7 +2632,10 @@ function recordCanvas(canvas, ms, audioTrack) {
 function videoResult(blob, name) {
   const ext = /webm/.test(blob.type) ? "webm" : "mp4", url = URL.createObjectURL(blob);
   const v = document.createElement("video"); v.src = url; v.controls = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.style.cssText = "flex:1;width:100%;min-height:0;background:#000";
-  viewer(name, v, "Share / Save", () => shareBlob(blob, slug(name) + "." + ext, "Made with Call_Vars AI Creative Studio"));
+  const box = document.createElement("div"); box.style.cssText = "flex:1;display:flex;flex-direction:column;min-height:0;width:100%"; box.appendChild(v);
+  const sv = document.createElement("button"); sv.className = "green"; sv.style.cssText = "margin:8px 12px calc(env(safe-area-inset-bottom) + 10px)"; sv.textContent = "Save to Social videos & post";
+  sv.onclick = async () => { const it = await socialAdd(blob, name + "." + ext, "Creative Studio"); closeSheet("viewer"); openPost(it.id); }; box.appendChild(sv);
+  viewer(name, box, "Share / Save", () => shareBlob(blob, slug(name) + "." + ext, "Made with Call_Vars AI Creative Studio"));
   toast("Tap Share / Save to send it to CapCut, Photos or any app");
 }
 
@@ -2808,7 +2842,7 @@ function openHelp(topic) {
       "<li><b>RTSP</b> (<code>rtsp://</code>): Safari can't play it. Put it into go2rtc (<code>streams: front: rtsp://user:pass@camera/...</code>) and use the addresses above.</li></ul>" +
       "<b>https vs http</b><p>This app runs on an https page, and Safari blocks plain http video and pictures inside it. Fixes: give go2rtc https (<code>tls_listen</code> with a certificate, or Tailscale HTTPS), or tap Apps &gt; Package, put that file in go2rtc's <code>static_dir</code>, and open <code>http://&lt;computer&gt;:1984/&lt;file&gt;</code> on the iPhone (then Add to Home Screen from there).</p>" +
       "<b>For \"what do you see\"</b><p>Safari only lets the app read a camera picture if the server allows it: in go2rtc set <code>api: origin: \"*\"</code>, or open the app from the bridge as above.</p></div>" : "") +
-    "<div class='card'><b>iPhone vs Android (version " + CV_VERSION + ")</b>" +
+    help44Card() + "<div class='card'><b>iPhone vs Android (version " + CV_VERSION + ")</b>" +
     "<p><b>On iPhone too:</b> call, chat, male voices, vision, GPS, weather, drawing, memory, app maker, Package; Response speed (Fast / Balanced / Thorough, wait after you stop talking, streaming replies spoken sentence by sentence, interrupt by talking, speaking speed, the &#9889; button); Smart glasses (headset audio, photos and videos from AIXcore via Photos, \"what am I looking at\"); Security cameras (snapshot, HLS, WebRTC, 4-up grid, what do you see, opt-in AI watch); Wyze page; Ring button; Watch my surroundings; Game coach with the camera; Backup; Check for updates; spoken help.</p>" +
     "<p><b>Not possible in an iPhone web app:</b></p><ul>" +
     "<li>Always listening / \"Hey Call Vars\" in the background: Safari stops the microphone when the app isn't on screen. Instead make a Siri Shortcut that opens this app's link, and say \"Hey Siri\" plus its name.</li>" +
@@ -2834,12 +2868,721 @@ function openHelp(topic) {
     "<li>Reports of AI output stay on this phone unless you share them.</li></ul></div>");
 }
 
+
+// =====================================================================
+// 4.4 additions (ported from Android 4.1-4.4.2 on master 32d6c54, as far as iPhone Safari allows):
+// built-in 3D character face with 3D motion, lip-sync, moods and VFX; new app icon + manifest;
+// Whisper boost (WebAudio gain + limiter) and Whisper back; Stay in the conversation; live voice chat
+// heard by OpenAI transcription (gpt-4o-mini-transcribe, whisper-1 backup) with phantom filter, mic meter,
+// Heard line, Mic test and "Play what she heard"; Social videos (Web Share hand-off to TikTok, Instagram,
+// Facebook, X, YouTube, Snapchat, Threads, WhatsApp; saved videos); key backup / restore as an encrypted
+// file (PBKDF2 + AES-256-GCM, same CVKEYS1 format as Android 4.4.1); clearer AI error messages (4.2.1).
+// =====================================================================
+let whisperNow = false, byePending = false, lastActivity = Date.now(), wakeLockObj = null;
+const FACE_URLS = ["avatar3d.jpg",
+  "https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-4.4/iphone/avatar3d.jpg",
+  "https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-app/iphone/avatar3d.jpg"];
+function redact(s) { return String(s || "").replace(/(sk|AIza|ghp|gho|github_pat|r8)[-_A-Za-z0-9]{8,}/g, "$1\u2026"); }
+// 4.2.1: say why the AI call failed instead of a vague hiccup.
+function whyFailed(e) {
+  const m = String((e && e.message) || e || ""), s = e && e.status;
+  if (s === 401 || /invalid api key|incorrect api key|invalid_api_key/i.test(m)) return "my AI key was refused. Check it in Settings, or restore your keys from a backup.";
+  if (/quota|billing|insufficient/i.test(m)) return "the AI account is out of credit (quota). Add credit at platform.openai.com and try again.";
+  if (s === 429) return "the AI service is rate limiting us. Give it a few seconds.";
+  if (s === 403) return "the AI service refused this request (403).";
+  if (s >= 500) return "the AI service is having trouble right now (" + s + ").";
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "the phone is offline.";
+  if (/failed to fetch|load failed|networkerror|network/i.test(m)) return "I couldn't reach the AI service. Check the connection or the Chat URL in Settings.";
+  return redact(m);
+}
+
+// ---------------- 3D character face ----------------
+const F3D = (() => {
+  // The built-in 3D-rendered character (848 x 1264); landmarks placed by hand (same values as Android FaceView.setPreset3D).
+  const P = { eyeLx: 0.342, eyeLy: 0.384, eyeLrx: 0.053, eyeLry: 0.0135, eyeRx: 0.654, eyeRy: 0.382, eyeRrx: 0.053, eyeRry: 0.0135,
+    mouthX: 0.501, mouthY: 0.607, mouthHalfWidth: 0.12, chinY: 0.716, jawHalfWidth: 0.20, jawDrop: 0.024 };
+  let img = null, loading = null, shown = false, raf = 0, can, ctx, fx, fctx, head, root, dpr = 1;
+  let mouthNow = 0, nextBlink = 0, blinkStart = -1e9, nodStart = -1e9, word = "", wordStart = 0, talking = false;
+  let env = null, envPeak = 1;
+  const ENV_RATE = 60;
+  const motes = Array.from({ length: 40 }, () => [Math.random(), Math.random(), 0.01 + Math.random() * 0.03, 0.5 + Math.random() * 1.8]);
+  function load() {
+    if (loading) return loading;
+    loading = new Promise((res) => {
+      const next = (i) => {
+        if (i >= FACE_URLS.length) { res(false); return; }
+        const im = new Image(); im.decoding = "async";
+        im.onload = () => { img = im; res(true); }; im.onerror = () => next(i + 1); im.src = FACE_URLS[i];
+      };
+      next(0);
+    });
+    return loading;
+  }
+  function els() { root = $("f3d"); head = $("f3dHead"); can = $("f3dCan"); fx = $("f3dFx"); ctx = can.getContext("2d"); fctx = fx.getContext("2d"); }
+  function size() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.round(head.clientWidth * dpr), H = Math.round(head.clientHeight * dpr);
+    if (can.width !== W || can.height !== H) { can.width = W; can.height = H; }
+    const W2 = Math.round(root.clientWidth * dpr), H2 = Math.round(root.clientHeight * dpr);
+    if (fx.width !== W2 || fx.height !== H2) { fx.width = W2; fx.height = H2; }
+  }
+  function mood() {
+    if (talking || speaking) return "speaking";
+    if (busy) return "thinking";
+    return live ? "listening" : "idle";
+  }
+  function target(now) {
+    if (!talking) return 0;
+    if (env && !player.paused && player.currentTime > 0) {
+      const i = Math.floor(player.currentTime * ENV_RATE);
+      if (i < env.length) { const v = env[i] / envPeak; return Math.min(1, Math.max(0, (v - 0.07) * 1.3)); }
+      return 0.04;
+    }
+    if (!word) return 0.25 + 0.25 * Math.abs(Math.sin(now / 90));
+    const i = Math.floor((now - wordStart) / 70);
+    if (i >= word.length) return 0.05;
+    const c = word[i].toLowerCase();
+    if (c === "a") return 1; if (c === "o") return 0.8; if (c === "e") return 0.65;
+    if ("iy".includes(c)) return 0.45; if ("uw".includes(c)) return 0.35; if ("mbp".includes(c)) return 0;
+    if ("fv".includes(c)) return 0.15; if ("sztdn".includes(c)) return 0.25; if ("hrlkg".includes(c)) return 0.45;
+    return 0.3;
+  }
+  function blit(sx0, sy0, sx1, sy1, ox, oy, sc, dy0, dy1) {
+    const ph = img.naturalHeight;
+    if (sy1 <= sy0 || dy1 <= dy0 || sy0 < 0 || sy1 > ph) return;
+    ctx.drawImage(img, sx0, sy0, sx1 - sx0, sy1 - sy0, ox + sx0 * sc, oy + dy0 * sc, (sx1 - sx0) * sc, (dy1 - dy0) * sc);
+  }
+  function drawFace(now, t, m) {
+    const W = can.width, H = can.height, d = dpr;
+    const pw = img.naturalWidth, ph = img.naturalHeight;
+    const breathe = Math.sin(t * 2 * Math.PI / 4.2) * 2 * d;
+    const nodT = (now - nodStart) / 450, nod = nodT >= 0 && nodT < 1 ? Math.sin(nodT * Math.PI) * 9 * d : 0;
+    const lean = m === "listening" ? 4 * d : 0, think = m === "thinking" ? (-4 + Math.sin(t * 3) * 1.5) * d : 0;
+    mouthNow += (target(now) - mouthNow) * 0.45;
+    if (now >= nextBlink) { blinkStart = now; nextBlink = now + 2500 + Math.random() * 3500; }
+    const bt = (now - blinkStart) / 150, lid = bt >= 0 && bt < 2 ? (bt < 1 ? bt : 2 - bt) : 0;
+    const sc = Math.max(W / pw, H / ph);
+    const ox = (W - pw * sc) / 2 + lean, oy = (H - ph * sc) / 2 + breathe + nod + think;
+    ctx.fillStyle = "#060a1c"; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(img, ox, oy, pw * sc, ph * sc);
+    const drop = Math.round(P.jawDrop * ph * mouthNow);
+    if (drop > 0) {
+      let jx0 = Math.max(0, Math.round((P.mouthX - P.jawHalfWidth) * pw)), jx1 = Math.min(pw, Math.round((P.mouthX + P.jawHalfWidth) * pw));
+      const my = Math.round(P.mouthY * ph), feather = Math.round(0.06 * ph);
+      const cy = Math.min(Math.round(P.chinY * ph), ph - feather - 1);
+      ctx.save();
+      const top = oy + (my - (cy - my) * 0.4) * sc, bot = oy + (cy + feather) * sc, l = ox + jx0 * sc, r = ox + jx1 * sc;
+      ctx.beginPath(); ctx.ellipse((l + r) / 2, (top + bot) / 2, (r - l) / 2, (bot - top) / 2, 0, 0, Math.PI * 2); ctx.clip();
+      const gap = Math.max(drop, Math.round(0.012 * ph));
+      blit(jx0, my - gap, jx1, my, ox, oy, sc, my - gap, my + drop);
+      blit(jx0, my, jx1, cy, ox, oy, sc, my + drop, cy + drop);
+      blit(jx0, cy, jx1, cy + feather, ox, oy, sc, cy + drop, cy + feather);
+      ctx.restore();
+      const hw = P.mouthHalfWidth * (0.78 - 0.12 * mouthNow), mx0 = (P.mouthX - hw) * pw, mx1 = (P.mouthX + hw) * pw;
+      ctx.beginPath();
+      for (let i = 0; i <= 20; i++) { const tt = i / 20, x = mx0 + (mx1 - mx0) * tt, b = Math.sin(tt * Math.PI); const px = ox + x * sc, py = oy + (my - drop * 0.12 * b) * sc; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+      for (let i = 20; i >= 0; i--) { const tt = i / 20, x = mx0 + (mx1 - mx0) * tt, b = Math.pow(Math.sin(tt * Math.PI), 0.8); ctx.lineTo(ox + x * sc, oy + (my + drop * 1.05 * b) * sc); }
+      ctx.closePath(); ctx.fillStyle = "rgb(52,20,22)"; ctx.fill();
+      if (mouthNow > 0.45) {
+        ctx.beginPath();
+        for (let i = 4; i <= 16; i++) { const tt = i / 20, x = mx0 + (mx1 - mx0) * tt, b = Math.sin(tt * Math.PI); const px = ox + x * sc, py = oy + (my - drop * 0.12 * b) * sc; if (i > 4) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+        for (let i = 16; i >= 4; i--) { const tt = i / 20, x = mx0 + (mx1 - mx0) * tt, b = Math.sin(tt * Math.PI); ctx.lineTo(ox + x * sc, oy + (my + drop * 0.28 * b) * sc); }
+        ctx.closePath(); ctx.fillStyle = "rgb(222,216,205)"; ctx.fill();
+      }
+    }
+    if (lid > 0.02) {
+      for (const e of [[P.eyeLx, P.eyeLy, P.eyeLrx, P.eyeLry], [P.eyeRx, P.eyeRy, P.eyeRrx, P.eyeRry]]) {
+        const sx0 = Math.round((e[0] - e[2]) * pw), sx1 = Math.round((e[0] + e[2]) * pw);
+        const sy0 = Math.round((e[1] - e[3] * 1.15) * ph), sy1 = Math.round((e[1] + e[3] * 1.15) * ph);
+        const k = Math.max(4, Math.round((sy1 - sy0) * 0.3)); if (sy0 - k < 0) continue;
+        const L = ox + sx0 * sc, T = oy + sy0 * sc, Wd = (sx1 - sx0) * sc, Ht = (sy1 - sy0) * sc, bottom = T + Ht * lid;
+        ctx.save(); ctx.beginPath(); ctx.ellipse(L + Wd / 2, T + Ht / 2, Wd / 2, Ht / 2, 0, 0, Math.PI * 2); ctx.clip();
+        ctx.drawImage(img, sx0, sy0 - k, sx1 - sx0, k, L, T, Wd, Math.max(1, bottom - T));
+        ctx.strokeStyle = "rgb(25,15,12)"; ctx.lineWidth = 2 * d; ctx.beginPath(); ctx.moveTo(L, bottom); ctx.lineTo(L + Wd, bottom); ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // 3D head motion: a slow turn, a tilt on nods and while thinking, seen through CSS perspective.
+    if (cfg.fx) {
+      const yaw = Math.sin(t * 0.45) * 4.5 + (m === "listening" ? 1.5 : 0);
+      const pitch = -nod * 0.35 / d + (m === "thinking" ? -3 : 0) + Math.sin(t * 0.31) * 1.2;
+      head.style.transform = "rotateY(" + yaw.toFixed(2) + "deg) rotateX(" + pitch.toFixed(2) + "deg)";
+    } else head.style.transform = "";
+  }
+  function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + a.toFixed(3) + ")"; }
+  // VFX: mood-colored halo and rim light, drifting light motes, a slow light sweep and a vignette.
+  function drawFx(t, m) {
+    const W = fx.width, H = fx.height, d = dpr, c = fctx;
+    c.clearRect(0, 0, W, H);
+    if (!cfg.fx) return;
+    const tint = m === "thinking" ? "#9B5CFF" : m === "speaking" ? "#5CF2E0" : m === "listening" ? "#38C8FF" : "#6E8BFF";
+    const pulse = 0.55 + 0.25 * Math.sin(t * 2.2) + 0.5 * mouthNow;
+    const cx = W / 2, cy = H * 0.40, r = Math.min(W, H) * 0.62;
+    c.globalCompositeOperation = "screen";
+    c.lineWidth = 3 * d; c.strokeStyle = hexA(tint, Math.min(1, 0.27 * pulse)); c.beginPath(); c.arc(cx, cy, r * 0.82, 0, Math.PI * 2); c.stroke();
+    c.lineWidth = 14 * d; c.strokeStyle = hexA(tint, Math.min(1, 0.09 * pulse)); c.beginPath(); c.arc(cx, cy, r * 0.82, 0, Math.PI * 2); c.stroke();
+    const a = Math.min(1, 0.24 * pulse);
+    let g = c.createLinearGradient(0, 0, W * 0.35, 0); g.addColorStop(0, hexA(tint, a)); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(0, 0, W * 0.35, H);
+    g = c.createLinearGradient(W, 0, W * 0.65, 0); g.addColorStop(0, hexA("#9B5CFF", a)); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(W * 0.65, 0, W * 0.35, H);
+    const sw = (t % 7) / 7;
+    if (sw < 0.45) {
+      const y = H * (sw / 0.45) * 1.2 - H * 0.1;
+      g = c.createLinearGradient(0, y - 40 * d, 0, y + 40 * d); g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.5, "rgba(255,255,255,0.1)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = g; c.fillRect(0, y - 40 * d, W, 80 * d);
+    }
+    for (const p of motes) {
+      p[1] -= p[2] / 60; if (p[1] < -0.02) { p[1] = 1.02; p[0] = Math.random(); }
+      const x = p[0] * W + Math.sin(t + p[0] * 9) * 6 * d;
+      c.fillStyle = hexA(p[0] < 0.5 ? "#38C8FF" : "#B18CFF", Math.max(0, Math.min(1, (90 + 80 * Math.sin(t * 2 + p[3] * 5)) / 255)));
+      c.beginPath(); c.arc(x, p[1] * H, p[3] * d, 0, Math.PI * 2); c.fill();
+    }
+    c.globalCompositeOperation = "source-over";
+    g = c.createRadialGradient(cx, H * 0.45, 0, cx, H * 0.45, Math.max(W, H) * 0.75);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.6, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.6)");
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+  }
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    if (!shown || document.hidden || document.querySelector(".sheet.open,#viewer.open")) return;
+    try { size(); const t = now / 1000, m = mood(); drawFace(now, t, m); drawFx(t, m); } catch (e) { console.warn("face", e); }
+  }
+  return {
+    enabled() { return cfg.face3d !== false; },
+    async show() {
+      els(); const ok = ctx && fctx && await load();
+      if (!ok) { root.style.display = "none"; shown = false; return false; }
+      root.style.display = "block"; shown = true;
+      if (!raf) raf = requestAnimationFrame(frame);
+      return true;
+    },
+    hide() { shown = false; if (root) root.style.display = "none"; if (raf) { cancelAnimationFrame(raf); raf = 0; } },
+    isShown() { return shown; },
+    talk(on) { talking = !!on; if (!on) { word = ""; env = null; } },
+    word(w) { word = String(w || ""); wordStart = performance.now(); },
+    nod() { nodStart = performance.now(); },
+    // Lip-sync for her AI voice: the TTS audio is decoded once (OfflineAudioContext, never touches playback)
+    // into a loudness envelope at 60 steps a second, read against the player's current time.
+    async envelopeFor(blob) {
+      env = null;
+      try {
+        const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!OAC) return;
+        const oc = new OAC(1, 1, 44100), data = await blob.arrayBuffer();
+        const ab = await new Promise((res, rej) => { const p = oc.decodeAudioData(data, res, rej); if (p && p.then) p.then(res, rej); });
+        const ch = ab.getChannelData(0), step = Math.max(1, Math.floor(ab.sampleRate / ENV_RATE)), out = new Float32Array(Math.ceil(ch.length / step));
+        let peak = 1e-4;
+        for (let i = 0, k = 0; i < ch.length; i += step, k++) { let s = 0; const e = Math.min(ch.length, i + step); for (let j = i; j < e; j++) s += ch[j] * ch[j]; out[k] = Math.sqrt(s / (e - i)); if (out[k] > peak) peak = out[k]; }
+        envPeak = peak * 0.85; env = out;
+      } catch (e) { env = null; }
+    }
+  };
+})();
+
+// ---------------- Live voice: OpenAI transcription + Whisper boost (WebAudio) ----------------
+function earsMode() {
+  const h = cfg.hearing || "auto";
+  const can = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && (window.AudioContext || window.webkitAudioContext));
+  if (!can || !cfg.key) return false;
+  if (h === "openai") return true;
+  if (h === "safari") return false;
+  return /api\.openai\.com/.test(cfg.url || "") || !SR;
+}
+function sttUrl() { return /api\.openai\.com/.test(cfg.url || "") || !/\/chat\/completions/.test(cfg.url || "") ? "https://api.openai.com/v1/audio/transcriptions" : cfg.url.replace("/chat/completions", "/audio/transcriptions"); }
+async function sttOnce(wav, model) {
+  const fd = new FormData();
+  fd.append("file", new File([wav], "speech.wav", { type: "audio/wav" }));
+  fd.append("model", model); fd.append("language", "en"); fd.append("prompt", "Call Vars, Call_VarsAI14."); fd.append("temperature", "0"); fd.append("response_format", "json");
+  const r = await fetch(sttUrl(), { method: "POST", headers: { "Authorization": "Bearer " + cfg.key }, body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error((j.error && j.error.message) || ("HTTP " + r.status)); e.status = r.status; throw e; }
+  return String(j.text || "").trim();
+}
+// 4.4.2: gpt-4o-mini-transcribe first; whisper-1 as backup on error or empty.
+async function transcribeWav(wav, diag) {
+  let err = null;
+  for (const m of ["gpt-4o-mini-transcribe", "whisper-1"]) {
+    const t0 = Date.now();
+    try { const t = await sttOnce(wav, m); diag.model = m; diag.sttMs = Date.now() - t0; if (t) { diag.error = ""; return t; } diag.error = m + ": empty"; }
+    catch (e) { err = e; diag.error = m + ": " + redact(e.message); }
+  }
+  if (err) throw err;
+  return "";
+}
+// 4.2.2 / 4.4.2 phantom filter: drop the model's known noise phrases only when the audio was near-silent.
+const PHANTOM_NOISE = ["thank you", "thanks for watching", "thank you for watching", "please subscribe", "subscribe", "like and subscribe", "you", "bye", "bye-bye", "okay", "ok", "so", "uh", "um", "hmm", "mm", "mhm", "oh", "ah", "huh", "the", "i", "yeah", "music", "applause", "laughter"];
+function isPhantom(text, db, noiseDb) {
+  const t = String(text || "").trim().toLowerCase().replace(/\s+/g, " ");
+  const bare = t.replace(/[^a-z0-9' ]/g, "").trim();
+  if (!bare) return true;
+  const nearSilent = db < -62 || db < noiseDb + 4;
+  const b2 = bare.replace(/[^a-z0-9]/g, "");
+  if ((b2 === "callvarscallvarsai14" || b2 === "callvarsai14" || b2 === "callvars") && nearSilent) return true;
+  if (/^[\[\(\*][^\]\)\*]*[\]\)\*][.!]?$/.test(t)) return true;
+  const loud = db > -45 && db > noiseDb + 12;
+  if (/amara\.org|subtitles by|thanks for watching|thank you for watching|please subscribe/.test(t)) return !loud;
+  return PHANTOM_NOISE.some(n => bare === n.replace(/[^a-z' ]/g, "").trim()) && nearSilent;
+}
+function to16k(x, rate) {
+  if (Math.abs(rate - 16000) < 1) return x;
+  const ratio = rate / 16000, n = Math.floor(x.length / ratio), y = new Float32Array(n), w = Math.max(1, Math.round(ratio));
+  const ps = new Float64Array(x.length + 1); for (let i = 0; i < x.length; i++) ps[i + 1] = ps[i] + x[i];
+  for (let j = 0; j < n; j++) { const c = j * ratio; const a = Math.max(0, Math.floor(c - w / 2)), b = Math.min(x.length, Math.floor(c + w / 2) + 1); y[j] = (ps[b] - ps[a]) / Math.max(1, b - a); }
+  return y;
+}
+function loudestDb(x, rate) { const win = Math.floor(rate / 2); let best = 0; for (let s = 0; s < x.length; s += Math.floor(win / 2)) { const e = Math.min(x.length, s + win); if (e - s < win / 4) break; let q = 0; for (let i = s; i < e; i++) q += x[i] * x[i]; best = Math.max(best, q / (e - s)); } return 20 * Math.log10(Math.sqrt(best) + 1e-9); }
+// DC-blocked and gained to about -3 dBFS peak (soft limiter, never clips; +30 dB cap, +15 dB on near-silence), then 16-bit WAV.
+function speechWav(x16, db) {
+  let mean = 0; for (let i = 0; i < x16.length; i++) mean += x16[i]; mean /= Math.max(1, x16.length);
+  let peak = 1e-6; for (let i = 0; i < x16.length; i++) { const v = Math.abs(x16[i] - mean); if (v > peak) peak = v; }
+  const cap = Math.pow(10, (db < -55 ? 15 : 30) / 20), g = Math.min(cap, 0.708 / peak);
+  const buf = new ArrayBuffer(44 + x16.length * 2), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + x16.length * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, x16.length * 2, true);
+  for (let i = 0; i < x16.length; i++) { let s = (x16[i] - mean) * g; s = Math.tanh(s * 1.2) / Math.tanh(1.2); v.setInt16(44 + i * 2, Math.max(-32768, Math.min(32767, Math.round(s * 32767))), true); }
+  return { blob: new Blob([buf], { type: "audio/wav" }), gainDb: 20 * Math.log10(g), peakDb: 20 * Math.log10(peak) };
+}
+const Ears = (() => {
+  let ac = null, stream = null, src = null, hp = null, an = null, gain = null, lim = null, proc = null, sink = null, tmp = null;
+  let running = false, paused = false, opening = null;
+  let noise = -70, gainDb = 0, inSpeech = false, frames = [], pre = [], preLen = 0, speechMs = 0, silentMs = 0, rawSum = 0, rawN = 0, bargeMs = 0;
+  let level = -90, testHandler = null, lastWav = null, pending = 0;
+  const diag = { mic: "", rate: 0, model: "", sttMs: 0, error: "", lengthMs: 0, peakDb: 0, gainDb: 0, speechDb: 0, heard: "" };
+  function context() {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      ac.onstatechange = () => { if (ac.state !== "running" && running) ac.resume().catch(() => {}); };
+    }
+    if (ac.state !== "running") ac.resume().catch(() => {});
+    return ac;
+  }
+  function graph(c) {
+    if (hp) return;
+    hp = c.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 100;   // rumble / handling noise
+    an = c.createAnalyser(); an.fftSize = 2048; tmp = new Float32Array(an.fftSize);
+    gain = c.createGain();                                                       // Whisper boost
+    lim = c.createDynamicsCompressor();                                          // soft limiter so nothing clips
+    lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.15;
+    proc = c.createScriptProcessor(2048, 1, 1); sink = c.createGain(); sink.gain.value = 0;
+    hp.connect(an); hp.connect(gain); gain.connect(lim); lim.connect(proc); proc.connect(sink); sink.connect(c.destination);
+    proc.onaudioprocess = onFrame;
+  }
+  async function open() {
+    const c = context(); graph(c);
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    if (!running || (paused && cfg.releaseMic)) { s.getTracks().forEach(t => t.stop()); return; }
+    stream = s; src = c.createMediaStreamSource(s); src.connect(hp);
+    const tr = s.getAudioTracks()[0]; diag.mic = tr ? tr.label || "microphone" : "microphone"; diag.rate = c.sampleRate;
+  }
+  function close() { try { if (src) src.disconnect(); } catch (e) {} src = null; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+  function resetTurn() { inSpeech = false; frames = []; pre = []; preLen = 0; speechMs = 0; silentMs = 0; rawSum = 0; rawN = 0; }
+  function meter() { const m = $("meter"); if (!m) return; m.firstChild.style.width = Math.max(0, Math.min(100, (level + 80) / 65 * 100)).toFixed(0) + "%"; }
+  function onFrame(e) {
+    if (!running || paused || !src) return;
+    const inp = e.inputBuffer.getChannelData(0), n = inp.length, rate = ac.sampleRate, dt = n / rate * 1000;
+    an.getFloatTimeDomainData(tmp);
+    let q = 0; const from = Math.max(0, tmp.length - n); for (let i = from; i < tmp.length; i++) q += tmp[i] * tmp[i];
+    const rawDb = 20 * Math.log10(Math.sqrt(q / (tmp.length - from)) + 1e-9);
+    level = rawDb; meter();
+    if (rawDb < noise) noise = noise * 0.6 + rawDb * 0.4; else noise += 0.02 * dt / 46;   // floor falls fast, rises slowly
+    if (noise < -90) noise = -90;
+    const wb = !!cfg.whisperBoost, voice = rawDb > noise + (wb ? 7 : 9) && rawDb > (wb ? -66 : -62);
+    if (wb) {
+      const want = voice ? Math.min(20, Math.max(0, -20 - rawDb)) : Math.min(6, Math.max(0, -50 - rawDb));
+      gainDb += (want - gainDb) * (want > gainDb ? 0.35 : 0.05);                          // quick attack, slow release
+      gain.gain.setTargetAtTime(Math.pow(10, gainDb / 20), ac.currentTime, 0.02);
+    } else if (gainDb !== 0) { gainDb = 0; gain.gain.setTargetAtTime(1, ac.currentTime, 0.02); }
+    if (speaking && !testHandler) {
+      if (!cfg.bargeIn) { resetTurn(); return; }
+      if (voice && rawDb > noise + 15) { bargeMs += dt; if (bargeMs > 350) { bargeMs = 0; stopSpeaking(); toast("Listening"); } } else bargeMs = 0;
+      if (speaking) { resetTurn(); return; }
+    }
+    const copyF = new Float32Array(inp);
+    if (!inSpeech) {
+      pre.push(copyF); preLen += n;
+      while (pre.length > 1 && preLen - pre[0].length > rate * 0.4) preLen -= pre.shift().length;   // 400 ms pre-roll
+      if (voice) { inSpeech = true; frames = pre; pre = []; preLen = 0; speechMs = dt; silentMs = 0; rawSum = rawDb; rawN = 1; }
+      return;
+    }
+    frames.push(copyF);
+    if (voice) { speechMs += dt; silentMs = 0; rawSum += rawDb; rawN++; } else silentMs += dt;
+    const total = frames.length * n / rate * 1000;
+    if (silentMs >= (+cfg.silenceMs || 500) || total > 30000) {
+      const f = frames, whisper = rawN > 5 && rawSum / rawN < -50, sp = speechMs, nf = noise;
+      resetTurn();
+      if (sp >= 250) finish(f, rate, whisper, nf);                                          // 250 ms minimum utterance
+    }
+  }
+  async function finish(f, rate, whisper, nf) {
+    let len = 0; f.forEach(a => len += a.length);
+    const all = new Float32Array(len); let o = 0; f.forEach(a => { all.set(a, o); o += a.length; });
+    const x16 = to16k(all, rate), db = loudestDb(x16, 16000), w = speechWav(x16, db);
+    lastWav = w.blob; Object.assign(diag, { lengthMs: Math.round(x16.length / 16), peakDb: +w.peakDb.toFixed(1), gainDb: +w.gainDb.toFixed(1), speechDb: +db.toFixed(1), whisper });
+    F3D.nod();
+    if (testHandler) { testHandler(w.blob, whisper, db, nf); return; }
+    pending++; setStatus("Hearing...");
+    let text = "";
+    try { text = await transcribeWav(w.blob, diag); }
+    catch (e) { pending--; setStatus("Couldn't hear: " + whyFailed(e)); return; }
+    pending--; if (!pending) setStatus();
+    if (isPhantom(text, db, nf)) { diag.heard = "(dropped: " + text + ")"; return; }
+    diag.heard = text; const hl = $("heardLine"); if (hl) hl.textContent = "Heard: " + text;
+    whisperNow = !!(whisper && cfg.whisperBack);
+    if (live) userSaid(text);
+  }
+  return {
+    prime() { try { context(); } catch (e) {} },
+    want() {
+      if (!running) {
+        running = true; paused = false; resetTurn(); $("meter").style.display = "block";
+        opening = open().catch((e) => { running = false; $("meter").style.display = "none"; setStatus(e && e.name === "NotAllowedError" ? "Microphone blocked. Allow it: Settings > Safari > Microphone." : "Mic: " + (e && e.message)); }).then(() => { opening = null; });
+      } else if (paused) {
+        paused = false; resetTurn();
+        if (!src && !opening) opening = open().catch((e) => setStatus("Mic: " + e.message)).then(() => { opening = null; });
+      }
+    },
+    pause() { if (!running) return; paused = true; resetTurn(); if (cfg.releaseMic) close(); },
+    stop() { running = false; paused = false; testHandler = null; resetTurn(); close(); const m = $("meter"); if (m) m.style.display = "none"; },
+    running() { return running; },
+    setTest(fn) { testHandler = fn; },
+    level() { return level; },
+    noise() { return noise; },
+    lastWav() { return lastWav; },
+    diag() { return diag; }
+  };
+})();
+function diagText() {
+  const d = Ears.diag();
+  return "Call_Vars AI iPhone " + CV_VERSION + "\nHearing: " + (earsMode() ? "OpenAI transcription" : "Safari speech recognition") + "\nRecognizer: " + (d.model || "-") + (d.sttMs ? " (" + d.sttMs + " ms)" : "") +
+    "\nMic: " + (d.mic || "-") + ", " + (d.rate || "-") + " Hz -> 16000 Hz mono\nLast turn: " + d.lengthMs + " ms, peak " + d.peakDb + " dBFS, gain +" + d.gainDb + " dB, speech " + d.speechDb + " dBFS" + (d.whisper ? ", whispered" : "") +
+    "\nRoom noise: " + Ears.noise().toFixed(1) + " dBFS\nWhisper boost: " + (cfg.whisperBoost ? "on" : "off") + ", Whisper back: " + (cfg.whisperBack ? "on" : "off") +
+    "\nHeard: " + (d.heard || "-") + (d.error ? "\nError: " + d.error : "") + "\nAgent: " + navigator.userAgent;
+}
+function playHeard() { const b = Ears.lastWav(); if (!b) { toast("Nothing heard yet"); return; } const a = new Audio(URL.createObjectURL(b)); a.playsInline = true; a.play().catch(() => toast("Tap again to play")); }
+
+// ---------------- Calls: start / end, Stay in the conversation, bye, screen awake ----------------
+async function keepAwake(on) {
+  try {
+    if (on && "wakeLock" in navigator) { if (!wakeLockObj) { wakeLockObj = await navigator.wakeLock.request("screen"); wakeLockObj.addEventListener("release", () => { wakeLockObj = null; }); } }
+    else if (!on && wakeLockObj) { await wakeLockObj.release(); wakeLockObj = null; }
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && live) keepAwake(true); if (!document.hidden && cfg.inAppWake && !live) Wake.start(); });
+function noteActivity() { lastActivity = Date.now(); }
+function isBye(t) {
+  const l = String(t || "").toLowerCase().trim().replace(/[.!?,]+$/g, "");
+  return /\bgood ?bye\b/.test(l) || /^(ok(ay)? |alright |all right )?(bye|bye bye|bye-bye)( now| for now)?$/.test(l) || /\b(hang up|end the call|end call)\b/.test(l);
+}
+function startCall(fromWake) {
+  if (live) return;
+  if (!fromWake) unlockAudio();
+  Ears.prime();
+  if (!cfg.key) { toast("Add your AI key in Settings first"); openSettings(); return; }
+  Wake.stop();
+  saveSession(); newSession("call");
+  live = true; whisperNow = false; byePending = false; noteActivity();
+  $("bCall").textContent = "End"; $("bCall").className = "round big red"; setStatus("Live");
+  keepAwake(true);
+  startCam("user").catch(() => {});
+  listenWanted = true; startListening();
+  const hello = fromWake ? "Yes, I hear you loud and clear." : facts.length ? "Hey, good to see you again." : "Hey! I'm " + cfg.name + ". What are we working on?";
+  logEntry({ who: cfg.name, kind: "text", text: hello }); $("cap").textContent = hello; speak(hello);
+}
+function endCall(why) {
+  if (!live) return;
+  live = false; byePending = false; pauseListening(); Ears.stop(); stopSpeaking(); stopWatch(); stopCam(); keepAwake(false);
+  $("self").style.display = "none"; $("bCall").textContent = "Call"; $("bCall").className = "round big green"; $("heardLine").textContent = "";
+  setStatus(why || "Call ended"); learnFromCall();
+  if (cfg.inAppWake) setTimeout(() => Wake.start(), 800);
+}
+// Stay in the conversation (on by default, like Android 4.2): no hang-up after a quiet spell; say "bye" or tap End.
+setInterval(() => {
+  if (!live || cfg.stayInCall !== false) return;
+  if (speaking || busy) { noteActivity(); return; }
+  if (Date.now() - lastActivity > 30000) endCall("Hung up after 30 seconds of quiet (Stay in the conversation is off)");
+}, 5000);
+function afterTurn44() {
+  noteActivity();
+  if (byePending && live) { byePending = false; speakQueue.then(() => setTimeout(() => { if (live && !speaking) endCall("Bye! Call ended"); }, 1500)); }
+}
+
+// ---------------- In-app "Hey Call Vars" (only while the app is open on screen) ----------------
+const WAKE_RX = /\b(hey|hi|ok|okay)[ ,]+(call|col|cole|carl|cal|paul|kol)[ -]?(vars|vers|bars|verse|vas|var|virus)\b/i;
+const Wake = {
+  on: false, r: null,
+  start() { if (!SR || live || !cfg.inAppWake || document.hidden) return; this.on = true; this.run(); },
+  run() {
+    if (!this.on || live || this.r) return;
+    const r = new SR(); r.continuous = true; r.interimResults = true; r.lang = "en-US";
+    r.onresult = (e) => { let t = ""; for (let i = e.resultIndex; i < e.results.length; i++) t += e.results[i][0].transcript + " "; if (WAKE_RX.test(t)) { this.stopRec(); startCall(true); } };
+    r.onend = () => { this.r = null; if (this.on && !live && !document.hidden) setTimeout(() => this.run(), 400); };
+    r.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { this.on = false; toast("Hey Call Vars needs the microphone"); } };
+    this.r = r; try { r.start(); } catch (e) { this.r = null; }
+  },
+  stopRec() { if (this.r) try { this.r.abort(); } catch (e) {} this.r = null; },
+  stop() { this.on = false; this.stopRec(); }
+};
+
+// ---------------- Mic test ----------------
+function openMicTest() {
+  if (live) { toast("End the call first"); return; }
+  const b = page("Mic test",
+    "<p>Say a sentence after you tap Start. You'll see the level, what she wrote down, and you can play exactly what was sent to the recognizer.</p>" +
+    "<div style='height:14px;background:#eee;border-radius:7px;overflow:hidden'><div id='mtBar' style='height:100%;width:0;background:#34C759'></div></div>" +
+    "<p id='mtState'>Not listening.</p><p><b>Heard:</b> <span id='mtHeard'>-</span></p>" +
+    "<button class='big green' id='mtGo'>Start</button><button class='big gray' id='mtPlay'>Play what she heard</button><button class='big gray' id='mtCopy'>Copy diagnostics</button>" +
+    "<p><small>Recognizer: gpt-4o-mini-transcribe on api.openai.com, whisper-1 as backup (needs your OpenAI key). Turn on Whisper boost in Settings if you speak quietly.</small></p>",
+    () => { clearInterval(tick); Ears.stop(); });
+  let tick = 0;
+  q(b, "#mtPlay").onclick = playHeard;
+  q(b, "#mtCopy").onclick = () => copy(diagText());
+  q(b, "#mtGo").onclick = () => {
+    unlockAudio(); Ears.prime();
+    Ears.setTest(async (wav, whisper, db, nf) => {
+      Ears.stop(); clearInterval(tick); q(b, "#mtState").textContent = "Got " + Math.round(Ears.diag().lengthMs / 100) / 10 + " s of speech (" + db.toFixed(0) + " dBFS" + (whisper ? ", whispered" : "") + ").";
+      if (!cfg.key) { q(b, "#mtHeard").textContent = "(add your OpenAI key to transcribe)"; return; }
+      q(b, "#mtHeard").textContent = "...";
+      try { const t = await transcribeWav(wav, Ears.diag()); Ears.diag().heard = t; q(b, "#mtHeard").textContent = (t || "(nothing)") + (t && isPhantom(t, db, nf) ? "  [a call would drop this as noise]" : ""); }
+      catch (e) { q(b, "#mtHeard").textContent = "Error: " + whyFailed(e); }
+    });
+    Ears.want(); q(b, "#mtState").textContent = "Listening... say something.";
+    clearInterval(tick); tick = setInterval(() => { const el = q(b, "#mtBar"); if (el) el.style.width = Math.max(0, Math.min(100, (Ears.level() + 80) / 65 * 100)) + "%"; }, 80);
+  };
+}
+
+// ---------------- Key backup / restore (encrypted file, same CVKEYS1 format as Android 4.4.1) ----------------
+const KV = {
+  MAGIC: "CVKEYS1", ITER: 150000,
+  b64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); },
+  unb64(s) { const b = atob(String(s).trim()), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; },
+  async derive(pin, salt, iter) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  },
+  snapshot() {
+    const plain = {}, put = (k, v) => { if (v) plain[k] = { t: "s", v: String(v) }; };
+    put("key", cfg.key); put("url", cfg.url); put("model", cfg.model); put("gemini_key", cfg.gemini); put("github_token", cfg.gh);
+    put("replicate_key", cfg.replicate); put("name", cfg.name); put("voice", cfg.voice);
+    return { plain, voice: {}, secure: {}, format: 1 };
+  },
+  async seal(pin) {
+    if (!(window.crypto && crypto.subtle)) throw new Error("Encryption isn't available on this page (open it from the https link)");
+    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const header = JSON.stringify({ kdf: "PBKDF2WithHmacSHA256", iter: this.ITER, salt: this.b64(salt), iv: this.b64(iv), cipher: "AES-256-GCM", app: "iphone-" + CV_VERSION, saved: Date.now() });
+    const key = await this.derive(pin, salt, this.ITER);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: new TextEncoder().encode(header), tagLength: 128 }, key, new TextEncoder().encode(JSON.stringify(this.snapshot()))));
+    return this.MAGIC + "\n" + header + "\n" + this.b64(ct) + "\n";
+  },
+  async unseal(text, pin) {
+    const lines = String(text || "").trim().split(/\r?\n/);
+    if (lines.length < 3 || lines[0].trim() !== this.MAGIC) throw new Error("That isn't a Call_Vars key backup file");
+    const header = lines[1].trim(), h = JSON.parse(header);
+    const key = await this.derive(pin, this.unb64(h.salt), h.iter || this.ITER);
+    let pt;
+    try { pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: this.unb64(h.iv), additionalData: new TextEncoder().encode(header), tagLength: 128 }, key, this.unb64(lines[2])); }
+    catch (e) { throw new Error("Wrong PIN (or the file was changed)"); }
+    return { data: JSON.parse(new TextDecoder().decode(pt)), header: h };
+  },
+  // Takes keys from an iPhone or an Android backup (Android keeps them under the same names).
+  apply(snap) {
+    const pick = (k) => { for (const sec of ["secure", "plain"]) { const o = (snap && snap[sec]) || {}; if (o[k] && o[k].v != null && String(o[k].v).trim()) return String(o[k].v).trim(); } return ""; };
+    const map = { key: "key", url: "url", model: "model", gemini: "gemini_key", gh: "github_token", replicate: "replicate_key" }, got = [];
+    for (const c in map) { const v = pick(map[c]); if (v && (c !== "url" || /^https:\/\//.test(v))) { cfg[c] = v; got.push(c); } }
+    const nm = pick("name"); if (nm) cfg.name = nm;
+    const vo = pick("voice"); if (vo && (MALE.includes(vo) || FEMALE.includes(vo) || vo === "phone")) cfg.voice = vo;
+    saveCfg(); applyName(); return got;
+  },
+  importText(text) {
+    const alias = { key: /^(openai(_api)?_key|openai|key|api_key)$/i, gemini: /^(gemini(_api)?_key|gemini|google_api_key)$/i, gh: /^(github(_token)?|gh_token|github_pat)$/i, replicate: /^(replicate(_api)?(_token|_key)?)$/i, url: /^(url|openai_base_url|chat_url)$/i, model: /^model$/i };
+    const got = [];
+    String(text || "").split(/\r?\n/).forEach(line => {
+      const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*[=:]\s*"?([^"\s]+)"?\s*$/); if (!m) return;
+      for (const c in alias) if (alias[c].test(m[1]) && !got.includes(c)) { if (c === "url" && !/^https:\/\//.test(m[2])) continue; cfg[c] = m[2]; got.push(c); }
+    });
+    if (got.length) saveCfg();
+    return got;
+  }
+};
+function last4(v) { return v ? "\u2022\u2022\u2022\u2022" + String(v).slice(-4) : "not set"; }
+const KEY_LABELS = { key: "AI key", gemini: "Gemini key", gh: "GitHub token", replicate: "Replicate token", url: "Chat URL", model: "Model" };
+function openKeys() {
+  const b = page("Keys backup",
+    "<p>Back up your keys once and never type them again: after a new phone, clearing Safari, or re-adding to the Home Screen, restore them with your PIN. The file is encrypted on this phone (PBKDF2-SHA256, 150,000 rounds, AES-256-GCM) and uses the same format as the Android app, so a backup from either one restores on the other.</p>" +
+    "<div class='card'><b>Saved on this phone</b><small>AI key " + last4(cfg.key) + "<br>Gemini key " + last4(cfg.gemini) + "<br>GitHub token " + last4(cfg.gh) + (cfg.replicate ? "<br>Replicate token " + last4(cfg.replicate) : "") + "</small></div>" +
+    "<h3>Back up</h3><label>PIN or passphrase (4+ characters)</label><input id='kP1' type='password' autocomplete='new-password'><label>Again</label><input id='kP2' type='password' autocomplete='new-password'>" +
+    "<button class='big green' id='kSave'>Back up keys (encrypted file)</button><small>Choose Save to Files (iCloud Drive keeps it if you change phones). iPhone web apps can't rewrite the file by themselves, so back up again after you change a key.</small>" +
+    "<h3>Restore</h3><button class='big' id='kPick'>Choose backup file (.cvkeys)</button><div id='kFileName'><small>No file chosen.</small></div><label>PIN</label><input id='kPR' type='password' autocomplete='current-password'><button class='big green' id='kRestore'>Restore my keys</button>" +
+    "<h3>Import a list</h3><small>Paste KEY=VALUE lines (for example OPENAI_API_KEY=sk-...) or the text of a .cvkeys file.</small><textarea id='kText' rows='4' style='width:100%;font:14px Menlo,monospace;border:1px solid #ccc;border-radius:10px;padding:8px'></textarea><button class='big gray' id='kImp'>Import</button>" +
+    "<p><small>Keys never leave this phone except in the encrypted file you save. On screen only the last four characters show.</small></p>");
+  let fileText = "";
+  const finish = (got) => { if (!got.length) { alert("No keys found in that."); return; } toast("Restored: " + got.map(k => KEY_LABELS[k] || k).join(", ")); $("bRestore").style.display = "none"; if (!live) $("cap").textContent = ""; openKeys(); };
+  q(b, "#kSave").onclick = async () => {
+    const p1 = q(b, "#kP1").value, p2 = q(b, "#kP2").value;
+    if (p1.length < 4) { alert("Use at least 4 characters."); return; } if (p1 !== p2) { alert("The two PINs don't match."); return; }
+    if (!cfg.key && !cfg.gemini && !cfg.gh) { alert("There are no keys to back up yet. Add them in Settings first."); return; }
+    try { toast("Encrypting..."); const text = await KV.seal(p1); shareFile(new File([text], "callvars-keys.cvkeys", { type: "application/octet-stream" })); }
+    catch (e) { alert("Backup failed: " + e.message); }
+  };
+  q(b, "#kPick").onclick = () => {
+    const p = document.createElement("input"); p.type = "file";
+    p.onchange = async () => { const f = p.files[0]; if (!f) return; fileText = await f.text(); q(b, "#kFileName").innerHTML = "<small>" + esc(f.name) + (fileText.startsWith("CVKEYS1") ? " (Call_Vars key backup)" : " (not a key backup)") + "</small>"; };
+    p.click();
+  };
+  q(b, "#kRestore").onclick = async () => {
+    const pin = q(b, "#kPR").value; if (!fileText) { alert("Choose the backup file first."); return; } if (!pin) { alert("Type the PIN."); return; }
+    try { const r = await KV.unseal(fileText, pin); finish(KV.apply(r.data)); } catch (e) { alert(e.message); }
+  };
+  q(b, "#kImp").onclick = async () => {
+    const t = q(b, "#kText").value;
+    if (t.trim().startsWith("CVKEYS1")) { const pin = q(b, "#kPR").value || prompt("PIN for this backup"); if (!pin) return; try { const r = await KV.unseal(t, pin); finish(KV.apply(r.data)); } catch (e) { alert(e.message); } return; }
+    finish(KV.importText(t));
+  };
+}
+
+// ---------------- Social videos (4.1): post through the Share sheet, saved videos ----------------
+const SOCIAL = [
+  ["TikTok", "tiktok://", "https://apps.apple.com/app/id835599320"],
+  ["Instagram (Reels / Feed / Story)", "instagram://app", "https://apps.apple.com/app/id389801252"],
+  ["Facebook", "fb://", "https://apps.apple.com/app/id284882215"],
+  ["X (Twitter)", "twitter://", "https://apps.apple.com/app/id333903271"],
+  ["YouTube (Shorts)", "youtube://", "https://apps.apple.com/app/id544007664"],
+  ["Snapchat", "snapchat://", "https://apps.apple.com/app/id447188370"],
+  ["Threads", "barcelona://", "https://apps.apple.com/app/id6446901002"],
+  ["WhatsApp", "whatsapp://", "https://apps.apple.com/app/id310633997"],
+  ["Other app (Share sheet)", "", ""]
+];
+const OWN_DATA = [["TikTok", "https://www.tiktok.com/setting/download-your-data"], ["Instagram", "https://accountscenter.instagram.com/info_and_permissions/dyi/"],
+  ["Facebook", "https://accountscenter.facebook.com/info_and_permissions/dyi/"], ["X", "https://x.com/settings/download_your_data"]];
+let socialLib = S.get("social4", []);
+function saveSocial() { S.set("social4", socialLib); }
+async function socialAdd(blob, name, source) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const type = blob.type || (/\.mov$/i.test(name || "") ? "video/quicktime" : "video/mp4");
+  await DB.put("social_" + id, blob);
+  socialLib.unshift({ id, name: String(name || "Video").slice(0, 80), type, size: blob.size || 0, added: Date.now(), source: source || "added", caption: "" });
+  saveSocial(); return socialLib[0];
+}
+function socialFind(name) { if (!socialLib.length) return null; const n = String(name || "").toLowerCase().trim(); if (!n || /newest|latest|last/.test(n)) return socialLib[0]; return socialLib.find(v => v.name.toLowerCase() === n) || socialLib.find(v => v.name.toLowerCase().includes(n)) || null; }
+async function socialFile(v) { const b = await DB.get("social_" + v.id); if (!b) return null; const ext = /quicktime/.test(v.type) ? "mov" : /webm/.test(v.type) ? "webm" : "mp4"; return new File([b], slug(v.name.replace(/\.[a-z0-9]+$/i, "")) + "." + ext, { type: v.type || b.type || "video/mp4" }); }
+function mb(n) { return (n / 1048576).toFixed(1) + " MB"; }
+function openSocial() {
+  const b = page("Social videos",
+    "<p>Post videos to TikTok, Instagram, Facebook, X, YouTube, Snapchat, Threads, WhatsApp or any app through the iPhone Share sheet, and keep videos here.</p>" +
+    "<button class='big green' id='soAdd'>Add a video (Photos or Files)</button><button class='big' id='soRec'>Record a video</button><button class='big gray' id='soLink'>Save from a direct video link</button>" +
+    "<h3>Saved videos</h3><div id='soList'></div>" +
+    "<h3>Saving other people's videos</h3><p>This app doesn't scrape TikTok, Instagram, Facebook or X (that breaks their terms). Use the app's own Save / Download button where the creator allows it, then add the video here from Photos. A direct link to a video file can be saved if its site allows it.</p>" +
+    "<h3>Your own posted videos</h3><p>" + OWN_DATA.map(o => "<a class='btn' target='_blank' rel='noopener' href='" + o[1] + "'>" + o[0] + " data</a>").join(" ") + "</p>" +
+    "<p><small>Saved videos stay on this phone (Safari storage). Add the app to your Home Screen so iOS keeps them; Safari can clear storage for sites you haven't opened in a while.</small></p>");
+  const list = q(b, "#soList");
+  const render = () => {
+    list.innerHTML = socialLib.length ? "" : "<small>No saved videos yet.</small>";
+    socialLib.forEach(v => {
+      const c = document.createElement("div"); c.className = "card";
+      c.innerHTML = "<b>" + esc(v.name) + "</b><small>" + mb(v.size) + " \u00b7 " + esc(v.source) + " \u00b7 " + when(v.added) + "</small><div class='acts'><button data-p>Play</button><button class='green' data-s>Post\u2026</button><button class='gray' data-v>Save to Photos</button><button class='gray' data-r>Rename</button><button class='red' data-d>Delete</button></div>";
+      q(c, "[data-p]").onclick = async () => { const f = await socialFile(v); if (!f) { toast("Video missing"); return; } const el = document.createElement("video"); el.src = URL.createObjectURL(f); el.controls = true; el.playsInline = true; el.setAttribute("playsinline", ""); el.style.cssText = "flex:1;width:100%;min-height:0;background:#000"; viewer(v.name, el, "Post", () => { closeSheet("viewer"); openPost(v.id); }); };
+      q(c, "[data-s]").onclick = () => openPost(v.id);
+      q(c, "[data-v]").onclick = async () => { const f = await socialFile(v); if (f) shareFile(f); };
+      q(c, "[data-r]").onclick = () => { const n = prompt("Name", v.name); if (n) { v.name = n.trim(); saveSocial(); render(); } };
+      q(c, "[data-d]").onclick = async () => { if (!confirm("Delete " + v.name + " from this app? (Copies in Photos stay.)")) return; await DB.del("social_" + v.id); socialLib = socialLib.filter(x => x.id !== v.id); saveSocial(); render(); };
+      list.appendChild(c);
+    });
+  };
+  render();
+  const pick = (capture) => {
+    const p = document.createElement("input"); p.type = "file"; p.accept = "video/*"; if (capture) p.setAttribute("capture", "environment"); else p.multiple = true;
+    p.onchange = async () => { for (const f of Array.from(p.files || [])) await socialAdd(f, f.name || "Video", capture ? "recorded" : "added"); render(); toast("Saved"); };
+    p.click();
+  };
+  q(b, "#soAdd").onclick = () => pick(false);
+  q(b, "#soRec").onclick = () => pick(true);
+  q(b, "#soLink").onclick = async () => {
+    const u = (prompt("Paste a direct video link (a link that is the video file itself, like ...mp4)") || "").trim(); if (!u) return;
+    if (/tiktok\.com|instagram\.com|facebook\.com|fb\.watch|(^|\/\/)(www\.)?(x|twitter)\.com/i.test(u)) { alert("That's a post page, not a video file. Open it in its app and use the app's Save option (where the creator allows it), then add it here from Photos."); return; }
+    toast("Downloading...");
+    try {
+      const r = await fetch(u); if (!r.ok) throw new Error("HTTP " + r.status);
+      const blob = await r.blob(); if (!/^video\//.test(blob.type) && !/\.(mp4|mov|m4v|webm)(\?|$)/i.test(u)) throw new Error("that link isn't a video file (" + (blob.type || "unknown type") + ")");
+      await socialAdd(blob, decodeURIComponent(u.split("?")[0].split("/").pop() || "Video"), "link"); render(); toast("Saved");
+    } catch (e) { alert("Couldn't save it: " + e.message + ". Many sites don't let web pages download their files (CORS). Open the link in Safari, long-press the video and save it, then add it here."); }
+  };
+}
+async function openPost(id, platform, caption) {
+  const v = socialLib.find(x => x.id === id); if (!v) { toast("Video missing"); return; }
+  const file = await socialFile(v); if (!file) { toast("Video missing"); return; }
+  const b = page("Post video",
+    "<div class='card'><b>" + esc(v.name) + "</b><small>" + mb(v.size) + "</small></div>" +
+    "<label>Caption (copied when you tap a platform, so you can paste it there)</label><textarea id='poCap' rows='3' style='width:100%;font:16px inherit;border:1px solid #ccc;border-radius:10px;padding:8px'>" + esc(caption != null ? caption : v.caption || "") + "</textarea>" +
+    "<div class='row'><button class='gray' id='poAi'>\u2728 Write a caption</button></div>" +
+    "<h3>Post to</h3><div id='poList'></div>" +
+    "<p><small>iPhone hands the video to the app through the Share sheet: pick the app there, and paste the caption. If the app isn't in the Share sheet, tap Save Video, then use its Open button and upload from Photos. Nothing is posted until you finish in that app.</small></p>");
+  const list = q(b, "#poList");
+  SOCIAL.forEach(([name, scheme, store]) => {
+    const row = document.createElement("div"); row.className = "card"; if (platform && name.toLowerCase().includes(String(platform).toLowerCase())) row.style.borderColor = "#34C759";
+    row.innerHTML = "<b>" + esc(name) + "</b><div class='acts'><button class='green' data-s>Share video</button>" + (scheme ? "<button class='gray' data-o>Open app</button>" : "") + "</div>";
+    q(row, "[data-s]").onclick = () => {
+      const cap = q(b, "#poCap").value.trim(); v.caption = cap; saveSocial();
+      if (cap && navigator.clipboard) navigator.clipboard.writeText(cap).catch(() => {});
+      if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+        navigator.share({ files: [file], title: v.name }).then(() => toast(cap ? "Caption copied, paste it in the app" : "Shared")).catch((e) => { if (e.name !== "AbortError") toast("Couldn't share: " + e.message); });
+      } else shareFile(file);
+    };
+    const o = q(row, "[data-o]"); if (o) o.onclick = () => { const t = Date.now(); location.href = scheme; setTimeout(() => { if (!document.hidden && Date.now() - t < 2500 && confirm(name + " didn't open. Get it from the App Store?")) window.open(store, "_blank"); }, 1500); };
+    list.appendChild(row);
+  });
+  q(b, "#poAi").onclick = async () => {
+    if (!cfg.key) { toast("Add your AI key first"); return; }
+    try { toast("Writing..."); q(b, "#poCap").value = await aiText("Write one short, catchy social media caption with 3 to 5 relevant hashtags. Plain text only.", "Video name: " + v.name + (platform ? ". Platform: " + platform : "") + (q(b, "#poCap").value ? ". Notes: " + q(b, "#poCap").value : "")); }
+    catch (e) { toast(whyFailed(e)); }
+  };
+}
+
+// ---------------- Tools, help and labels for 4.4 ----------------
+Object.assign(TOOL_LABEL, { post_video: "Getting the video ready to post...", show_social_videos: "Opening Social videos...", mic_test: "Opening Mic test...", keys_backup: "Opening Keys backup..." });
+TOOLS.push(
+  fn("post_video", "Get one of the user's saved videos ready to post on TikTok, Instagram, Facebook, X, YouTube, Snapchat, Threads, WhatsApp or another app. Opens the Post screen with the caption; the user taps Share (iPhone needs the tap) and finishes in that app.", { platform: str("tiktok, instagram, facebook, x, youtube, snapchat, threads, whatsapp or other"), caption: str("Caption with hashtags, optional"), video: str("Saved video name, or empty for the newest") }, []),
+  fn("show_social_videos", "Open Social videos: saved videos, add / record a video, save from a direct link, post.", {}, []),
+  fn("mic_test", "Open the Mic test (level, what she heard, play it back, diagnostics) when the user says you can't hear or understand them.", {}, []),
+  fn("keys_backup", "Open Keys backup to back up or restore the user's API keys as an encrypted file with a PIN.", {}, [])
+);
+const TOOL44 = {
+  post_video: async (a) => {
+    const v = socialFind(a.video); if (!v) { openSocial(); return socialLib.length ? "No saved video called " + a.video + ". Opened Social videos so the user can pick one." : "No saved videos yet. Opened Social videos so the user can add or record one."; }
+    await openPost(v.id, a.platform || "", a.caption != null ? a.caption : null);
+    return "Opened the Post screen for " + v.name + (a.platform ? " (" + a.platform + ")" : "") + ". The user taps Share video, picks the app in the Share sheet and pastes the caption. It isn't posted until they finish in that app.";
+  },
+  show_social_videos: async () => { openSocial(); return "Opened Social videos (" + socialLib.length + " saved)."; },
+  mic_test: async () => { if (live) return "The Mic test opens after the call. Suggest ending the call and opening More > Mic test."; openMicTest(); return "Opened the Mic test."; },
+  keys_backup: async () => { openKeys(); return "Opened Keys backup."; }
+};
+Object.assign(HELP, {
+  face: "The built-in 3D character is the default face when you haven't added your own clips or photo. It breathes, blinks, nods, turns its head in 3D and moves its mouth with her voice. The glow changes with her mood: blue when listening, purple when thinking, teal when talking. Turn the 3D character or the effects off in Settings.",
+  whisper: "Whisper boost raises quiet speech before it's sent for transcription, with a limiter so nothing clips; it works when she hears through OpenAI transcription. Whisper back makes her answer in a soft voice when you whispered. Both start off, because a boosted room can sound like speech.",
+  hearing: "Hearing: Auto uses OpenAI transcription, gpt-4o-mini-transcribe with whisper-1 as backup, when your AI service is OpenAI, and Safari's speech recognition otherwise. Mic test shows the level and what she heard, and can play it back.",
+  social: "Social videos: add, record or save videos, then Post. Pick the platform, the caption is copied, and the iPhone Share sheet hands the video to TikTok, Instagram, Facebook, X, YouTube, Snapchat, Threads or WhatsApp. You finish posting in that app.",
+  keys: "Keys backup saves your AI, Gemini and GitHub keys in a file encrypted with your PIN. Restore it after a new phone or reinstall. Backups from the Android app work here too.",
+  iphone: "In 4.4, the 3D character, Whisper boost, Stay in the conversation, live voice with OpenAI transcription, Social videos and Keys backup work on iPhone, plus the 4.0 store agent, history, Creative Studio and app links. iPhone web apps can't listen in the background, so there's no Hey Call Vars when the app is closed or the screen is off, no call screening, no voice lock and no default-assistant mode. Posting goes through the Share sheet, and backups don't rewrite themselves."
+});
+function help44Card() {
+  return "<div class='card'><b>New in 4.4 on iPhone</b>" +
+    "<p><b>Works:</b> the built-in 3D character face (idle breathing and blinks, 3D head motion, nods, lip-sync to her AI voice, mood glow, light sweep and particles), new app icon and Home Screen install, Whisper boost (WebAudio gain + limiter) and Whisper back, Stay in the conversation (say bye or tap End; the screen stays awake during calls), live voice chat heard by OpenAI transcription (gpt-4o-mini-transcribe, whisper-1 backup, 400 ms pre-roll, noise filter, mic meter, Heard line), Mic test with Play what she heard and Copy diagnostics, Social videos (Share sheet hand-off to TikTok, Instagram, Facebook, X, YouTube, Snapchat, Threads, WhatsApp; saved videos), Keys backup / restore (encrypted file with a PIN, same format as Android), clearer reasons when the AI call fails.</p>" +
+    "<p><b>Not possible on iPhone:</b></p><ul>" +
+    "<li>Always listening for \"Hey Call Vars\" in the background or with the screen off. The optional in-app wake word works only while this app is open on screen. For hands-free starts, make a Siri Shortcut that opens this app's link.</li>" +
+    "<li>Call screening and answering phone calls: iOS doesn't let web apps see or answer calls.</li>" +
+    "<li>Posting straight to TikTok and other apps without a tap: iOS needs you to pick the app in the Share sheet and finish there.</li>" +
+    "<li>Picking the microphone (main / voice call / camcorder) or phone audio effects: Safari picks the mic and does its own echo and noise cancelling.</li>" +
+    "<li>A backup file that updates itself when a key changes: back up again after changing a key.</li>" +
+    "<li>Offline speech recognition (Vosk), the on-device offline AI model, Live Studio RTMP streaming, Bluetooth OBD-II / Modbus machines and Gemini audio transcription from the Android 4.3-4.4 builds aren't in this iPhone version.</li></ul></div>";
+}
+
 // ---------------- Start ----------------
 applyName(); loadFace();
 // 4.0: the Practice store is ready from the first open; the daily check runs when the app opens (no background on iPhone).
 ensureStore().then(() => { updateStoreBadge(); setTimeout(() => maybeRunCycleOnOpen().catch(e => console.warn(e)), 1500); }).catch(e => console.warn("store", e));
 if (speechSynthesis) speechSynthesis.onvoiceschanged = () => {};
-if (!cfg.key) $("idleText").textContent = "Tap Set to add your AI key, then Call. In Safari: Share, Add to Home Screen.";
+if (!cfg.key) { $("idleText").textContent = "Tap Set to add your AI key, then Call. In Safari: Share, Add to Home Screen."; $("cap").textContent = "Tap Set to add your AI key, then Call. In Safari: Share, Add to Home Screen."; $("bRestore").style.display = "block"; }
+// 4.4: restore keys from an encrypted backup; prime audio and the in-app wake word on the first tap (iOS needs a tap).
+$("bRestore").onclick = () => openKeys();
+document.addEventListener("touchend", function first44() { document.removeEventListener("touchend", first44); Ears.prime(); if (cfg.inAppWake) Wake.start(); }, { passive: true });
+
 </script>
 </body>
 </html>

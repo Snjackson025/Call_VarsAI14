@@ -1,16 +1,51 @@
-# Call_Vars AI for iPhone (version 4.0)
+# Call_Vars AI for iPhone (version 4.4)
 
-A web app version of the Android app that runs in Safari on iPhone.
+A web app version of the Android app that runs in Safari on iPhone (iPhones can't install APKs).
 
-Open: https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-4.0/iphone/index.html
+Open: https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-4.4/iphone/index.html
 (3.9 stays at https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-app/iphone/index.html).
-Then in Safari tap Share, then Add to Home Screen. The version shows in Settings.
+Then in Safari tap Share, then Add to Home Screen (the new icon and name come from `apple-touch-icon.png` and
+`manifest.webmanifest`). The version shows in Settings.
 
-Live call with voice (male or female AI voices), a chat screen with copy, code and pictures,
-camera vision, GPS, weather, ask ChatGPT or Gemini, drawing (sketches, drafts, blueprints),
-memory, and an app maker: she builds single-file apps you can open, publish as a link
-(to apps/ on the branch set in Settings) or share as a file. Package sends the whole app as one file.
-Keys stay on the phone (localStorage) and are never in backups.
+Files: `index.html` (the whole app), `avatar3d.jpg` (the built-in 3D character, same art as Android
+`res/drawable-nodpi/avatar3d.jpg`), `apple-touch-icon.png`, `icon-192.png`, `icon-512.png` (from the Android 4.2 icon),
+`manifest.webmanifest`.
+
+## New in 4.4 (ported from Android 4.1-4.4.2 on master, as far as iPhone Safari allows)
+
+- **3D character face** (default when you haven't added your own clips or photo): the same generated 3D-rendered face as
+  Android, drawn on a canvas with the hand-placed landmarks from `FaceView.setPreset3D`: idle breathing and blinks, nods,
+  3D head motion (CSS perspective rotateY / rotateX), lip-sync (her AI voice is decoded once with OfflineAudioContext into a
+  60 Hz loudness envelope that drives the jaw; the phone voice uses word-boundary events and letter shapes), moods
+  (listening / thinking / speaking) and VFX (mood-colored halo and rim light, light sweep, drifting particles, vignette).
+  Settings: 3D character, Effects.
+- **Live voice chat heard by OpenAI transcription** (Settings › How she hears you: Auto / OpenAI / Safari). Mic → 100 Hz
+  high-pass → Whisper boost gain → limiter → 400 ms pre-roll, adaptive noise floor, 250 ms minimum utterance, end of turn from
+  Response speed → resampled to 16 kHz mono, DC-blocked and gained to about -3 dBFS (+30 dB cap) → WAV →
+  `gpt-4o-mini-transcribe` (language en, prompt "Call Vars, Call_VarsAI14.", temperature 0) with `whisper-1` as backup on
+  error or empty → phantom filter (4.4.2 rules) → her turn. Mic meter and Heard line on the call screen.
+- **Mic test**: level, what she heard, Play what she heard (the exact WAV sent), Copy diagnostics.
+- **Whisper boost** (WebAudio GainNode driven by the measured level: up to +20 dB for quiet speech, little on silence, then a
+  DynamicsCompressor as the limiter) and **Whisper back** (she answers in a whisper: gpt-4o-mini-tts instructions, or a quieter
+  phone voice). Both start off, like Android 4.2.2.
+- **Stay in the conversation** (on by default): no hang-up after a quiet spell; say "bye" / "goodbye" / "hang up" or tap End.
+  Off: hangs up after 30 s of quiet. The screen stays awake during calls (Screen Wake Lock where iOS supports it).
+- Optional **in-app "Hey Call Vars"** (Safari speech recognition) that only works while the app is open on screen.
+- **Social videos** (4.1): add / record videos, save from a direct video link (when the site allows it), saved-video library
+  in IndexedDB, Post: caption (AI can write one) copied to the clipboard and the video handed to TikTok, Instagram, Facebook, X,
+  YouTube, Snapchat, Threads, WhatsApp or any app through the Web Share API (iOS Share sheet), plus Open-app buttons and
+  "download your data" links. No scraping. Creative Studio cuts have "Save to Social videos & post". AI tool `post_video`.
+- **Keys backup / restore**: encrypted `.cvkeys` file with a PIN (PBKDF2-HMAC-SHA256 150,000 rounds, AES-256-GCM, header as
+  associated data), the same `CVKEYS1` format as Android 4.4.1, so backups move between Android and iPhone. Restore my keys
+  button on the call screen when no key is set; KEY=VALUE import.
+- Clearer reasons when the AI call fails (bad key, out of quota, rate limit, offline) from 4.2.1.
+- Keeps the 4.0 `TOOL_LABEL` fix. New AI tools: `post_video`, `show_social_videos`, `mic_test`, `keys_backup`.
+
+Not possible in an iPhone web app (also listed in the app's Help): always-listening wake word in the background or with the
+screen off, call screening / answering calls, posting to an app without the Share sheet tap, choosing the mic source or phone
+audio effects, a backup file that rewrites itself. Not ported in this build: Vosk offline transcription, the on-device offline
+model, Live Studio RTMP streaming, OBD-II / Modbus machines, Gemini audio transcription, Fix-It barcode scanning.
+Untested on a real iPhone.
 
 ## New in 4.0 (ported from the Android 4.0 build on branch v4.0-store, as far as iPhone Safari allows)
 
