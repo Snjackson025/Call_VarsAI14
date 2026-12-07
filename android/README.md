@@ -14,6 +14,29 @@ A FaceTime-style live call with an Emma-style AI:
 - **Code workspace**: she writes files, runs JavaScript to test them, and opens HTML she builds full screen.
 - It asks before sending email, adding events, filing issues or committing files.
 
+## New in 4.4.3: Google Play policy release
+
+- **Report AI output**: "⚑ Report" under every AI reply in Chat (text, code, links, pictures), long-press the live caption,
+  Report on generated pictures, videos and music, ⚑ Report in Live Studio (the co-host's last line), Report AI content in
+  Creative Studio, and three dots > Report. Reasons: offensive, harmful, sexual, hateful, false/misleading, other, plus an
+  optional note. Reporting hides the output on the phone, saves it in Settings > Reports, and opens the user's mail app with
+  the report addressed to the developer (`AiReport.DEV_CONTACT_EMAIL`). Settings > About also has Report a problem.
+- **No photo, video, audio or storage permissions**: pictures and videos come from the Android Photo Picker (AndroidX
+  `PickVisualMedia`) or a share. The smart-glasses gallery watcher is replaced by a **Pick glasses photos** button.
+  Weather uses approximate location only (no `ACCESS_FINE_LOCATION`).
+- **HTTPS everywhere**: cleartext is refused for internet hosts; public `http://` links are opened as `https://`. Devices on
+  the user's own network (machine HMIs, local AI servers like Ollama / LM Studio at `http://192.168.x.x`) still work through a
+  local-only socket client (`Net.java`). RTSP cameras and Modbus are unaffected.
+- **Encrypted keys**: the OpenAI and Gemini keys, GitHub token and email app password moved into the encrypted store
+  (EncryptedSharedPreferences, Android Keystore AES-256-GCM); existing values are migrated on first launch.
+- **Always listening** and the in-app wake phrase are off by default and show a prominent disclosure (what is recorded, the
+  microphone foreground service and its notification, how to stop) before they turn on; the notification has Stop.
+- **Consent notices**: a one-time consent notice before the first Conversation tracker session, and a one-time acceptable-use
+  notice (public information only, no stalking or harassment) before Investigate.
+- **Generic for every user**: the built-in knowledge no longer assumes who the user is (Settings > Your name), and
+  propose_self_change only works on a repo the user enters (Settings > Accounts), with no default.
+- 16 KB page alignment for the app's own native libraries (`libcallvars.so`, `libcallvarsvr.so`).
+
 ## New in 4.0: store agent, full history, Creative Studio
 
 Still Play-safe: no AccessibilityService, no QUERY_ALL_PACKAGES (installed apps come from the launcher `<queries>` already in

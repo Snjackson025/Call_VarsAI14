@@ -243,6 +243,7 @@ final class Backup {
         for (int i = 0; names != null && i < names.length(); i++) {
             String k = names.getString(i);
             if (SECRET.matcher(k).matches()) continue;
+            if (k.equals("always_listening") || k.equals("wake_in_app")) continue;   // 4.4.3: only after the disclosure
             JSONObject item = o.getJSONObject(k);
             switch (item.optString("t")) {
                 case "b": ed.putBoolean(k, item.getBoolean("v")); break;

@@ -299,7 +299,7 @@ final class ChatLinks {
                             cap.setText("Can't play this here. Long-press for other ways to open it.");
                         }
                     });
-                    p.setMediaItem(MediaItem.fromUri(url));
+                    p.setMediaItem(MediaItem.fromUri(Net.upgradeForWeb(url)));   // 4.4.3: https for public links
                     p.prepare();
                     p.play();
                     holder[0] = p;
@@ -404,7 +404,7 @@ final class ChatLinks {
         if (c != null) { iv.setImageBitmap(c); return; }
         io.execute(() -> {
             try {
-                HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+                HttpURLConnection con = Net.open(url);
                 con.setConnectTimeout(10000);
                 con.setReadTimeout(15000);
                 con.setRequestProperty("User-Agent", WebTools.UA);

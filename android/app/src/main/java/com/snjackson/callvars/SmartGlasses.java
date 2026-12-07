@@ -32,8 +32,8 @@ import static com.snjackson.callvars.Tools.str;
 
 /**
  * 3.9 Smart glasses on the call screen: the Smart glasses page (choose my glasses, Glasses mode, audio, buttons, the
- * media watcher, AIXcore, help), the glasses' button actions, and the voice tools ("what am I looking at", "open AIXcore",
- * "take a picture with my glasses", watch for new glasses media).
+ * photo picker, AIXcore, help), the glasses' button actions, and the voice tools ("what am I looking at", "open AIXcore",
+ * "take a picture with my glasses", pick glasses photos).
  */
 final class SmartGlasses {
     static final String HELP = "Smart glasses (AIXcore glasses, like the gs-98 / ECHO094 kind).\n\n"
@@ -48,15 +48,16 @@ final class SmartGlasses {
             + "glasses' hotspot for a moment while it syncs). Open AIXcore and sync, then either:\n"
             + "1. Share: in AIXcore's album, open a photo or video, tap Share, and pick Call_Vars AI14. She describes it and you "
             + "can ask about it. Several at once work too.\n"
-            + "2. Save to the gallery: if AIXcore has a save or download to phone option (in the album, or in its settings), turn "
-            + "it on. Then pick that album under Smart glasses > Glasses album, and turn on Watch for new glasses media: she "
-            + "notices each new one and tells you what it shows (or just notifies you).\n\n"
+            + "2. Pick glasses photos: if AIXcore saves them to the phone's gallery, tap Pick glasses photos (Smart glasses page) "
+            + "and choose one or more in Android's photo picker. She only sees the ones you pick; the app has no access to the "
+            + "rest of your photos.\n\n"
             + "Buttons: Android sends the touchpad to the app that played sound last. If a tap plays your music instead, say "
             + "something to her first or pause the music app. During a real phone call the tap answers or ends the call as usual.\n\n"
-            + "Costs: each look is one AI vision call on your AI key. The watcher asks before it starts and stops at "
-            + MAX() + " looks an hour.";
+            + "Costs: each look is one AI vision call on your AI key.";
 
-    private static int MAX() { return GlassesWatch.MAX_PER_HOUR; }
+    /** 4.4.3: request code for the system photo picker (Pick glasses photos). */
+    static final int REQ_PICK = 7451;
+    private static final int MAX_PICK = 4;
 
     private final Activity a;
     private final Features.Host host;
@@ -100,8 +101,8 @@ final class SmartGlasses {
         new Thread(() -> {
             Glasses.Media m = Glasses.latest(a);
             if (m == null) {
-                host.announce("I don't have a photo from your glasses yet. Press the photo button on the glasses, then sync in "
-                        + "AIXcore and share it to me, or turn on Watch for new glasses media.", false);
+                host.announce("I don't have a photo from your glasses yet. Press the photo button on the glasses, sync in "
+                        + "AIXcore, then share it to me or tap Pick glasses photos.", false);
                 return;
             }
             send(m, question);
@@ -150,8 +151,7 @@ final class SmartGlasses {
 
         Ui.header(form, "Glasses");
         Switch mode = toggle(form, "Glasses mode", Glasses.on(a));
-        Ui.note(form, "On: she uses your glasses for calls, hears the touchpad, and can watch for new glasses photos. Off: the "
-                + "media buttons are left alone.");
+        Ui.note(form, "On: she uses your glasses for calls and hears the touchpad. Off: the media buttons are left alone.");
         TextView chosen = Ui.note(form, "My glasses: " + (Glasses.name(a).isEmpty() ? "not chosen" : Glasses.name(a)));
         form.addView(Ui.buttonRow(a,
                 Ui.pill(a, "Choose my glasses", 0xFF2D7FF9, v -> choose(() -> {
@@ -190,46 +190,68 @@ final class SmartGlasses {
         Ui.note(form, "Tap a line to change it.");
 
         Ui.header(form, "Photos and videos from the glasses");
-        Ui.note(form, "Share from AIXcore's album to Call_Vars AI14 any time. Or have her notice new ones in the gallery:");
-        TextView albumNote = Ui.note(form, "Glasses album: " + (Glasses.album(a).isEmpty() ? "any (all new photos and videos)" : Glasses.album(a)));
-        form.addView(Ui.buttonRow(a, Ui.pill(a, "Glasses album", 0xFF2D7FF9, v -> chooseAlbum(albumNote))));
-        Switch watch = toggle(form, "Watch for new glasses media", GlassesWatch.on(a));
-        Switch justNotify = toggle(form, "Only notify me (don't look automatically)", GlassesWatch.MODE_NOTIFY.equals(GlassesWatch.mode(a)));
-        justNotify.setOnCheckedChangeListener((b, on) ->
-                prefs.edit().putString("glasses_watch_mode", on ? GlassesWatch.MODE_NOTIFY : GlassesWatch.MODE_SPEAK).apply());
-        Ui.note(form, "Runs while the app or Always listening is running. Looking uses one paid AI vision call per photo or video "
-                + "(up to " + GlassesWatch.MAX_PER_HOUR + " an hour, then it just notifies).");
-        watch.setOnCheckedChangeListener((b, on) -> {
-            if (on == GlassesWatch.on(a)) return;
-            if (!on) { prefs.edit().putBoolean("glasses_watch", false).apply(); Glasses.refresh(a); return; }
-            watch.setChecked(false);
-            confirmWatch(() -> watch.setChecked(true));
-        });
+        Ui.note(form, "Share from AIXcore's album to Call_Vars AI14 any time, or tap Pick glasses photos and choose up to "
+                + MAX_PICK + " in Android's photo picker. She only sees what you pick (one AI vision call per look).");
+        form.addView(Ui.buttonRow(a, Ui.pill(a, "Pick glasses photos", 0xFF2D7FF9, v -> pickPhotos())));
 
         Ui.header(form, "Help");
         form.addView(Ui.buttonRow(a, Ui.pill(a, "How it works", 0xFF8E8E93, v -> info()),
                 Ui.pill(a, "Look at the newest photo", 0xFF34C759, v -> lookLatest(""))));
     }
 
-    /** Cost notice, then the media permission, then the watcher. */
-    void confirmWatch(Runnable started) {
-        boolean notify = GlassesWatch.MODE_NOTIFY.equals(GlassesWatch.mode(a));
-        String msg = notify ? "She'll post a notification for each new photo or video while the app or Always listening runs. "
-                + "Nothing is sent to the AI until you tap one."
-                : "Each new photo or video from the glasses is sent to your AI service (" + host.ai().model + ") once, and she says "
-                + "what it shows. That's a paid AI call each time, up to " + GlassesWatch.MAX_PER_HOUR + " an hour (then she only "
-                + "notifies). It runs while the app or Always listening is running." + (host.ai().configured() ? "" : "\n\nAdd an AI key in Settings first.");
-        new AlertDialog.Builder(a).setTitle("Watch for new glasses media?").setMessage(msg)
-                .setPositiveButton("Turn on", (d, w) -> PermissionCenter.ensure(a,
-                        PermissionCenter.forThisPhone(new String[]{"", "", "android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO"}, 2),
-                        () -> {
-                            prefs.edit().putBoolean("glasses_watch", true).putBoolean("glasses_mode", true).apply();
-                            Glasses.refresh(a);
-                            if (started != null) started.run();
-                            Toast.makeText(a, "Watching for new glasses photos and videos", Toast.LENGTH_SHORT).show();
-                        },
-                        () -> Toast.makeText(a, "Watching needs Photos and videos", Toast.LENGTH_LONG).show()))
-                .setNegativeButton("Not now", null).show();
+    /** 4.4.3: the system photo picker replaces the old gallery watcher (no photo or video permission). */
+    void pickPhotos() {
+        a.runOnUiThread(() -> {
+            try {
+                a.startActivityForResult(PhotoPicker.intent(a, PhotoPicker.BOTH, MAX_PICK), REQ_PICK);
+            } catch (Exception e) {
+                Toast.makeText(a, "No photo picker on this phone. Share from AIXcore instead.", Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    /** Picker results (Features.onActivityResult). Copies the picks into the app, then she looks at them together. */
+    boolean onResult(int req, int res, android.content.Intent data) {
+        if (req != REQ_PICK) return false;
+        if (res != Activity.RESULT_OK || data == null) return true;
+        List<Uri> picked = PhotoPicker.uris(data);
+        if (picked.isEmpty()) return true;
+        host.status("Looking at your glasses photos...");
+        new Thread(() -> {
+            List<Glasses.Media> media = new ArrayList<>();
+            java.io.File dir = new java.io.File(a.getFilesDir(), "glasses");
+            dir.mkdirs();
+            int i = 0;
+            for (Uri u : picked) {
+                if (i >= MAX_PICK) break;
+                String type = null;
+                try { type = a.getContentResolver().getType(u); } catch (Exception ignored) { }
+                boolean video = type != null && type.startsWith("video");
+                java.io.File out = new java.io.File(dir, "pick-" + i + (video ? ".mp4" : ".jpg"));
+                try (java.io.InputStream in = a.getContentResolver().openInputStream(u);
+                     java.io.OutputStream o = new java.io.FileOutputStream(out)) {
+                    if (in == null) continue;
+                    byte[] b = new byte[65536];
+                    int n;
+                    while ((n = in.read(b)) > 0) o.write(b, 0, n);
+                } catch (Exception e) { continue; }
+                Uri local = Uri.fromFile(out);
+                media.add(new Glasses.Media(local, video, System.currentTimeMillis(), true));
+                Glasses.noteMedia(a, local.toString(), video);
+                i++;
+            }
+            if (media.isEmpty()) { host.announce("I couldn't open those photos.", false); return; }
+            if (media.size() == 1) { send(media.get(0), ""); return; }
+            if (!host.ai().configured()) { host.announce("Add an AI key in Settings so I can see your glasses photos.", false); return; }
+            try {
+                List<String> pics = new ArrayList<>();
+                for (Glasses.Media m : media) pics.addAll(Glasses.pictures(a, m));
+                host.askAbout(pics, "What do these show? Attached are " + media.size() + " photos or videos from my smart glasses, in order.");
+            } catch (Exception e) {
+                host.announce("I couldn't open those photos: " + e.getMessage(), false);
+            }
+        }, "glasses-pick").start();
+        return true;
     }
 
     @SuppressLint("MissingPermission")
@@ -280,23 +302,6 @@ final class SmartGlasses {
         }).setNegativeButton("Cancel", null).show();
     }
 
-    private void chooseAlbum(TextView note) {
-        PermissionCenter.ensure(a, PermissionCenter.forThisPhone(new String[]{"", "", "android.permission.READ_MEDIA_IMAGES",
-                "android.permission.READ_MEDIA_VIDEO"}, 2), () -> new Thread(() -> {
-            List<String> albums = Glasses.albums(a);
-            a.runOnUiThread(() -> {
-                List<String> items = new ArrayList<>();
-                items.add("Any album (all new photos and videos)");
-                items.addAll(albums);
-                new AlertDialog.Builder(a).setTitle("Which album does AIXcore save into?")
-                        .setItems(items.toArray(new String[0]), (d, w) -> {
-                            prefs.edit().putString("glasses_album", w == 0 ? "" : items.get(w)).apply();
-                            note.setText("Glasses album: " + (w == 0 ? "any (all new photos and videos)" : items.get(w)));
-                        }).setNegativeButton("Cancel", null).show();
-            });
-        }, "albums").start(), () -> Toast.makeText(a, "Choosing an album needs Photos and videos", Toast.LENGTH_LONG).show());
-    }
-
     private void openAix() {
         if (!Glasses.openAixcore(a)) {
             new AlertDialog.Builder(a).setTitle("AIXcore isn't installed")
@@ -335,15 +340,14 @@ final class SmartGlasses {
                         + "live video, so it's the last photo they took.",
                 props("question", str("What the user wants to know, optional")), (String[]) null));
         t.put(fn("glasses_take_picture", "The user wants a picture taken with their glasses. There's no remote shutter, so this tells "
-                        + "you what to say (they press the glasses button) and makes you look at the next photo automatically when it arrives.",
+                        + "you what to say (they press the glasses button, sync in AIXcore, then share it or pick it).",
+                props(), (String[]) null));
+        t.put(fn("glasses_pick", "Open Android's photo picker so the user can choose glasses photos or videos for you to look at (the "
+                        + "app has no gallery access; you only see what they pick). Use when they ask you to look at photos from their glasses.",
                 props(), (String[]) null));
         t.put(fn("open_aixcore", "Open the AIXcore app that runs the user's smart glasses (to take, sync or share photos). When the "
                         + "user asked for it themselves, that is their yes; otherwise ask first.",
                 props("confirmed", bool("True when the user asked for it or agreed")), "confirmed"));
-        t.put(fn("glasses_watch", "Watch for new glasses media: on (each new glasses photo or video is described out loud; a paid AI "
-                        + "call each, up to " + GlassesWatch.MAX_PER_HOUR + " an hour; tell them that and get a yes first, then call with "
-                        + "confirmed=true; the phone shows the notice and they tap Turn on), off, or status.",
-                props("action", str("on, off or status"), "confirmed", bool("True only after the user agreed to the AI usage")), "action"));
         t.put(fn("glasses_status", "Smart glasses: whether Glasses mode is on, which glasses, connected or not, and what the buttons do. "
                         + "Also opens the Smart glasses page when open=true.",
                 props("open", bool("True to open the Smart glasses page")), (String[]) null));
@@ -354,40 +358,24 @@ final class SmartGlasses {
             case "glasses_look": {
                 Glasses.Media m = Glasses.latest(a);
                 if (m == null) return "No glasses photo yet. Tell the user to press the photo button on the glasses, open AIXcore so it syncs "
-                        + "over the glasses' Wi-Fi, then share the photo to this app (or turn on Watch for new glasses media). "
-                        + (Glasses.mediaAllowed(a) ? "" : "The Photos and videos permission is off, so you can't see the gallery.");
+                        + "over the glasses' Wi-Fi, then share the photo to this app or pick it (glasses_pick opens the photo picker).";
                 if (!host.ai().configured()) return "No AI key is set, so you can't look. The user adds one in Settings.";
                 String d = Glasses.describe(a, m, args.optString("question", ""));
                 return "The newest glasses " + (m.video ? "video" : "photo") + " (taken " + m.age() + (m.sure ? "" : ", newest on the phone, "
                         + "may not be from the glasses") + "): " + d;
             }
-            case "glasses_take_picture": {
-                if (!Glasses.mediaAllowed(a)) {
-                    PermissionCenter.ensure(a, PermissionCenter.forThisPhone(new String[]{"", "", "android.permission.READ_MEDIA_IMAGES",
-                            "android.permission.READ_MEDIA_VIDEO"}, 2), () -> GlassesWatch.armOnce(a, 5 * 60_000L), null);
-                } else GlassesWatch.armOnce(a, 5 * 60_000L);
+            case "glasses_take_picture":
                 return "Tell the user: I can't press the shutter for you; press the photo button on your glasses once (twice for a "
                         + "video). It reaches me after AIXcore syncs it over the glasses' Wi-Fi" + (Glasses.aixcoreInstalled(a) ? " (offer to "
-                        + "open AIXcore if it doesn't sync by itself)" : "") + ", and I'll look at it automatically in the next five "
-                        + "minutes if it lands in the phone's gallery; otherwise they share it from AIXcore to this app.";
-            }
+                        + "open AIXcore if it doesn't sync by itself)" : "") + "; then share it from AIXcore to this app, or say \"pick my "
+                        + "glasses photos\" and choose it in the photo picker.";
+            case "glasses_pick":
+                pickPhotos();
+                return "The photo picker is open; you'll get the photos the user picks.";
             case "open_aixcore":
                 if (!args.optBoolean("confirmed", false)) return "Not opened. Ask the user first, then call again with confirmed=true.";
                 return Glasses.openAixcore(a) ? "Opened AIXcore." : "AIXcore isn't installed. Offer to open its Play Store page (play_store_page with "
                         + Glasses.AIX_PKG + ").";
-            case "glasses_watch": {
-                String act = args.optString("action", "status").toLowerCase(Locale.ROOT);
-                if ("off".equals(act)) { prefs.edit().putBoolean("glasses_watch", false).apply(); Glasses.refresh(a); return "Stopped watching for new glasses media."; }
-                if ("on".equals(act)) {
-                    if (!args.optBoolean("confirmed", false)) return "Not started. Tell the user each new glasses photo or video is sent to their "
-                            + "AI service once (a paid call each, up to " + GlassesWatch.MAX_PER_HOUR + " an hour) and runs while the app or "
-                            + "Always listening runs. Get a yes, then call again with confirmed=true.";
-                    a.runOnUiThread(() -> confirmWatch(null));
-                    return "The phone shows the notice; it starts when the user taps Turn on.";
-                }
-                return GlassesWatch.on(a) ? "Watching for new glasses media (" + (GlassesWatch.running() ? "running" : "waiting for the app or "
-                        + "Always listening, or the Photos permission") + ")." : "Not watching for new glasses media.";
-            }
             case "glasses_status":
                 if (args.optBoolean("open", false)) a.runOnUiThread(this::page);
                 return Glasses.statusLine(a) + " Tap: " + Glasses.actionLabel(Glasses.buttonAction(a, "tap")) + "; next: "
@@ -399,7 +387,7 @@ final class SmartGlasses {
 
     String promptNote() {
         StringBuilder sb = new StringBuilder(" Smart glasses: glasses_look (the newest glasses photo; there is no live video), "
-                + "glasses_take_picture (they press the glasses button; you look when it arrives), open_aixcore, glasses_watch, glasses_status. ");
+                + "glasses_take_picture (they press the glasses button), glasses_pick (photo picker), open_aixcore, glasses_status. ");
         if (Glasses.on(a)) sb.append(Glasses.statusLine(a)).append(' ');
         return sb.toString();
     }

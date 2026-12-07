@@ -8,6 +8,8 @@ add_library(callvars SHARED
     ${ROOT}/AIEquationEngine.cpp)
 target_include_directories(callvars PRIVATE ${ROOT})
 target_link_libraries(callvars log)
+# 16 KB page support (Google Play: required for updates from 2027-02-01)
+target_link_options(callvars PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
 
 # VR mode: the Windows program's VREngine (eye offsets and rotation) for the side-by-side stereo view.
 add_library(callvarsvr SHARED
@@ -17,3 +19,4 @@ add_library(callvarsvr SHARED
     ${ROOT}/VRRenderer.cpp)
 target_include_directories(callvarsvr PRIVATE ${ROOT})
 target_link_libraries(callvarsvr log)
+target_link_options(callvarsvr PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")

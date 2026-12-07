@@ -246,6 +246,14 @@ final class MediaGen {
             btns.setPadding(Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10));
             if (video != null) btns.addView(Ui.pill(a, "Share video", 0xCC34C759, v -> Backup.shareFile(a, video, "video/mp4", "Share video")));
             if (song != null) btns.addView(Ui.pill(a, "Share song", 0xCC34C759, v -> Backup.shareFile(a, song, "audio/mpeg", "Share song")));
+            // 4.4.3: report AI-generated video / music (Google Play AI-content policy).
+            btns.addView(Ui.pill(a, "Report", 0xCCFF3B30, v -> AiReport.show(a, video != null ? "Generated video" : "Generated music",
+                    (title == null ? "" : title + "\n") + "[" + (video != null ? "video " + video.getName() : "") + (song != null ? " song " + song.getName() : "") + "]",
+                    () -> {
+                        if (video != null) AiReport.markHidden(a, video.getAbsolutePath());
+                        if (song != null) AiReport.markHidden(a, song.getAbsolutePath());
+                        dlg.dismiss();
+                    })));
             Button close = Ui.pill(a, "Close", 0xCC000000, v -> dlg.dismiss());
             btns.addView(close);
             box.addView(btns, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));

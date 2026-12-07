@@ -59,9 +59,10 @@ final class Listening {
 
     Runnable settingsSection(LinearLayout form) {
         Ui.header(form, "Always listening");
-        Ui.note(form, "Say the wake phrase any time and she answers, like Alexa. Off until you turn it on. Listening for the "
-                + "phrase happens on the phone with a free offline model (about 40 MB, downloaded once); nothing leaves the "
-                + "phone until she wakes up. A notification with Mute and Stop shows the whole time.");
+        Ui.note(form, "Say the wake phrase any time and she answers, like Alexa. Off until you turn it on (you'll see what it does "
+                + "and agree first). Listening for the phrase happens on the phone with a free offline model (about 40 MB, downloaded "
+                + "once); nothing leaves the phone until she wakes up. It runs as a microphone foreground service with a notification "
+                + "(Mute and Stop) the whole time.");
         Ui.note(form, "Battery: keeping the microphone open uses some battery all day. Mute from the notification when you "
                 + "don't need her, or turn this off.");
         Switch always = toggle(form, "Always listening", ListenService.enabled(a));
@@ -179,8 +180,48 @@ final class Listening {
         return s;
     }
 
-    /** Microphone (required), then notifications (optional), the model download, then the service. */
+    /**
+     * 4.4.3 prominent disclosure (Google Play: microphone in the background / foreground service): shown every time before
+     * Always listening (background) or the in-app wake phrase is turned on. Nothing starts unless the user taps I agree.
+     */
+    static void disclosure(Activity a, String phrase, boolean background, Runnable agree, Runnable decline) {
+        String p = phrase == null || phrase.trim().isEmpty() ? WakeWord.DEFAULT : phrase.trim();
+        String msg = (background
+                ? "When Always listening is on, Call_Vars AI14 keeps your phone's microphone on in the background, even while you use "
+                + "other apps or the screen is off, to listen for your wake phrase \u201C" + p + "\u201D.\n\n"
+                : "While Call_Vars AI14 is open on screen, it keeps the microphone on to listen for your wake phrase \u201C" + p + "\u201D.\n\n")
+                + "What is recorded and where it goes:\n"
+                + "\u2022 Listening for the wake phrase happens on this phone with an offline speech model. That audio is not saved and "
+                + "does not leave the phone.\n"
+                + "\u2022 After you say the wake phrase, what you say next is sent to the AI service you chose in Settings (OpenAI or "
+                + "Google Gemini, with your own key) so she can understand and answer, the same as a call.\n\n"
+                + "How it runs: as a microphone foreground service. A notification stays on the whole time it listens, with Mute and "
+                + "Stop buttons" + (background ? ". After a restart it only asks you to tap to resume." : ".") + "\n\n"
+                + "How to stop: tap Stop in the notification, turn it off in Settings > " + (background ? "Always listening" : "Microphone and diagnostics")
+                + ", or tell her \u201Cturn off always listening\u201D.\n\n"
+                + "It uses some battery while it listens.";
+        TextView t = new TextView(a);
+        t.setText(msg);
+        t.setTextSize(15);
+        t.setTextColor(0xFF222222);
+        t.setPadding(Ui.dp(a, 22), Ui.dp(a, 12), Ui.dp(a, 22), Ui.dp(a, 4));
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.addView(t);
+        new AlertDialog.Builder(a)
+                .setTitle(background ? "Always listening uses the microphone in the background" : "Wake phrase uses the microphone")
+                .setView(sv)
+                .setCancelable(false)
+                .setPositiveButton("I agree, turn on", (d, w) -> { if (agree != null) agree.run(); })
+                .setNegativeButton("No thanks", (d, w) -> { if (decline != null) decline.run(); })
+                .show();
+    }
+
+    /** Disclosure first (4.4.3), then microphone (required), notifications (optional), the model download, then the service. */
     private void enableAlwaysListening(Switch sw, String phrase) {
+        disclosure(a, phrase, true, () -> grantAndStart(sw, phrase), () -> sw.setChecked(false));
+    }
+
+    private void grantAndStart(Switch sw, String phrase) {
         PermissionCenter.ensure(a, new String[]{Manifest.permission.RECORD_AUDIO}, () ->
                 PermissionCenter.ensure(a, new String[]{"android.permission.POST_NOTIFICATIONS"},
                         () -> startListening(phrase), () -> startListening(phrase)), () -> {

@@ -39,6 +39,8 @@ final class Features {
         /** Her face right now, for VR and external displays. */
         Bitmap faceFrame(int w, int h);
         String captionNow();
+        /** 4.4.3: Report her last reply (Google Play AI-content policy). */
+        void reportLastReply();
         void openSettings();
         void recordFace();
         /** After an import: reload everything from disk. */
@@ -182,6 +184,7 @@ final class Features {
                 "\uD83D\uDD0E Investigate (public-source research)",
                 (liveStudio.isLive() ? "\uD83D\uDD34 Live Studio (LIVE now)" : "\uD83D\uDD34 Live Studio (stream with her)"),
                 (tracker.running() ? "\uD83D\uDCDD Conversation tracker (listening)" : "\uD83D\uDCDD Conversation tracker (sit in)"),
+                "\u2691 Report AI output or a problem",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -209,6 +212,8 @@ final class Features {
                 case 20: web.investigate.page(); break;
                 case 21: liveStudio.page(); break;
                 case 22: if (tracker.running()) tracker.page(); else tracker.start(); break;
+                case 23: new AlertDialog.Builder(a).setTitle("Report").setItems(new String[]{"Report her last reply", "Report a problem with the app", "My reports"},
+                        (d2, w2) -> { if (w2 == 0) host.reportLastReply(); else if (w2 == 1) AiReport.problem(a); else AiReport.showLog(a); }).show(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -236,11 +241,12 @@ final class Features {
         form.addView(Ui.buttonRow(a, Ui.pill(a, "My store agent", 0xFF2D7FF9, v -> store.page()), Ui.pill(a, "App links", 0xFF8E8E93, v -> store.links.page())));
         cameras.settingsSection(form);
         glasses.settingsSection(form);
-        Ui.header(form, "Permissions and updates");
+        Ui.header(form, "About, permissions and updates");
         Ui.note(form, "Version " + Updater.version(a) + (updater.fromPlay() ? " from Google Play." : " (not from Google Play; updates come from GitHub releases)."));
         form.addView(Ui.buttonRow(a,
                 Ui.pill(a, "Review permissions", 0xFF2D7FF9, v -> PermissionCenter.review(a)),
                 Ui.pill(a, "Check for updates", 0xFF34C759, v -> updater.checkNow())));
+        AiReport.settingsSection(a, form);   // 4.4.3: Reports log and Report a problem (About)
 
         Ui.header(form, "Backup");
         Ui.note(form, "Her workspace, memory, face and settings in one .zip. Tokens, passwords and keys are never included.");
@@ -283,6 +289,7 @@ final class Features {
                 || store.onResult(request, result, data) || studio.onResult(request, result, data)
                 || social.onResult(request, result, data)
                 || fixIt.onResult(request, result, data) || offline.onResult(request, result, data)
+                || glasses.onResult(request, result, data)
                 || request == Updater.REQUEST;
     }
 
@@ -358,7 +365,8 @@ final class Features {
         fixIt.schema(t);
         machines.schema(t);
         offline.schema(t);
-        t.put(fn("propose_self_change", "Propose a change to your own source code (repo Snjackson025/Call_VarsAI14) as a new branch and a DRAFT pull "
+        // 4.4.3: only offered when the user configured their own repo in Settings (no default repo).
+        if (SelfChange.configured(a)) t.put(fn("propose_self_change", "Propose a change to your own source code (repo " + SelfChange.repo(a) + ", the user's own) as a new branch and a DRAFT pull "
                         + "request. Only when the user asks you to improve yourself. Describe the change and get a yes in the call, then call with "
                         + "confirmed=true; the user approves it again on screen. Give full new contents for each file. Never touch workflows or keystores.",
                 props("title", str("Pull request title"), "summary", str("What changes and why"),

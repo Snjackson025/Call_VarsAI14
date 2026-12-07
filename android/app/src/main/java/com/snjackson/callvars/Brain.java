@@ -15,25 +15,31 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * What the AI knows: built-in knowledge about the user and their work, what it
- * learned from their GitHub, and facts it remembers from conversations.
+ * What the AI knows: built-in knowledge about this app (4.4.3: the same for every user, it no longer assumes who the user
+ * is), the user's name from Settings if they set one, what it learned from their GitHub, and facts it remembers.
  */
 final class Brain {
     private static final int MAX_FACTS = 120;
     private final File file;
     private final String knowledge;
+    private final Context app;
     private final List<String> facts = new ArrayList<>();
     private String github = "";
     private long githubAt;
 
     Brain(Context ctx) {
         file = new File(ctx.getFilesDir(), "brain.json");
+        app = ctx.getApplicationContext();
         knowledge = asset(ctx, "knowledge.md");
         load();
     }
 
     synchronized String promptSection() {
         StringBuilder sb = new StringBuilder("\n\nWhat you know (use it naturally, never recite it):\n").append(knowledge);
+        String userName = app.getSharedPreferences("callvars", Context.MODE_PRIVATE).getString("user_name", "").trim();
+        sb.append(userName.isEmpty()
+                ? "\nThe user's name: not set. Don't assume a name; if it matters, ask once and save it with remember.\n"
+                : "\nThe user's name: " + userName + " (from Settings).\n");
         if (!github.isEmpty()) sb.append("\nThe user's GitHub projects:\n").append(github);
         if (!facts.isEmpty()) {
             sb.append("\nThings you remember about the user:\n");

@@ -1,6 +1,7 @@
 package com.snjackson.callvars;
 
 import android.app.Activity;
+import android.content.Context;
 import android.util.Base64;
 
 import org.json.JSONArray;
@@ -10,12 +11,27 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
 /**
- * She can propose a change to her own source code: a new branch on Snjackson025/Call_VarsAI14 and a DRAFT
- * pull request, through the user's GitHub token, only after the user approves the exact change on screen.
+ * She can propose a change to her own source code: a new branch on the repo the user configured in Settings (their own
+ * fork; 4.4.3: there is no default repo, so it's off until they set one) and a DRAFT pull request, through the user's
+ * GitHub token, only after the user approves the exact change on screen.
  * Nothing is merged, released or installed: a person reviews and merges it, and Play delivers the build.
  */
 final class SelfChange {
-    static final String REPO = "Snjackson025/Call_VarsAI14";
+    static final String PREF_REPO = "self_change_repo";
+
+    /** The repo the user chose ("owner/name"), or "" when self-change is off. */
+    static String repo(Context c) {
+        return clean(c.getSharedPreferences("callvars", Context.MODE_PRIVATE).getString(PREF_REPO, ""));
+    }
+
+    static boolean configured(Context c) { return !repo(c).isEmpty(); }
+
+    /** "owner/name" from what was typed (a github.com URL works too); "" when it isn't one. */
+    static String clean(String typed) {
+        String t = typed == null ? "" : typed.trim();
+        t = t.replaceFirst("(?i)^https?://(www\\.)?github\\.com/", "").replaceFirst("(?i)\\.git$", "").replaceAll("/+$", "");
+        return t.matches("[A-Za-z0-9-]+/[A-Za-z0-9._-]+") ? t : "";
+    }
     private final Activity a;
     private final Tools tools;
 
@@ -25,6 +41,10 @@ final class SelfChange {
     }
 
     String propose(JSONObject args) throws Exception {
+        final String REPO = repo(a);
+        if (REPO.isEmpty())
+            return "Self-change isn't set up. The user can enter their own fork (owner/name) in Settings > Accounts > Repo for her "
+                    + "proposed code changes, plus a GitHub token. Nothing was sent.";
         String title = args.optString("title", "").trim();
         String summary = args.optString("summary", "").trim();
         JSONArray files = args.optJSONArray("files");

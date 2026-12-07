@@ -315,13 +315,13 @@ final class MicDoctor {
                 .append(" · on-device ").append(PhoneStt.onDeviceAvailable(c) ? "yes" : "no/unknown").append('\n');
         b.append("Offline speech model (Vosk): ").append(VoskModels.haveSpeech(c) ? "installed" : "not installed").append('\n');
         b.append("Always listening: ").append(ListenService.enabled(c) ? "on" : "off")
-                .append(" · while app open: ").append(p.getBoolean(ListenService.PREF_IN_APP, true) ? "on" : "off")
+                .append(" · while app open: ").append(ListenService.inAppWanted(c) ? "on" : "off")
                 .append(" · service ").append(ListenService.running ? "running" : "stopped")
                 .append(" · holds ").append(ListenService.holds).append('\n');
         b.append("Wake phrase: ").append(WakeWord.phrase(p)).append('\n');
         b.append("AI provider: ").append(Provider.gemini(p) ? "Gemini" : "OpenAI-compatible")
-                .append(" · OpenAI key ").append(p.getString("key", "").trim().isEmpty() ? "not set" : "set")
-                .append(" · Gemini key ").append(p.getString("gemini_key", "").trim().isEmpty() ? "not set" : "set").append('\n');
+                .append(" · OpenAI key ").append(Secrets.read(p, Secrets.OPENAI_KEY).trim().isEmpty() ? "not set" : "set")
+                .append(" · Gemini key ").append(Secrets.read(p, Secrets.GEMINI_KEY).trim().isEmpty() ? "not set" : "set").append('\n');
         b.append("Whisper boost: ").append(Whisper.on(c) ? "on" : "off").append(" · response pause ").append(ResponseSpeed.silenceMs).append(" ms")
                 .append(" · interrupting ").append(ResponseSpeed.bargeIn ? "on" : "off").append('\n');
         b.append("Key backup: ").append(KeyVault.statusLine(c)).append('\n');

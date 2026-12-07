@@ -51,12 +51,13 @@ public final class ListenService extends Service {
     static final String ACTION_MUTE = "com.snjackson.callvars.LISTEN_MUTE";
     static final String EXTRA_WAKE = "callvars_wake", EXTRA_RESUME = "callvars_resume_listening";
     static final String PREF = "always_listening";
-    /** 4.4.1: listen for the wake phrase while the app is open on screen, even with Always listening off (default on). */
+    /** 4.4.1: listen for the wake phrase while the app is open on screen, even with Always listening off (4.4.3: default off). */
     static final String PREF_IN_APP = "wake_in_app";
     /** 4.4.1: the last wake phrase came with "can you hear me" (read once by the app). */
     private static volatile boolean lastWakeHearMe;
     static boolean consumeHearMe() { boolean h = lastWakeHearMe; lastWakeHearMe = false; return h; }
-    static boolean inAppWanted(Context c) { return prefs(c).getBoolean(PREF_IN_APP, true); }
+    /** 4.4.3: off by default; turned on in Settings after the microphone disclosure. */
+    static boolean inAppWanted(Context c) { return prefs(c).getBoolean(PREF_IN_APP, false); }
     private static final String CHANNEL = "listening", CHANNEL_ALERT = "listening_alert";
     static final int NOTE = 4502, NOTE_TAP = 4503;
 

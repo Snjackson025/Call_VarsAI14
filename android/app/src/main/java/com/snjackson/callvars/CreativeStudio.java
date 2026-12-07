@@ -195,6 +195,9 @@ final class CreativeStudio {
         Ui.note(form, project.optString("aspect") + " \u00B7 " + shots.length() + " shots \u00B7 " + Math.round(secs) + " s \u00B7 cloud generation still to do: "
                 + StudioGen.money(cost));
         form.addView(Ui.buttonRow(a, Ui.pill(a, "\uD83C\uDF99 Guide me", StoreHub.BLUE, v -> guideMe(project)), Ui.pill(a, "Delete project", StoreHub.RED, v -> deleteProject(d[0]))));
+        // 4.4.3: report AI-written script, shots or generated media in this project (Google Play AI-content policy).
+        form.addView(Ui.buttonRow(a, Ui.pill(a, "\u2691 Report AI content", StoreHub.GRAY, v -> AiReport.show(a, "Creative Studio",
+                "Project: " + project.optString("title") + "\nScript: " + Ui.clip(project.optString("script"), 2500), null))));
         Ui.header(form, "1 \u00B7 Script");
         EditText premise = Ui.field(form, "Premise", project.optString("premise"), false);
         EditText script = Ui.field(form, "Script", project.optString("script"), false);
@@ -403,7 +406,7 @@ final class CreativeStudio {
                 a.runOnUiThread(back);
             } catch (Exception e) { toast(e.getMessage()); }
         });
-        a.startActivityForResult(Intent.createChooser(new Intent(Intent.ACTION_GET_CONTENT).setType(clip ? "video/*" : "image/*").addCategory(Intent.CATEGORY_OPENABLE), "Choose"), REQ_PICK);
+        a.startActivityForResult(PhotoPicker.intent(a, clip ? PhotoPicker.VIDEOS : PhotoPicker.IMAGES, 1), REQ_PICK);   // 4.4.3: system photo picker
     }
 
     private void pickAudio() {
