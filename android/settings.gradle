@@ -2,7 +2,8 @@ pluginManagement {
     repositories { google(); mavenCentral(); gradlePluginPortal() }
 }
 dependencyResolutionManagement {
-    repositories { google(); mavenCentral() }
+    // 4.4: JitPack for RootEncoder (RTMP/RTMPS live streaming, Apache-2.0)
+    repositories { google(); mavenCentral(); maven { url 'https://jitpack.io' } }
 }
 rootProject.name = 'CallVarsAI14'
 include ':app'

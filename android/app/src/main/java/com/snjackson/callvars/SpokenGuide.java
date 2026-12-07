@@ -71,6 +71,7 @@ final class SpokenGuide {
     void start() {
         if (active) return;
         active = true;
+        ListenService.hold(a, "spokenguide", true);   // 4.4.1: the wake word lets go of the mic while the guide listens
         index = 0;
         tts = new TextToSpeech(a, s -> {
             if (s != TextToSpeech.SUCCESS) { a.runOnUiThread(this::show); return; }
@@ -199,6 +200,7 @@ final class SpokenGuide {
 
     void finish() {
         active = false;
+        ListenService.hold(a, "spokenguide", false);
         stopListening();
         if (rec != null) { rec.destroy(); rec = null; }
         if (tts != null) { tts.stop(); tts.shutdown(); tts = null; }

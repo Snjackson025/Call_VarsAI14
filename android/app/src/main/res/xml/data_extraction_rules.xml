@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4.4.1 (Android 12+): cloud backup and phone-to-phone transfer carry only the PIN-encrypted key backup file
+     (files/keybackup/callvars-keys.cvkeys). Settings, the encrypted key store and everything else stay out, so no
+     plain key ever leaves the phone this way, and a restored phone never gets an encrypted store it can't open. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="keybackup/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="keybackup/" />
+    </device-transfer>
+</data-extraction-rules>

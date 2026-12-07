@@ -60,6 +60,7 @@ final class VoskModels {
             speech = new Model(speechDir(c).getAbsolutePath());
         } catch (Throwable t) {
             speech = null;
+            MicDoctor.log("Offline speech model failed to load (" + t.getClass().getSimpleName() + "); get it again in Offline mode");
         }
         return speech;
     }

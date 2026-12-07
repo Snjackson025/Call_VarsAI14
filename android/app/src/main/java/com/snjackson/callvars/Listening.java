@@ -36,6 +36,12 @@ final class Listening {
     static final int REQ_ASSISTANT = 7701;
     /** A call started by the wake word ends after this long with nobody talking, then she waits for the phrase again. */
     static final long WAKE_IDLE_MS = 30000;
+    static final String PREF_STAY = "stay_in_call";
+
+    /** 4.2: how long a wake-word call waits in silence before hanging up (0 = stays in the conversation until you say bye or tap End). */
+    static long wakeIdle(android.content.Context c) {
+        return c.getSharedPreferences("callvars", android.content.Context.MODE_PRIVATE).getBoolean(PREF_STAY, true) ? 0 : WAKE_IDLE_MS;
+    }
 
     private final Activity a;
     private final Features.Host host;
@@ -65,6 +71,22 @@ final class Listening {
             if (on) enableAlwaysListening(always, phrase.getText().toString().trim());
             else ListenService.disable(a);
         });
+
+        // 4.2: always on, and hearing whispers.
+        Switch stay = toggle(form, "Stay in the conversation (no hang-up after a quiet spell; say \u201Cbye\u201D or tap End)",
+                prefs.getBoolean(PREF_STAY, true));
+        stay.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean(PREF_STAY, on).apply());
+        Ui.note(form, "Samsung phones close background apps to save battery. To keep her listening all day, set battery "
+                + "use for Call_Vars AI14 to Unrestricted.");
+        form.addView(Ui.buttonRow(a, Ui.pill(a, "Keep her running in the background", 0xFF2D7FF9, v -> keepRunning())));
+
+        Ui.header(form, "Whispers");
+        Ui.note(form, "Whisper boost raises quiet speech up to 30 dB on the phone, filters rumble and keeps silence quiet, so "
+                + "she can hear a whisper, including a whispered wake phrase. Whisper back makes her answer softly when you whisper.");
+        Switch wb = toggle(form, "Whisper boost", Whisper.on(a));
+        wb.setOnCheckedChangeListener((b, on) -> { Whisper.set(a, Whisper.PREF, on); ListenService.refresh(a); });
+        Switch back = toggle(form, "Whisper back", Whisper.back(a));
+        back.setOnCheckedChangeListener((b, on) -> Whisper.set(a, Whisper.PREF_BACK, on));
 
         Ui.header(form, "Voice lock");
         Ui.note(form, "Teach her your voice and she only answers you, even with a TV or other people talking. Say \u201Conly "
@@ -119,6 +141,32 @@ final class Listening {
             prefs.edit().putString("wake_phrase", p.isEmpty() ? WakeWord.DEFAULT : p).apply();
             ListenService.refresh(a);
         };
+    }
+
+    /** Opens Android's battery page for this app (no special permission needed). */
+    private void keepRunning() {
+        try {
+            a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + a.getPackageName())));
+            Toast.makeText(a, "Tap Battery, then Unrestricted", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            try { a.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) { }
+        }
+    }
+
+    /** 4.2: asks once whether to turn on Always listening (it never turns on by itself). */
+    void offerOnce() {
+        if (ListenService.enabled(a) || prefs.getBoolean("offered_always_42", false)) return;
+        prefs.edit().putBoolean("offered_always_42", true).apply();
+        new AlertDialog.Builder(a).setTitle("Always listening?")
+                .setMessage("Say \u201C" + WakeWord.phrase(prefs) + "\u201D any time, even whispered, and she answers. "
+                        + "A notification with Mute and Stop stays up while she listens. You can turn it off in Settings.")
+                .setPositiveButton("Turn on", (d, w) -> {
+                    Switch dummy = new Switch(a);
+                    dummy.setChecked(true);
+                    enableAlwaysListening(dummy, WakeWord.phrase(prefs));
+                })
+                .setNegativeButton("Not now", null).show();
     }
 
     private Switch toggle(LinearLayout form, String label, boolean on) {

@@ -48,6 +48,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private boolean useVideo;
     private SelfView self;
     private TextView nameLabel, status, caption, youSaid;
+    // 4.4.1: live mic meter and what she heard, so a demo can see her hearing him.
+    private android.widget.ProgressBar micMeter;
+    private TextView micText, heardLine, sttLine;
+    private LinearLayout micRow;
     private LinearLayout typeRow;
     private FrameLayout codePanel;
     private TextView codeText, codeTitle;
@@ -138,6 +142,41 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         bottom.setPadding(dp(16), dp(40), dp(16), dp(18));
         bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                 new int[]{0xCC000000, 0x00000000}));
+
+        // 4.4.1: mic level meter + Mic test button, and a "Heard: ..." line.
+        micRow = new LinearLayout(this);
+        micRow.setGravity(Gravity.CENTER_VERTICAL);
+        micMeter = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        micMeter.setMax(100);
+        micMeter.setVisibility(View.GONE);
+        micRow.addView(micMeter, new LinearLayout.LayoutParams(0, dp(14), 1f));
+        micText = text(12, false);
+        micText.setAlpha(0.85f);
+        micText.setPadding(dp(8), 0, dp(8), 0);
+        micRow.addView(micText);
+        Button micTest = pill("\uD83C\uDFA4 Mic test", 0x55FFFFFF);
+        micTest.setTextSize(12);
+        micTest.setOnClickListener(v -> MicTest.show(this, ai, live));
+        micRow.addView(micTest, new LinearLayout.LayoutParams(-2, dp(34)));
+        // 4.4.2: plays the exact audio the recognizer got for the last turn.
+        Button playHeard = pill("\u25B6 Heard", 0x55FFFFFF);
+        playHeard.setTextSize(12);
+        playHeard.setOnClickListener(v -> MicTest.playLast(this, live, null));
+        micRow.addView(playHeard, new LinearLayout.LayoutParams(-2, dp(34)));
+        bottom.addView(micRow, new LinearLayout.LayoutParams(-1, -2));
+        heardLine = text(14, false);
+        heardLine.setGravity(Gravity.CENTER);
+        heardLine.setTextColor(0xFFB9F6CA);
+        heardLine.setPadding(0, dp(4), 0, 0);
+        heardLine.setVisibility(View.GONE);
+        bottom.addView(heardLine);
+        // 4.4.2: recognizer, audio rate / length / peak, and any error for the last turn.
+        sttLine = text(11, false);
+        sttLine.setGravity(Gravity.CENTER);
+        sttLine.setAlpha(0.7f);
+        sttLine.setVisibility(View.GONE);
+        sttLine.setOnClickListener(v -> MicTest.copyDiagnostics(this));
+        bottom.addView(sttLine);
 
         youSaid = text(14, false);
         youSaid.setGravity(Gravity.CENTER);
@@ -241,6 +280,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         features = new Features(this, this);
         HistoryDb.get(this).migrate(this, brain);
         tools.features = features;
+        ai.offline = features.offline;   // 4.3 Offline mode
         ai.tools = tools;
         ai.brain = brain;
         ai.notice = name -> status(toolStatus(name));
@@ -248,6 +288,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         loadFace();
         newConversation();
         applyAudioSettings();
+        root.postDelayed(() -> { if (!isFinishing()) features.listening.offerOnce(); }, 2500);   // 4.2
         status("Tap Call to start");
         learnGitHub(false);
         features.onStart();
@@ -255,6 +296,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         ListenService.wakeListener = wakeHook;
         if (ListenService.enabled(this)) ListenService.start(this);
         if (saved == null) handleLaunch(getIntent());
+        // 4.4.1: keep the key backup current, and offer Restore my keys when the key store is empty.
+        KeyVault.init(this);
+        if (saved == null) root.postDelayed(() -> { if (!isFinishing()) KeyVault.offerRestoreAtStart(this, this::recreate); }, 1200);
     }
 
     @Override
@@ -302,15 +346,21 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         }
         if (live.isRunning()) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-            beginCall(wake ? "Yes?" : "Hi, what can I do for you?", wake ? Listening.WAKE_IDLE_MS : 0);
+            beginCall(wake ? wakeGreeting() : "Hi, what can I do for you?", wake ? Listening.wakeIdle(this) : 0);
         else toggle();
+    }
+
+    /** 4.4.1: "Hey Call_Vars, can you hear me?" gets "Yes, I hear you loud and clear." at once, on the phone, no network. */
+    private String wakeGreeting() {
+        return ListenService.consumeHearMe() ? LiveConversation.LOCAL + LiveConversation.HEAR_YOU : "Yes?";
     }
 
     /** ListenService heard the wake phrase. Starts the conversation in place, even with another app in front. */
     private boolean onWake() {
         if (live == null || isFinishing() || isDestroyed()) return false;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false;
-        if (!live.isRunning()) beginCall("Yes?", Listening.WAKE_IDLE_MS);
+        if (!live.isRunning()) beginCall(wakeGreeting(), Listening.wakeIdle(this));
+        else if (ListenService.consumeHearMe()) live.typed("Can you hear me?");
         return true;
     }
 
@@ -320,8 +370,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         if (resumed && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED && !features.cameraBusy()) self.start();
         live.setVoice(prefs.getString("voice", ""), prefs.getFloat("rate", 1.0f));
         callStartIndex = transcript.length();
+        if (heardLine != null) { heardLine.setText(""); heardLine.setVisibility(View.GONE); }
         live.setAutoEnd(autoEndMs);
         live.start(greeting);
+        if (!live.isRunning()) { ListenService.hold(this, "live", false); return; }   // 4.4.1: mic permission off: start() explained why
+        setVolumeControlStream(android.media.AudioManager.STREAM_VOICE_CALL);   // 4.2.2
         setRoundColor(callButton, 0xFFFF3B30);
         callButton.setText("End");
     }
@@ -329,6 +382,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     /** Every way a call ends (End, "bye", quiet after a wake-word call): reset the screen, learn, give the mic back. */
     private void callEnded() {
         runOnUiThread(() -> {
+            setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);   // 4.2.2: chat plays on media volume
             String thisCall = transcript.substring(Math.min(callStartIndex, transcript.length()));
             learner.execute(() -> brain.learnFromCall(ai, thisCall));
             if (features != null) features.history.autoTitle(HistoryDb.get(this).current());
@@ -415,6 +469,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             case "bluetooth_audio": return "Bluetooth...";
             case "propose_self_change": return "Drafting a change to my code...";
             case "app_help": return "Explaining...";
+            case "fix_it": return "Fix-It is looking...";
+            case "machine": return "Talking to the machine...";
+            case "offline_mode": return "Offline mode...";
             default: return "Working...";
         }
     }
@@ -474,14 +531,14 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     // ---------- Settings ----------
 
     private void loadSettings() {
-        ai.key = prefs.getString("key", "");
-        ai.chatUrl = prefs.getString("url", "https://api.openai.com/v1/chat/completions");
-        ai.model = prefs.getString("model", "gpt-4o-mini");
+        Provider.apply(ai, prefs);   // 4.3: OpenAI (or compatible) or Gemini
     }
 
     private void applyAudioSettings() {
         if (live != null) live.setVolume(prefs.getInt("volume", 100) / 100f, prefs.getBoolean("backchannels", true));
-        setVolumeControlStream(android.media.AudioManager.STREAM_VOICE_CALL);
+        // 4.2.2: volume keys turn up whatever she's using: the call channel on a call, media volume in chat.
+        setVolumeControlStream(live != null && live.inCall()
+                ? android.media.AudioManager.STREAM_VOICE_CALL : android.media.AudioManager.STREAM_MUSIC);
     }
 
     private void openAppSettings() {
@@ -616,6 +673,12 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         slider(form, "Media volume (videos, previews)", mediaMax, am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC),
                 v -> Math.round(100f * v / Math.max(1, mediaMax)) + "%",
                 v -> am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, v, 0));
+        // 4.3 Sound check: a test phrase the way chat replies play, volume levels, and a live microphone meter.
+        form.addView(Ui.buttonRow(this, Ui.pill(this, "Sound check", 0xFF2D7FF9, v -> SoundCheck.show(this, () -> {
+            prefs.edit().putInt("volume", vol[0]).apply();
+            applyAudioSettings();
+            live.preview("Sound check. This is how loud my replies are in chat. One, two, three.");
+        }, live.isRunning()))));
         test.setOnClickListener(v -> {
             prefs.edit().putInt("volume", vol[0]).putBoolean("backchannels", bc.isChecked()).apply();
             applyAudioSettings();
@@ -676,14 +739,48 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
         // AI
         header(form, "AI service");
-        EditText key = field(form, "API key (OpenAI-compatible)", prefs.getString("key", ""), true);
+        // 4.3: provider choice. Gemini runs chat, tools, vision and call transcription on a Gemini key.
+        android.widget.RadioGroup providerGroup = new android.widget.RadioGroup(this);
+        android.widget.RadioButton useOpenAi = new android.widget.RadioButton(this);
+        useOpenAi.setId(View.generateViewId());
+        useOpenAi.setText("OpenAI (or another OpenAI-compatible service)");
+        android.widget.RadioButton useGemini = new android.widget.RadioButton(this);
+        useGemini.setId(View.generateViewId());
+        useGemini.setText("Google Gemini");
+        providerGroup.addView(useOpenAi);
+        providerGroup.addView(useGemini);
+        if (Provider.gemini(prefs)) useGemini.setChecked(true); else useOpenAi.setChecked(true);
+        form.addView(providerGroup);
+        note(form, "Gemini: free key at aistudio.google.com. On Gemini she hears calls through Gemini and speaks with the phone's "
+                + "voice (natural AI voices are OpenAI only). Drawing pictures still needs an OpenAI key.");
+        EditText key = field(form, "OpenAI API key (OpenAI-compatible)", prefs.getString("key", ""), true);
         EditText url = field(form, "Chat URL", prefs.getString("url", "https://api.openai.com/v1/chat/completions"), false);
         EditText model = field(form, "Model (a vision model like gpt-4o-mini can see photos)", prefs.getString("model", "gpt-4o-mini"), false);
+        EditText gem = field(form, "Gemini API key", prefs.getString("gemini_key", ""), true);
+        EditText gemModel = field(form, "Gemini model", prefs.getString("gemini_model", Provider.GEMINI_MODEL_DEFAULT), false);
+        EditText gemStt = field(form, "Gemini model for hearing calls", prefs.getString("gemini_stt_model", Provider.GEMINI_STT_DEFAULT), false);
         Runnable saveSpeedModels = ResponseSpeed.modelFields(form, prefs);
+        note(form, "No internet? Offline mode can answer with a small AI on the phone.");
+        form.addView(Ui.buttonRow(this, Ui.pill(this, "Offline mode", 0xFF2D7FF9, v -> features.offline.page())));
+
+        // 4.4.1: keys backup / restore / import, mic test and diagnostics.
+        KeyVault.settingsSection(this, form, () -> { dlg.dismiss(); recreate(); });
+        header(form, "Microphone and diagnostics");
+        note(form, "If she isn't hearing you: Mic test records 3 seconds, plays it back, writes it down, and shows which microphone "
+                + "and recognizer worked. Copy diagnostics copies a report with no keys in it, to paste wherever you get help.");
+        form.addView(Ui.buttonRow(this,
+                Ui.pill(this, "Mic test", 0xFF34C759, v -> MicTest.show(this, ai, live)),
+                Ui.pill(this, "Copy diagnostics", 0xFF8E8E93, v -> MicTest.copyDiagnostics(this))));
+        form.addView(Ui.buttonRow(this, Ui.pill(this, "\u25B6 Play what she heard", 0xFF5856D6, v -> MicTest.playLast(this, live, null))));
+        android.widget.Switch inAppWake = toggleRow(form, "Hear \u201C" + WakeWord.phrase(prefs) + "\u201D while the app is open", ListenService.inAppWanted(this));
+        inAppWake.setOnCheckedChangeListener((b, on) -> {
+            prefs.edit().putBoolean(ListenService.PREF_IN_APP, on).apply();
+            ListenService.hold(this, "inapp", on && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
+        });
+        note(form, "Works without Always listening. Android shows a microphone notification while it listens.");
 
         // Accounts
         header(form, "Accounts");
-        EditText gem = field(form, "Gemini API key (optional, lets her ask Gemini)", prefs.getString("gemini_key", ""), true);
         EditText gh = field(form, "GitHub token", prefs.getString("github_token", ""), true);
         EditText mailUser = field(form, "Email address", prefs.getString("mail_user", ""), false);
         EditText mailPass = field(form, "Email app password (Gmail: Google Account > Security > App passwords)", prefs.getString("mail_pass", ""), true);
@@ -734,6 +831,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                     .putString("model", model.getText().toString().trim())
                     .putString("github_token", gh.getText().toString().trim())
                     .putString("gemini_key", gem.getText().toString().trim())
+                    .putString("provider", useGemini.isChecked() ? Provider.GEMINI : Provider.OPENAI)
+                    .putString("gemini_model", gemModel.getText().toString().trim().isEmpty() ? Provider.GEMINI_MODEL_DEFAULT : gemModel.getText().toString().trim())
+                    .putString("gemini_stt_model", gemStt.getText().toString().trim().isEmpty() ? Provider.GEMINI_STT_DEFAULT : gemStt.getText().toString().trim())
                     .putString("mail_user", mailUser.getText().toString().trim())
                     .putString("mail_pass", mailPass.getText().toString().trim())
                     .putString("mail_host", mailHost.getText().toString().trim().isEmpty() ? "gmail.com" : mailHost.getText().toString().trim())
@@ -851,11 +951,21 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private File clip(String name) { return new File(getFilesDir(), name); }
 
     private void loadFace() {
+        photoFace.setEffects(prefs.getBoolean("face_fx", true));
+        if (prefs.getBoolean("face_3d", true)) {   // 4.2: the built-in 3D character is the default face
+            useVideo = false;
+            videoFace.setVisibility(View.GONE);
+            photoFace.setVisibility(View.VISIBLE);
+            try { photoFace.setPreset3D(android.graphics.BitmapFactory.decodeResource(getResources(), R.drawable.avatar3d)); }
+            catch (Throwable ignored) { }
+            return;
+        }
         useVideo = videoFace.load(clip("listen.mp4"), clip("talk.mp4"));
         videoFace.setVisibility(useVideo ? View.VISIBLE : View.GONE);
         photoFace.setVisibility(useVideo ? View.GONE : View.VISIBLE);
         File photo = clip("face.jpg");
         if (!useVideo && photo.exists()) photoFace.setPhoto(decode(photo.getPath()));
+        else if (!useVideo) photoFace.setPhoto(null);
     }
 
     private void faceMenu() {
@@ -865,12 +975,16 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                 "Pick listening clip from gallery",
                 "Pick talking clip from gallery",
                 "Use a photo instead",
-                "Remove video face"};
+                "Remove video face",
+                "Use the 3D character",
+                prefs.getBoolean("face_fx", true) ? "Turn 3D motion + VFX off" : "Turn 3D motion + VFX on"};
         new AlertDialog.Builder(this).setTitle("Live face").setItems(items, (d, which) -> {
             if (which == 0) recordClip(CLIP_LISTEN);
             else if (which == 1) recordClip(CLIP_TALK);
             else if (which == 2) pickClip(CLIP_LISTEN);
             else if (which == 3) pickClip(CLIP_TALK);
+            else if (which == 6) { prefs.edit().putBoolean("face_3d", true).apply(); loadFace(); }
+            else if (which == 7) { prefs.edit().putBoolean("face_fx", !prefs.getBoolean("face_fx", true)).apply(); loadFace(); }
             else if (which == 4) {
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT);
                 i.setType("image/*");
@@ -914,12 +1028,14 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (KeyVault.onActivityResult(this, request, result, data, this::recreate)) return;   // 4.4.1 key backup / restore / import
         if (features != null && features.onActivityResult(request, result, data)) return;
         if (result == RESULT_OK && data != null && request >= ADD_IMAGE && request <= ADD_FILE) { handleShared(request, data); return; }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         String target = request == PICK_PHOTO ? "face.jpg" : request == CLIP_LISTEN ? "listen.mp4" : request == CLIP_TALK ? "talk.mp4" : null;
         if (target == null) return;
         if (!copy(data.getData(), clip(target))) { status("Couldn't open that file"); return; }
+        prefs.edit().putBoolean("face_3d", false).apply();   // 4.2: their own face replaces the 3D character
         if (request == PICK_PHOTO) {
             clip("listen.mp4").delete();
             clip("talk.mp4").delete();
@@ -990,6 +1106,51 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     }
 
     private final Runnable clearYou = () -> youSaid.setText("");
+
+    // ---------- 4.4.1: mic meter, "Heard:", mic problems ----------
+
+    @Override
+    public void micLevel(double db, double floorDb, String source) {
+        runOnUiThread(() -> {
+            if (micMeter == null) return;
+            boolean on = live != null && live.isRunning() && db > -119;
+            micMeter.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (!on) { micText.setText(""); return; }
+            micMeter.setProgress((int) Math.max(0, Math.min(100, (db + 70) * 100 / 70)));
+            String word = db < floorDb + 6 ? "quiet" : db < -45 ? "soft voice" : "hearing you";
+            micText.setText(String.format(java.util.Locale.US, "Mic: %s \u00B7 %s", source == null || source.isEmpty() ? "on" : source, word));
+        });
+    }
+
+    @Override
+    public void heard(String text, String how) {
+        runOnUiThread(() -> {
+            if (heardLine == null) return;
+            heardLine.setVisibility(View.VISIBLE);
+            heardLine.setText(text == null || text.isEmpty() ? "Heard: (" + how + ")" : "Heard: \u201C" + text + "\u201D  \u00B7 " + how);
+        });
+    }
+
+    @Override
+    public void sttInfo(String line) {
+        runOnUiThread(() -> {
+            if (sttLine == null) return;
+            sttLine.setVisibility(line == null || line.isEmpty() ? View.GONE : View.VISIBLE);
+            sttLine.setText(line);
+        });
+    }
+
+    @Override
+    public void micProblem(String message, boolean offerSettings) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Microphone").setMessage(message)
+                    .setNegativeButton("OK", null)
+                    .setNeutralButton("Mic test", (d, w) -> MicTest.show(this, ai, live));
+            if (offerSettings) b.setPositiveButton("App settings", (d, w) -> openAppSettings());
+            b.show();
+        });
+    }
 
     @Override
     public void liveCaption(String text) {
@@ -1280,7 +1441,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     // ---------- Chat screen: everything said, code and pictures, all copyable ----------
 
     private static final class Entry {
-        final String who, kind, text, extra;   // kind: text | code | image
+        final String who, kind, text, extra;   // kind: text | code | image | link (4.3.1: text = title, extra = url)
         Entry(String who, String kind, String text, String extra) { this.who = who; this.kind = kind; this.text = text; this.extra = extra; }
     }
 
@@ -1370,6 +1531,12 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             return wrap;
         }
 
+        if ("link".equals(e.kind)) {
+            // 4.3.1: a link card she posted with share_link.
+            wrap.addView(ChatLinks.preview(this, e.extra, e.text == null ? "" : e.text, features.web.web, features.web::openBrowser));
+            return wrap;
+        }
+
         TextView t = new TextView(this);
         t.setText(e.text);
         t.setTextSize(15);
@@ -1384,6 +1551,13 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         t.setMaxWidth(getResources().getDisplayMetrics().widthPixels * 4 / 5);
         wrap.addView(t, lp);
+        if (ChatLinks.hasLinks(e.text) && features != null) {
+            // 4.3.1: tappable links and hyperlinks (tap: in-app browser; long-press: Chrome / copy / share) with rich previews.
+            ChatLinks.bind(t, e.text, me, features.web::openBrowser);
+            java.util.List<String[]> links = ChatLinks.links(e.text);
+            t.setOnLongClickListener(v -> { ChatLinks.longPressMenu(this, e.text, links, () -> copyText("message", e.text)); return true; });
+            ChatLinks.addPreviews(this, wrap, e.text, features.web.web, features.web::openBrowser);
+        }
         return wrap;
     }
 
@@ -1421,7 +1595,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         if (chatLog.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("Talk or type and everything shows up here: what you said, what " + prefs.getString("name", "Emma")
-                    + " said, code and pictures. Long-press a message to copy it. Ask for a sketch, draft or blueprint and it appears here.");
+                    + " said, code and pictures. Long-press a message to copy it. Ask for a sketch, draft or blueprint and it appears here. Links open in the "
+                    + "in-app browser; pictures and videos preview right here.");
             empty.setTextColor(0xFF888888);
             empty.setPadding(dp(8), dp(20), dp(8), dp(20));
             chatList.addView(empty);
@@ -1445,12 +1620,14 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             String msg = box.getText().toString().trim();
             if (msg.isEmpty()) return;
             box.setText("");
-            live.typed(msg);
+            // 4.4: links in a typed message are opened and read first ("Reading link..."), then she answers.
+            if (features != null && ChatLinks.hasLinks(msg)) features.links.readThen(msg, () -> live.typed(msg));
+            else live.typed(msg);
         });
         row.addView(send);
         page.addView(row);
 
-        dlg.setOnDismissListener(d -> { chatList = null; chatScroll = null; });
+        dlg.setOnDismissListener(d -> { chatList = null; chatScroll = null; ChatLinks.releasePlayers(); });
         dlg.setContentView(Ui.safe(page));
         Ui.lightBars(dlg.getWindow());
         dlg.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -1612,7 +1789,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             logEntry(new Entry("Gemini", "text", sb.toString(), ""));
             return "Gemini says: " + sb;
         }
-        if (!ai.configured()) return "No OpenAI key, so I can't reach ChatGPT.";
+        if (ai.gemini() ? ai.openaiKey.trim().isEmpty() : !ai.onlineConfigured())
+            return ai.gemini() ? "Her brain is on Gemini and no OpenAI key is saved, so I can't reach ChatGPT. Add an OpenAI key in Settings to use it."
+                    : "No OpenAI key, so I can't reach ChatGPT.";
         status("Asking ChatGPT...");
         String r = ai.askChatGpt(question);
         status("");
@@ -1632,6 +1811,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
     @Override
     public String createImage(String prompt, String style, String size) throws Exception {
+        if (ai.offlineNow()) return Offline.BLOCKED;
+        if (ai.gemini() && ai.openaiKey.trim().isEmpty()) return Provider.NEEDS_OPENAI_IMAGES + " (Say this kindly and briefly.)";
         if (!ai.configured()) return "No AI key yet, so I can't draw. Add one in Settings.";
         String styled;
         switch (style == null ? "" : style.toLowerCase(java.util.Locale.ROOT)) {
@@ -1667,12 +1848,16 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         super.onPause();
         resumed = false;
         self.stop();
+        ListenService.hold(this, "inapp", false);   // 4.4.1: the in-app wake word stops when the app leaves the screen
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         resumed = true;
+        // 4.4.1: listen for "Hey Call Vars" while the app is on screen (Settings > Microphone can turn this off).
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && ListenService.inAppWanted(this))
+            ListenService.hold(this, "inapp", true);
         if (refreshPermissions != null) refreshPermissions.run();
         if (PermissionCenter.reviewRefresh != null) PermissionCenter.reviewRefresh.run();
         if (live != null && live.isRunning() && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -1707,7 +1892,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             if (live == null) return;
             if (live.isRunning()) { if (live.isSpeaking()) live.hush(); return; }
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-                beginCall("Yes?", Listening.WAKE_IDLE_MS);
+                beginCall("Yes?", Listening.wakeIdle(this));
             else toggle();
         });
         return true;
@@ -1725,7 +1910,19 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     // ---------- Features.Host (the 3.6 features) ----------
 
     @Override public SharedPreferences prefs() { return prefs; }
+
+    /** 4.3.1: a link card in the chat (share_link). */
+    @Override
+    public void postLink(String url, String title) {
+        String who = prefs.getString("name", "Emma");
+        runOnUiThread(() -> transcript.append(transcript.length() > 0 ? "\n\n" : "").append(who).append(": ")
+                .append(title == null || title.isEmpty() ? "" : title + " ").append(url));
+        logEntry(new Entry(who, "link", title == null ? "" : title, url));
+    }
     @Override public AiClient ai() { return ai; }
+    @Override public boolean herSpeaking() { return live != null && live.isSpeaking(); }
+    @Override public boolean callRunning() { return live != null && live.isRunning(); }
+    @Override public void stopCall() { runOnUiThread(() -> { if (live != null && live.isRunning()) live.stop(); }); }
     @Override public Tools tools() { return tools; }
 
     @Override

@@ -66,7 +66,7 @@ public final class ScreenShareService extends Service {
         Notification n = notification(label == null ? "Sharing your screen with the AI" : label);
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
         else startForeground(NOTIFICATION, n);
-        intervalMs = Math.max(2000, intent.getLongExtra(EXTRA_INTERVAL, 5000));
+        intervalMs = Math.max(50, intent.getLongExtra(EXTRA_INTERVAL, 5000));   // 4.4: Live Studio asks for ~15 fps; others 4-5 s
         int code = intent.getIntExtra(EXTRA_CODE, Activity.RESULT_CANCELED);
         Intent data = Build.VERSION.SDK_INT >= 33 ? intent.getParcelableExtra(EXTRA_DATA, Intent.class) : legacyData(intent);
         try {
