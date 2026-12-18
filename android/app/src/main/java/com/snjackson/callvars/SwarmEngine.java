@@ -127,6 +127,7 @@ final class SwarmEngine {
             run.status = SwarmModels.RunStatus.RUNNING;
             run.log("Coordinator: started swarm for goal: " + run.goal);
         }
+        OrchestratorGuard.LiveOrchestratorState.get().startRun(run.title, run.tasks.size());
         notifyUpdate(run);
 
         // 1. Decompose custom goals if no tasks exist yet.
@@ -151,6 +152,7 @@ final class SwarmEngine {
                     run.status = SwarmModels.RunStatus.CANCELED;
                     run.log("Coordinator: run canceled by user.");
                 }
+                OrchestratorGuard.LiveOrchestratorState.get().stop("Swarm canceled by user");
                 notifyUpdate(run);
                 return;
             }
@@ -177,6 +179,9 @@ final class SwarmEngine {
                     task.attempts++;
                     run.log(task.role.icon + " " + task.role.label + " started: " + task.title);
                 }
+                OrchestratorGuard.LiveOrchestratorState.get().botStarted(
+                        run.title, task.role.icon + " " + task.role.label, task.title,
+                        run.completedCount(), run.tasks.size());
                 notifyUpdate(run);
 
                 Future<?> f = agentPool.submit(() -> runSingleTask(run, task, ctrl));
@@ -234,6 +239,8 @@ final class SwarmEngine {
             run.status = anyFailed ? SwarmModels.RunStatus.FAILED : SwarmModels.RunStatus.COMPLETED;
             run.log("Coordinator: finished (" + run.completedCount() + "/" + run.tasks.size() + " completed).");
         }
+        OrchestratorGuard.LiveOrchestratorState.get().finish(
+                run.title + " (" + run.completedCount() + "/" + run.tasks.size() + " agents done)", !anyFailed);
         notifyUpdate(run);
     }
 
@@ -313,6 +320,10 @@ final class SwarmEngine {
                 task.finishedAt = System.currentTimeMillis();
                 run.log(task.role.icon + " " + task.role.label + " completed: " + task.title);
             }
+            String firstLine = task.output == null ? "" : task.output.split("\\n")[0].trim();
+            OrchestratorGuard.LiveOrchestratorState.get().botCompleted(
+                    task.role.icon + " " + task.role.label, task.title,
+                    firstLine, run.completedCount(), run.tasks.size());
         } catch (Exception e) {
             synchronized (run) {
                 if (ctrl.canceled.get() || e instanceof InterruptedException) {
@@ -321,6 +332,9 @@ final class SwarmEngine {
                     task.status = SwarmModels.TaskStatus.FAILED;
                     task.error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                     run.log(task.role.icon + " " + task.role.label + " failed: " + task.error);
+                    OrchestratorGuard.LiveOrchestratorState.get().botFailed(
+                            task.role.icon + " " + task.role.label, task.error,
+                            run.completedCount(), run.tasks.size());
                 }
                 task.finishedAt = System.currentTimeMillis();
             }

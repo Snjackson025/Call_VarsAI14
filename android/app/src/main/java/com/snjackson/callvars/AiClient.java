@@ -56,7 +56,10 @@ final class AiClient {
         systemPrompt = prompt;
     }
 
-    synchronized void reset() { history.clear(); }
+    final OrchestratorGuard.ProjectFocus projectFocus = new OrchestratorGuard.ProjectFocus();
+    final OrchestratorGuard.AntiLoopGuard antiLoop = new OrchestratorGuard.AntiLoopGuard();
+
+    synchronized void reset() { history.clear(); antiLoop.reset(); }
 
     /** 4.0 History: puts a past conversation back (text lines only, newest 40) so she remembers it. who, kind, text. */
     synchronized void restore(List<String[]> lines) {
@@ -192,12 +195,16 @@ final class AiClient {
         } else history.add(msg("user", fullText));
         pendingImages.clear();
         pendingText.setLength(0);
+        antiLoop.startTurn();
+        int duplicateToolHits = 0;
+        String lastToolResult = "";
         try {
             for (int round = 0; round < 16; round++) {
                 JSONArray messages = new JSONArray();
                 String now = new java.text.SimpleDateFormat("EEEE, MMMM d, yyyy, h:mm a z", java.util.Locale.US)
                         .format(new java.util.Date());
                 messages.put(msg("system", systemPrompt + " Right now it is " + now + "."
+                        + projectFocus.promptSection()
                         + (tools != null ? tools.agencyNote() : "")
                         + (brain != null ? brain.promptSection() : "")
                         + ResponseSpeed.promptNote()
@@ -225,21 +232,56 @@ final class AiClient {
                     JSONObject keep = new JSONObject().put("role", "assistant").put("tool_calls", calls);
                     keep.put("content", message.isNull("content") ? JSONObject.NULL : message.optString("content"));
                     history.add(keep);
+                    OrchestratorGuard.LiveOrchestratorState orch = OrchestratorGuard.LiveOrchestratorState.get();
                     for (int i = 0; i < calls.length(); i++) {
                         JSONObject call = calls.getJSONObject(i);
                         if (call.optString("id", "").isEmpty()) call.put("id", "call_" + round + "_" + i);   // 4.3: Gemini may leave ids empty
                         JSONObject f = call.getJSONObject("function");
-                        if (notice != null) notice.using(f.optString("name"));
-                        String result = tools.run(f.optString("name"), f.optString("arguments", "{}"));
-                        history.add(new JSONObject().put("role", "tool").put("tool_call_id", call.getString("id")).put("content", result));
+                        String toolName = f.optString("name");
+                        String toolArgs = f.optString("arguments", "{}");
+                        if (antiLoop.isDuplicateToolCall(toolName, toolArgs)) {
+                            duplicateToolHits++;
+                            String brake = "Loop guard: '" + toolName + "' already ran with those same arguments. "
+                                    + "Do NOT repeat it. Summarize the concrete result already produced and give the user a clear answer.";
+                            history.add(new JSONObject().put("role", "tool").put("tool_call_id", call.getString("id")).put("content", brake));
+                            orch.stepCompleted("Loop guard", "Stopped duplicate " + toolName + " call", round + 1, round + 1);
+                            continue;
+                        }
+                        if (notice != null) notice.using(toolName);
+                        orch.botStarted(projectFocus.hasActiveProject() ? projectFocus.projectName() : "AI Tool Execution",
+                                "\uD83D\uDD27 " + toolName, "Executing " + toolName, round, round + 1);
+                        String result = tools.run(toolName, toolArgs);
+                        lastToolResult = result == null ? "" : result;
+                        orch.botCompleted("\uD83D\uDD27 " + toolName, "Finished " + toolName, lastToolResult, round + 1, round + 1);
+                        if (!lastToolResult.isEmpty()) projectFocus.recordDeliverable(toolName + ": " + lastToolResult);
+                        history.add(new JSONObject().put("role", "tool").put("tool_call_id", call.getString("id")).put("content", lastToolResult));
+                    }
+                    if (duplicateToolHits >= 2) {
+                        String fallback = lastToolResult.isEmpty()
+                                ? "I stopped a repeating tool loop. Check the Live Orchestrator panel for the completed steps, or tell me the next specific task."
+                                : "Completed result:\n" + (lastToolResult.length() > 600 ? lastToolResult.substring(0, 600) + "\u2026" : lastToolResult);
+                        orch.finish("Completed (loop guard stopped repeat)", true);
+                        history.add(msg("assistant", fallback));
+                        trimHistory();
+                        return fallback;
                     }
                     continue;
                 }
                 String reply = message.isNull("content") ? "" : message.optString("content", "").trim();
-                if (reply.isEmpty()) reply = "Done.";
+                if (reply.isEmpty()) reply = lastToolResult.isEmpty() ? "Done." : lastToolResult;
+                if (antiLoop.isRepetitiveReply(reply)) {
+                    reply = !lastToolResult.isEmpty()
+                            ? "Here is the concrete output from the last step: "
+                                + (lastToolResult.length() > 500 ? lastToolResult.substring(0, 500) + "\u2026" : lastToolResult)
+                            : "I caught myself repeating the same response, so I stopped the loop. Tap Orchestrator to run a workflow or tell me the next concrete step for your project.";
+                }
+                if (!lastToolResult.isEmpty()) {
+                    OrchestratorGuard.LiveOrchestratorState.get().finish("Tool execution finished", true);
+                }
                 history.add(msg("assistant", reply));
                 // Keep later requests small: the pictures were seen once, a note stays.
                 if (images > 0) history.set(mark, msg("user", fullText + " [shared " + images + " picture(s)]"));
+                trimHistory();
                 return reply;
             }
             String reply = "That took more steps than I expected. Want me to try again?";
@@ -393,7 +435,7 @@ final class AiClient {
             if (("user".equals(role) || "assistant".equals(role)) && c instanceof String && !((String) c).isEmpty())
                 past.add(new String[]{role, (String) c});
         }
-        String reply = o.ask(systemPrompt, past, fullText, images, onText);
+        String reply = o.ask(systemPrompt + projectFocus.promptSection(), past, fullText, images, onText);
         history.add(msg("user", fullText + (images > 0 ? " [shared " + images + " picture(s)]" : "")));
         history.add(msg("assistant", reply));
         return reply;
@@ -414,12 +456,11 @@ final class AiClient {
         return askOffline(userText, null);
     }
 
-    /** 4.4.2: a vocabulary hint for the recognizer, so the assistant's made-up name comes out right. */
-    static final String STT_HINT = "Call Vars, Call_VarsAI14.";
-    static final String STT_INSTRUCTION = "Transcribe the speech in this audio verbatim, in English. It is one person talking to a "
-            + "voice assistant named Call Vars (also written Call_VarsAI14). Write exactly the words spoken, including short "
-            + "replies like yes, okay or thank you. Return only the words, with no quotes, labels, timestamps, translation or "
-            + "commentary. If there is no speech at all, return an empty response.";
+    /** Kept empty for OpenAI Whisper prompt so silence/noise never hallucinates "Call_VarsAI14" over and over. */
+    static final String STT_HINT = "";
+    static final String STT_INSTRUCTION = "Transcribe only clear human speech in this audio verbatim, in English. "
+            + "Write exactly the words spoken, with no quotes, labels, timestamps, translation, or commentary. "
+            + "If there is only silence, background noise, or speaker echo, return an empty response.";
     /** 4.4.2: which model wrote down the last call turn ("gpt-4o-mini-transcribe", "whisper-1", "gemini-2.5-flash"). */
     volatile String lastSttModel = "";
 
@@ -476,7 +517,7 @@ final class AiClient {
         field.accept("model", modelName);
         field.accept("response_format", "json");
         field.accept("temperature", "0");
-        if (english) { field.accept("language", "en"); field.accept("prompt", STT_HINT); }
+        if (english) { field.accept("language", "en"); if (!STT_HINT.isEmpty()) field.accept("prompt", STT_HINT); }
         head.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"file\"; filename=\"").append(filename)
                 .append("\"\r\nContent-Type: ").append(mime).append("\r\n\r\n");
         b.write(head.toString().getBytes(StandardCharsets.UTF_8));

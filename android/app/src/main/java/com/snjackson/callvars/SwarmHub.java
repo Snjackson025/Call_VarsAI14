@@ -169,11 +169,21 @@ final class SwarmHub {
     SwarmModels.SwarmRun launch(String templateId, String customGoal) {
         SwarmModels.SwarmRun run = SwarmModels.createRun(templateId, customGoal);
         selectedRun = run;
+        host.ai().projectFocus.setProject(run.title, run.goal);
         store.save(run);
         host.status("Business Swarm started: " + run.title);
         engine.startAsync(run);
         refreshUi();
         return run;
+    }
+
+    /** Stops the currently active swarm run immediately (wired to the main screen's Stop button). */
+    void stopActive() {
+        SwarmModels.SwarmRun r = selectedRun;
+        if (r != null && (r.status == SwarmModels.RunStatus.RUNNING || r.status == SwarmModels.RunStatus.PAUSED)) {
+            engine.cancel(r.id);
+        }
+        OrchestratorGuard.LiveOrchestratorState.get().stop("Stopped by user");
     }
 
     private void onRunUpdated(SwarmModels.SwarmRun run) {
@@ -215,9 +225,27 @@ final class SwarmHub {
         titleRow.addView(statusBadge(run.status.name(), runStatusColor(run.status)));
         headerCard.addView(titleRow);
 
+        int activeNow = 0;
+        java.util.Set<SwarmModels.AgentRole> usedRoles = new java.util.HashSet<>();
+        for (SwarmModels.SwarmTask t : run.tasks) {
+            if (t.status == SwarmModels.TaskStatus.RUNNING) activeNow++;
+            if (t.status != SwarmModels.TaskStatus.PENDING) usedRoles.add(t.role);
+        }
+        long elapsedSec = Math.max(0L, ((run.status == SwarmModels.RunStatus.RUNNING ? System.currentTimeMillis() : run.updatedAt) - run.createdAt) / 1000L);
+        OrchestratorGuard.LiveOrchestratorState.Snapshot liveSnap = OrchestratorGuard.LiveOrchestratorState.get().snapshot();
+        TextView telemetry = Ui.label(a,
+                "Active bots: " + activeNow
+                        + "  \u2022  Bots used: " + usedRoles.size()
+                        + "  \u2022  Tasks: " + run.completedCount() + "/" + run.tasks.size()
+                        + "  \u2022  Tools: " + liveSnap.toolCallsExecuted
+                        + "  \u2022  Elapsed: " + elapsedSec + "s",
+                12, 0xFF1D4ED8);
+        telemetry.setTypeface(Typeface.DEFAULT_BOLD);
+        telemetry.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 2));
+        headerCard.addView(telemetry);
+
         TextView meta = Ui.label(a,
-                run.completedCount() + "/" + run.tasks.size() + " agents completed \u2022 "
-                        + (run.usedAi ? "AI-Powered" : "Local Playbook") + "\nGoal: " + run.goal,
+                (run.usedAi ? "AI-Powered Swarm" : "Local Playbook Swarm") + "\nGoal: " + run.goal,
                 12, 0xFF555555);
         meta.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 10));
         headerCard.addView(meta);
@@ -265,11 +293,16 @@ final class SwarmHub {
             top.addView(statusBadge(task.status.name(), taskStatusColor(task.status)));
             tCard.addView(top);
 
-            if (!task.dependsOn.isEmpty()) {
-                TextView dep = Ui.label(a, "Depends on: " + String.join(", ", task.dependsOn), 11, 0xFF6B7280);
-                dep.setPadding(0, Ui.dp(a, 2), 0, 0);
-                tCard.addView(dep);
+            String dur = "";
+            if (task.startedAt > 0) {
+                long end = task.finishedAt > 0 ? task.finishedAt : System.currentTimeMillis();
+                dur = String.format(Locale.US, " \u2022 %.1fs", Math.max(0L, end - task.startedAt) / 1000.0);
             }
+            TextView subInfo = Ui.label(a,
+                    (task.dependsOn.isEmpty() ? "Wave 1 (independent)" : "Depends on: " + String.join(", ", task.dependsOn)) + dur,
+                    11, 0xFF6B7280);
+            subInfo.setPadding(0, Ui.dp(a, 2), 0, 0);
+            tCard.addView(subInfo);
             if (task.output != null && !task.output.isEmpty()) {
                 TextView body = Ui.label(a, task.output, 13, 0xFF222222);
                 body.setTextIsSelectable(true);
@@ -497,10 +530,22 @@ final class SwarmHub {
 
     String intercept(String heard) {
         if (heard == null) return null;
-        String h = heard.toLowerCase(Locale.ROOT);
-        if (h.matches(".*\\b(open|show|launch|start)\\b.*\\b(agent swarm|business swarm|business automation|swarm)\\b.*")) {
+        String h = heard.toLowerCase(Locale.ROOT).trim();
+        if (h.matches(".*\\b(open|show)\\b.*\\b(orchestrator|agent swarm|business swarm|business automation|swarm)\\b.*")) {
             page();
-            return "Opening the Business Agent Swarm.";
+            return "Opening the Business Agent Swarm Orchestrator.";
+        }
+        if (h.matches(".*\\b(run|start|launch|execute|automate)\\b.*\\b(swarm|orchestrator|business automation|lead pipeline|weekly ops|invoice|campaign)\\b.*")) {
+            SwarmModels.WorkflowTemplate tpl = SwarmModels.findTemplate(h);
+            SwarmModels.SwarmRun r = launch(tpl != null ? tpl.id : SwarmModels.TEMPLATE_CUSTOM, heard);
+            page();
+            return "Started the Business Agent Swarm for " + r.title + ". Watch live progress in the Orchestrator.";
+        }
+        if (!host.ai().configured() && h.matches(".*\\b(project|workflow|automate|business|plan|pipeline|outreach|invoice|marketing)\\b.*")) {
+            SwarmModels.WorkflowTemplate tpl = SwarmModels.findTemplate(h);
+            SwarmModels.SwarmRun r = launch(tpl != null ? tpl.id : SwarmModels.TEMPLATE_CUSTOM, heard);
+            page();
+            return "Running the local Business Agent Swarm for " + r.title + " so you get real deliverables right away.";
         }
         return null;
     }

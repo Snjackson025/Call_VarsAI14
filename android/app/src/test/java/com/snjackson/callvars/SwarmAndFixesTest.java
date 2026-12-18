@@ -266,4 +266,87 @@ public class SwarmAndFixesTest {
         store.delete(r1.id);
         assertTrue(store.loadAll().isEmpty());
     }
+
+    // ---------- EchoFilter, AntiLoopGuard, ProjectFocus & LiveOrchestratorState Tests ----------
+
+    @Test
+    public void echoFilterBlocksCallVarsChantsAndSelfEchoes() {
+        OrchestratorGuard.EchoFilter f = new OrchestratorGuard.EchoFilter();
+        long t = 1_000_000L;
+
+        // Bare Whisper STT_HINT / chant hallucinations must be dropped.
+        assertNull(f.cleanAndFilter("Call Vars, Call_VarsAI14.", t));
+        assertNull(f.cleanAndFilter("CallVarsAI14 CallVarsAI14 CallVarsAI14", t));
+        assertNull(f.cleanAndFilter("Hey Call Vars", t));
+
+        // Leading wake/hint prefix before real speech should be stripped cleanly.
+        assertEquals("build the lead pipeline", f.cleanAndFilter("Call Vars, Call_VarsAI14. build the lead pipeline", t));
+
+        // Assistant speaks; speaker echo picking up the assistant's own words must be dropped.
+        f.recordAssistantSpoken("I started the Business Agent Swarm for your weekly operations brief.", t);
+        assertNull(f.cleanAndFilter("started the Business Agent Swarm for your weekly operations", t + 1500));
+        assertNull(f.cleanAndFilter("I started the Business Agent Swarm for your weekly operations brief.", t + 2000));
+
+        // Real distinct user speech must pass through.
+        assertEquals("Now generate the invoice reminders", f.cleanAndFilter("Now generate the invoice reminders", t + 2500));
+    }
+
+    @Test
+    public void antiLoopGuardStopsDuplicateToolCallsAndRepeatedReplies() {
+        OrchestratorGuard.AntiLoopGuard guard = new OrchestratorGuard.AntiLoopGuard();
+        guard.startTurn();
+
+        assertFalse(guard.isDuplicateToolCall("run_business_swarm", "{\"goal\":\"Launch campaign\"}"));
+        assertTrue(guard.isDuplicateToolCall("run_business_swarm", "{ \"goal\" : \"Launch campaign\" }"));
+        assertFalse(guard.isDuplicateToolCall("swarm_status", "{}"));
+
+        assertFalse(guard.isRepetitiveReply("Created the 5-step outreach cadence and saved it."));
+        assertTrue(guard.isRepetitiveReply("Created the 5-step outreach cadence and saved it."));
+        assertTrue(guard.isRepetitiveReply("CallVarsAI14 CallVarsAI14"));
+        assertFalse(guard.isRepetitiveReply("Exported the Markdown report to your exports folder."));
+    }
+
+    @Test
+    public void projectFocusPinsGoalAndDeliverablesInPrompt() {
+        OrchestratorGuard.ProjectFocus pf = new OrchestratorGuard.ProjectFocus();
+        pf.setProject("Q1 Lead Engine", "Automate inbound lead qualification and 5-touch outreach");
+        pf.recordDeliverable("Sales agent drafted 5-step email sequence");
+        String section = pf.promptSection();
+        assertTrue(section.contains("Pinned Active Project:"));
+        assertTrue(section.contains("Q1 Lead Engine"));
+        assertTrue(section.contains("Automate inbound lead qualification"));
+        assertTrue(section.contains("Sales agent drafted 5-step email sequence"));
+        assertTrue(section.contains("ACT, DON'T JUST TALK"));
+    }
+
+    @Test
+    public void liveOrchestratorStateTracksPerBotActivityAndCountersDuringSwarmRun() {
+        OrchestratorGuard.LiveOrchestratorState state = OrchestratorGuard.LiveOrchestratorState.get();
+        state.resetForTest();
+        List<OrchestratorGuard.LiveOrchestratorState.Status> seen = Collections.synchronizedList(new ArrayList<>());
+        OrchestratorGuard.LiveOrchestratorState.Listener l = snap -> seen.add(snap.status);
+        state.addListener(l);
+        SwarmEngine engine = new SwarmEngine(new SwarmEngine.LlmBridge() {
+            @Override public boolean isAvailable() { return false; }
+            @Override public String complete(String s, String u) { return ""; }
+        }, null, 2);
+        try {
+            SwarmModels.SwarmRun run = SwarmModels.createRun(SwarmModels.TEMPLATE_WEEKLY_OPS, "Live UI test");
+            engine.executeSync(run);
+            OrchestratorGuard.LiveOrchestratorState.Snapshot snap = state.snapshot();
+            assertTrue(seen.contains(OrchestratorGuard.LiveOrchestratorState.Status.RUNNING));
+            assertEquals(OrchestratorGuard.LiveOrchestratorState.Status.DONE, snap.status);
+            assertEquals(0, snap.activeBots);
+            assertEquals(4, snap.totalBotsUsed);
+            assertEquals(4, snap.completedSteps);
+            assertEquals(4, snap.totalSteps);
+            assertTrue(snap.toolCallsExecuted >= 4);
+            assertEquals(4, snap.bots.size());
+            assertTrue(snap.countersSummary().contains("Bots used: 4"));
+            assertFalse(snap.logs.isEmpty());
+        } finally {
+            engine.shutdown();
+            state.removeListener(l);
+        }
+    }
 }

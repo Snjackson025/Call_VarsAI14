@@ -74,6 +74,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private Button speedButton;
     private LinearLayout banners;
     private final java.util.Map<String, View> bannerViews = new java.util.HashMap<>();
+    // Live Orchestrator strip directly visible on the main screen.
+    private TextView orchBadge, orchProject, orchCounters, orchStep, orchBots, orchLog;
+    private android.widget.ProgressBar orchProgress;
+    private Button orchStopBtn;
+    private final OrchestratorGuard.LiveOrchestratorState.Listener orchListener = this::renderOrchestrator;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -127,6 +132,14 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         spl.setMargins(0, dp(22), dp(78), 0);
         root.addView(speedButton, spl);
 
+        // Direct top-level Orchestrator button on the main screen (never buried in a submenu).
+        Button orchTopBtn = pill("\uD83E\uDD16 Orch", 0xCC2D7FF9);
+        orchTopBtn.setTextSize(13);
+        orchTopBtn.setOnClickListener(v -> { if (features != null) features.swarm.page(); });
+        FrameLayout.LayoutParams opl = new FrameLayout.LayoutParams(-2, dp(40), Gravity.TOP | Gravity.END);
+        opl.setMargins(0, dp(22), dp(164), 0);
+        root.addView(orchTopBtn, opl);
+
         // Red bars for anything running (screen sharing, hazard watch, game coach, TV), each with Stop.
         banners = new LinearLayout(this);
         banners.setOrientation(LinearLayout.VERTICAL);
@@ -142,6 +155,102 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         bottom.setPadding(dp(16), dp(40), dp(16), dp(18));
         bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                 new int[]{0xCC000000, 0x00000000}));
+
+        // Live Orchestrator panel: always visible on the main screen so the user can see live progress, results, and Stop.
+        LinearLayout orchPanel = new LinearLayout(this);
+        orchPanel.setOrientation(LinearLayout.VERTICAL);
+        orchPanel.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable orchBg = new GradientDrawable();
+        orchBg.setColor(0xD9111827);
+        orchBg.setCornerRadius(dp(12));
+        orchBg.setStroke(dp(1), 0x662D7FF9);
+        orchPanel.setBackground(orchBg);
+
+        LinearLayout orchHead = new LinearLayout(this);
+        orchHead.setOrientation(LinearLayout.HORIZONTAL);
+        orchHead.setGravity(Gravity.CENTER_VERTICAL);
+        orchBadge = new TextView(this);
+        orchBadge.setText("\u25CF IDLE");
+        orchBadge.setTextSize(11);
+        orchBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        orchBadge.setTextColor(Color.WHITE);
+        orchBadge.setPadding(dp(8), dp(2), dp(8), dp(2));
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setColor(0xFF4B5563);
+        badgeBg.setCornerRadius(dp(8));
+        orchBadge.setBackground(badgeBg);
+        orchHead.addView(orchBadge);
+
+        orchProject = text(12, true);
+        orchProject.setPadding(dp(8), 0, dp(6), 0);
+        orchProject.setSingleLine(true);
+        orchProject.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        orchProject.setText("Orchestrator Ready");
+        orchHead.addView(orchProject, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        orchStopBtn = pill("Stop", 0xFFFF3B30);
+        orchStopBtn.setTextSize(11);
+        orchStopBtn.setVisibility(View.GONE);
+        orchStopBtn.setOnClickListener(v -> {
+            if (features != null) features.swarm.stopActive();
+            if (live != null) live.hush();
+            status("Stopped");
+        });
+        LinearLayout.LayoutParams stopLp = new LinearLayout.LayoutParams(-2, dp(30));
+        stopLp.setMargins(0, 0, dp(6), 0);
+        orchHead.addView(orchStopBtn, stopLp);
+
+        Button orchOpenBtn = pill("Open", 0xFF2D7FF9);
+        orchOpenBtn.setTextSize(11);
+        orchOpenBtn.setOnClickListener(v -> { if (features != null) features.swarm.page(); });
+        orchHead.addView(orchOpenBtn, new LinearLayout.LayoutParams(-2, dp(30)));
+        orchPanel.addView(orchHead);
+
+        orchProgress = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        orchProgress.setMax(100);
+        orchProgress.setVisibility(View.GONE);
+        LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(-1, dp(6));
+        progLp.setMargins(0, dp(6), 0, dp(2));
+        orchPanel.addView(orchProgress, progLp);
+
+        orchCounters = text(11, true);
+        orchCounters.setTextColor(0xFFA7F3D0);
+        orchCounters.setPadding(0, dp(4), 0, 0);
+        orchCounters.setSingleLine(true);
+        orchCounters.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        orchCounters.setText("Active: 0  \u2022  Bots used: 0  \u2022  Done: 0  \u2022  Tools: 0  \u2022  0s");
+        orchPanel.addView(orchCounters);
+
+        orchStep = text(12, false);
+        orchStep.setTextColor(0xFF93C5FD);
+        orchStep.setPadding(0, dp(2), 0, 0);
+        orchStep.setSingleLine(true);
+        orchStep.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        orchStep.setText("Ready — tap Open or tell CallVars your project goal");
+        orchPanel.addView(orchStep);
+
+        orchBots = new TextView(this);
+        orchBots.setTextSize(11);
+        orchBots.setTextColor(0xFFE5E7EB);
+        orchBots.setMaxLines(4);
+        orchBots.setPadding(0, dp(3), 0, 0);
+        orchBots.setVisibility(View.GONE);
+        orchBots.setOnClickListener(v -> { if (features != null) features.swarm.page(); });
+        orchPanel.addView(orchBots);
+
+        orchLog = new TextView(this);
+        orchLog.setTextSize(11);
+        orchLog.setTypeface(Typeface.MONOSPACE);
+        orchLog.setTextColor(0xFFD1D5DB);
+        orchLog.setMaxLines(3);
+        orchLog.setPadding(0, dp(3), 0, 0);
+        orchLog.setVisibility(View.GONE);
+        orchLog.setOnClickListener(v -> { if (features != null) features.swarm.page(); });
+        orchPanel.addView(orchLog);
+
+        LinearLayout.LayoutParams orchPanelLp = new LinearLayout.LayoutParams(-1, -2);
+        orchPanelLp.setMargins(0, 0, 0, dp(8));
+        bottom.addView(orchPanel, orchPanelLp);
 
         // 4.4.1: mic level meter + Mic test button, and a "Heard: ..." line.
         micRow = new LinearLayout(this);
@@ -287,6 +396,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         ai.tools = tools;
         ai.brain = brain;
         ai.notice = name -> status(toolStatus(name));
+        OrchestratorGuard.LiveOrchestratorState.get().addListener(orchListener);
         loadSettings();
         loadFace();
         newConversation();
@@ -1969,6 +2079,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
     @Override
     protected void onDestroy() {
+        OrchestratorGuard.LiveOrchestratorState.get().removeListener(orchListener);
         if (ListenService.wakeListener == wakeHook) ListenService.wakeListener = null;
         if (live != null) live.setOnStopped(null);
         ListenService.hold(this, "live", false);
@@ -1981,6 +2092,94 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         destroyWebView(jsView);
         jsView = null;
         super.onDestroy();
+    }
+
+    private void renderOrchestrator(OrchestratorGuard.LiveOrchestratorState.Snapshot s) {
+        runOnUiThread(() -> {
+            if (orchBadge == null || s == null) return;
+            int color;
+            String label;
+            switch (s.status) {
+                case RUNNING:
+                    color = 0xFF2D7FF9;
+                    label = s.totalSteps > 0 ? "\u25CF RUNNING " + s.completedSteps + "/" + s.totalSteps : "\u25CF RUNNING";
+                    break;
+                case DONE:
+                    color = 0xFF34C759;
+                    label = "\u25CF DONE";
+                    break;
+                case ERROR:
+                    color = 0xFFFF3B30;
+                    label = "\u25CF ERROR";
+                    break;
+                case STOPPED:
+                    color = 0xFFFF9500;
+                    label = "\u25CF STOPPED";
+                    break;
+                default:
+                    color = 0xFF4B5563;
+                    label = "\u25CF IDLE";
+                    break;
+            }
+            orchBadge.setText(label);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(color);
+            bg.setCornerRadius(dp(8));
+            orchBadge.setBackground(bg);
+
+            orchProject.setText(s.activeProject);
+            if (orchCounters != null) orchCounters.setText(s.countersSummary());
+            orchStep.setText(s.currentStep);
+            if (orchBots != null) {
+                if (s.bots.isEmpty()) {
+                    orchBots.setVisibility(View.GONE);
+                } else {
+                    StringBuilder bs = new StringBuilder();
+                    int shown = 0;
+                    // Show running bots first, then recently completed bots (up to 4 rows)
+                    for (OrchestratorGuard.LiveOrchestratorState.BotActivity b : s.bots) {
+                        if (!"RUNNING".equals(b.status)) continue;
+                        if (bs.length() > 0) bs.append('\n');
+                        bs.append("\u25B6 ").append(b.botName).append(": ").append(b.action);
+                        if (++shown >= 4) break;
+                    }
+                    for (int i = s.bots.size() - 1; i >= 0 && shown < 4; i--) {
+                        OrchestratorGuard.LiveOrchestratorState.BotActivity b = s.bots.get(i);
+                        if ("RUNNING".equals(b.status)) continue;
+                        if (bs.length() > 0) bs.append('\n');
+                        String icon = "DONE".equals(b.status) ? "\u2713 " : "FAILED".equals(b.status) ? "\u26A0 " : "\u23F9 ";
+                        bs.append(icon).append(b.botName).append(": ")
+                                .append(b.outputPreview.isEmpty() ? b.action : b.outputPreview);
+                        shown++;
+                    }
+                    orchBots.setText(bs.toString());
+                    orchBots.setVisibility(View.VISIBLE);
+                }
+            }
+            boolean running = s.status == OrchestratorGuard.LiveOrchestratorState.Status.RUNNING;
+            orchStopBtn.setVisibility(running ? View.VISIBLE : View.GONE);
+            if (running) {
+                orchProgress.setVisibility(View.VISIBLE);
+                if (s.totalSteps > 0) {
+                    orchProgress.setIndeterminate(false);
+                    orchProgress.setProgress(Math.min(100, (s.completedSteps * 100) / s.totalSteps));
+                } else {
+                    orchProgress.setIndeterminate(true);
+                }
+            } else {
+                orchProgress.setVisibility(View.GONE);
+            }
+            if (!s.logs.isEmpty()) {
+                StringBuilder sb = new StringBuilder();
+                int from = Math.max(0, s.logs.size() - 3);
+                for (int i = from; i < s.logs.size(); i++) {
+                    if (sb.length() > 0) sb.append('\n');
+                    sb.append(s.logs.get(i));
+                }
+                orchLog.setText(sb.toString());
+                orchLog.setVisibility(View.VISIBLE);
+            }
+        });
     }
 
     private static void destroyWebView(android.webkit.WebView w) {
