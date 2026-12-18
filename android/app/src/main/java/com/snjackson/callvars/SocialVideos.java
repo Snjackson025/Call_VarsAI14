@@ -76,7 +76,9 @@ final class SocialVideos {
     SocialVideos(Activity a) { this.a = a; }
 
     File library() {
-        File d = new File(a.getExternalFilesDir(null), "workspace/social");
+        File root = a.getExternalFilesDir(null);
+        if (root == null) root = a.getFilesDir();
+        File d = new File(root, "workspace/social");
         if (!d.isDirectory()) d.mkdirs();
         return d;
     }

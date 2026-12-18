@@ -201,15 +201,15 @@ final class StoreDb extends SQLiteOpenHelper {
         java.util.List<ContentValues> keep = new java.util.ArrayList<>();
         db.beginTransaction();
         try {
-            Cursor c = db.rawQuery("SELECT sku,title,description,category,price,cost,stock,images FROM p_products WHERE planned=1", null);
-            while (c.moveToNext()) {
-                ContentValues v = new ContentValues();
-                v.put("sku", c.getString(0)); v.put("title", c.getString(1)); v.put("description", c.getString(2)); v.put("category", c.getString(3));
-                v.put("price", c.getDouble(4)); v.put("cost", c.getDouble(5)); v.put("stock", c.getInt(6)); v.put("images", c.getString(7)); v.put("planned", 1);
-                v.put("updated", System.currentTimeMillis()); v.put("created", System.currentTimeMillis());
-                keep.add(v);
+            try (Cursor c = db.rawQuery("SELECT sku,title,description,category,price,cost,stock,images FROM p_products WHERE planned=1", null)) {
+                while (c.moveToNext()) {
+                    ContentValues v = new ContentValues();
+                    v.put("sku", c.getString(0)); v.put("title", c.getString(1)); v.put("description", c.getString(2)); v.put("category", c.getString(3));
+                    v.put("price", c.getDouble(4)); v.put("cost", c.getDouble(5)); v.put("stock", c.getInt(6)); v.put("images", c.getString(7)); v.put("planned", 1);
+                    v.put("updated", System.currentTimeMillis()); v.put("created", System.currentTimeMillis());
+                    keep.add(v);
+                }
             }
-            c.close();
             for (String t : new String[]{"p_products", "p_orders", "p_items", "p_messages"}) db.delete(t, null, null);
             db.delete("supplier_prices", "supplier_id IN (SELECT id FROM suppliers WHERE practice=1)", null);
             db.delete("suppliers", "practice=1", null);

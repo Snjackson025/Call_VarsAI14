@@ -107,6 +107,8 @@ final class Features {
     final LiveStudio liveStudio;
     /** 4.4: Conversation tracker ("sit in": transcript, notes, sourced fact-checks). */
     final ConversationTracker tracker;
+    /** Business Automation AI Agent Swarm (6 specialist agents + DAG coordinator). */
+    final SwarmHub swarm;
 
     Features(Activity a, Host host) {
         this.a = a;
@@ -139,6 +141,7 @@ final class Features {
         links = new LinkReader(a, host, web.web);
         liveStudio = new LiveStudio(a, host, screen, web::openBrowser);
         tracker = new ConversationTracker(a, host, web.web);
+        swarm = new SwarmHub(a, host);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
             @Override public void openPermissions() { PermissionCenter.review(a); }
@@ -174,6 +177,7 @@ final class Features {
                 "\uD83D\uDCDA History & ideas",
                 "\uD83C\uDFAC Creative Studio",
                 "\uD83D\uDED2 My store agent",
+                "\uD83E\uDD16 Business Agent Swarm",
                 "\uD83D\uDCF2 Social videos (TikTok, Instagram, Facebook, X)",
                 "App links",
                 "\uD83D\uDD27 Fix-It (identify & repair anything)",
@@ -202,17 +206,18 @@ final class Features {
                 case 10: history.page(); break;
                 case 11: studio.page(); break;
                 case 12: store.page(); break;
-                case 13: social.page(); break;
-                case 14: store.links.page(); break;
-                case 15: fixIt.page(); break;
-                case 16: machines.page(); break;
-                case 17: offline.page(); break;
-                case 18: host.openSettings(); break;
-                case 19: web.browser.open(null); break;
-                case 20: web.investigate.page(); break;
-                case 21: liveStudio.page(); break;
-                case 22: if (tracker.running()) tracker.page(); else tracker.start(); break;
-                case 23: new AlertDialog.Builder(a).setTitle("Report").setItems(new String[]{"Report her last reply", "Report a problem with the app", "My reports"},
+                case 13: swarm.page(); break;
+                case 14: social.page(); break;
+                case 15: store.links.page(); break;
+                case 16: fixIt.page(); break;
+                case 17: machines.page(); break;
+                case 18: offline.page(); break;
+                case 19: host.openSettings(); break;
+                case 20: web.browser.open(null); break;
+                case 21: web.investigate.page(); break;
+                case 22: liveStudio.page(); break;
+                case 23: if (tracker.running()) tracker.page(); else tracker.start(); break;
+                case 24: new AlertDialog.Builder(a).setTitle("Report").setItems(new String[]{"Report her last reply", "Report a problem with the app", "My reports"},
                         (d2, w2) -> { if (w2 == 0) host.reportLastReply(); else if (w2 == 1) AiReport.problem(a); else AiReport.showLog(a); }).show(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
@@ -236,6 +241,9 @@ final class Features {
         form.addView(Ui.buttonRow(a, Ui.pill(a, "Fix-It", 0xFF2D7FF9, v -> fixIt.page()),
                 Ui.pill(a, "Machines", 0xFF2D7FF9, v -> machines.page()),
                 Ui.pill(a, "Offline mode", 0xFF2D7FF9, v -> offline.page())));
+        Ui.header(form, "Business Agent Swarm");
+        Ui.note(form, "Run a 6-agent AI swarm (Operations, Sales, Support, Finance, Marketing, Research) for lead pipelines, weekly KPI briefs, invoicing, and launch campaigns.");
+        form.addView(Ui.buttonRow(a, Ui.pill(a, "Open Business Agent Swarm", 0xFF2D7FF9, v -> swarm.page())));
         Ui.header(form, "Store agent");
         Ui.note(form, "Runs your online store (starts on the built-in Practice store: no real money or customers). Daily check, approvals, reports, voice guide.");
         form.addView(Ui.buttonRow(a, Ui.pill(a, "My store agent", 0xFF2D7FF9, v -> store.page()), Ui.pill(a, "App links", 0xFF8E8E93, v -> store.links.page())));
@@ -296,6 +304,7 @@ final class Features {
     void onDestroy() {
         liveStudio.release();
         tracker.release();
+        swarm.release();
         web.release();
         fixIt.release();
         offline.release();
@@ -322,7 +331,7 @@ final class Features {
                 props("topic", str("Feature, like screen sharing, game coach, hazard, VR, TV, bluetooth, backup, remote, music, apps, updates, permissions, cameras, wyze, ring; empty for an overview")),
                 (String[]) null));
         t.put(fn("start_mode", "Start or stop a mode for the user: screen_share, game_coach, watch_surroundings, vr, tv. The phone shows its own consent screens.",
-                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page), glasses (the Smart glasses page), store (the store agent), app_links, history, studio, social (Social videos: post to TikTok/Instagram/Facebook/X, save videos), fixit, machines, offline, browser (the in-app web browser), investigate (Investigate case files), live_studio (Live Studio livestreaming; stop asks the user to confirm ending) or tracker (Conversation tracker; shows a consent reminder)"), "stop", bool("True to stop it")), "mode"));
+                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page), glasses (the Smart glasses page), store (the store agent), swarm (Business Agent Swarm), app_links, history, studio, social (Social videos: post to TikTok/Instagram/Facebook/X, save videos), fixit, machines, offline, browser (the in-app web browser), investigate (Investigate case files), live_studio (Live Studio livestreaming; stop asks the user to confirm ending) or tracker (Conversation tracker; shows a consent reminder)"), "stop", bool("True to stop it")), "mode"));
         t.put(fn("look_at_screen", "Look at the user's shared phone screen right now (only while they share it) and answer a question about it.",
                 props("question", str("What to look for")), (String[]) null));
         t.put(fn("list_remote_machines", "The user's own machines you can reach over SSH (names and addresses).", props(), (String[]) null));
@@ -357,6 +366,7 @@ final class Features {
         cameras.schema(t);
         glasses.schema(t);
         store.schema(t);
+        swarm.schema(t);
         history.schema(t);
         studio.schema(t);
         web.schema(t);
@@ -404,6 +414,7 @@ final class Features {
                 if (r == null) r = machines.run(name, a);
                 if (r == null) r = offline.run(name, a);
                 if (r == null) r = store.run(name, a);
+                if (r == null) r = swarm.run(name, a);
                 if (r == null) r = history.run(name, a);
                 if (r == null) r = studio.run(name, a);
                 if (r == null) r = cameras.run(name, a);
@@ -439,6 +450,7 @@ final class Features {
                 case "wyze": if (!stop) cameras.wyze.page(); break;
                 case "glasses": if (!stop) glasses.page(); break;
                 case "store": if (!stop) store.page(); break;
+                case "swarm": case "business_swarm": case "agents": if (!stop) swarm.page(); break;
                 case "app_links": if (!stop) store.links.page(); break;
                 case "history": if (!stop) history.page(); break;
                 case "studio": if (!stop) studio.page(); break;
@@ -471,6 +483,8 @@ final class Features {
         if (lk != null) return lk;
         String wb = web.intercept(heard);
         if (wb != null) return wb;
+        String sw = swarm.intercept(heard);
+        if (sw != null) return sw;
         String st = store.intercept(heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replace("\u2019", "'"));
         if (st != null) return st;
         String hi = history.intercept(heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replace("\u2019", "'"));
@@ -502,6 +516,7 @@ final class Features {
         sb.append(cameras.promptNote());
         sb.append(glasses.promptNote());
         sb.append(store.promptNote());
+        sb.append(swarm.promptNote());
         sb.append(history.promptNote());
         sb.append(studio.promptNote());
         sb.append(web.promptNote());

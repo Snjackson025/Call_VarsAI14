@@ -13,6 +13,9 @@ android {
             storePassword 'android'
             keyAlias 'androiddebugkey'
             keyPassword 'android'
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
         }
     }
     buildTypes {
@@ -22,11 +25,11 @@ android {
         }
     }
     defaultConfig {
-        applicationId 'com.snjackson.callvars'
+        applicationId 'com.snjackson.callvars214'
         minSdk 26
         targetSdk 36
-        versionCode 25
-        versionName '4.4.3'
+        versionCode 28
+        versionName '4.6.0'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }
@@ -80,4 +83,6 @@ dependencies {
     implementation 'com.github.pedroSG94.RootEncoder:library:2.8.2'
     // 4.4.3: the system Photo Picker contracts (PickVisualMedia), so the app needs no photo or video permission.
     implementation 'androidx.activity:activity:1.9.3'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }

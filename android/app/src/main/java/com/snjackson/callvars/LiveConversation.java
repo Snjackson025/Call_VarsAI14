@@ -449,13 +449,45 @@ final class LiveConversation {
         if (was && r != null) r.run();
     }
 
+    private static final long ECHO_COOLDOWN_MS = 800L;
+    private final OrchestratorGuard.EchoFilter echoFilter = new OrchestratorGuard.EchoFilter();
+    private Runnable pendingListen;
+    private volatile boolean destroyed;
+
+    /** Stops SpeechRecognizer before TTS/media starts so the phone never transcribes its own voice. */
+    private void pauseRecognizerForSpeech() {
+        if (pendingListen != null) { main.removeCallbacks(pendingListen); pendingListen = null; }
+        if (recognizer != null) {
+            try { recognizer.cancel(); } catch (Exception ignored) { }
+        }
+    }
+
+    /** Resumes turn-taking listening only after speaker echo has decayed. */
+    private void scheduleListenAfterEcho() {
+        echoUntil = Math.max(echoUntil, System.currentTimeMillis() + ECHO_COOLDOWN_MS);
+        if (!running || !turnTaking || destroyed) return;
+        if (pendingListen != null) main.removeCallbacks(pendingListen);
+        pendingListen = () -> {
+            pendingListen = null;
+            if (running && turnTaking && !replying && !destroyed) listenOnce();
+        };
+        main.postDelayed(pendingListen, ECHO_COOLDOWN_MS);
+    }
+
+    private void submitWork(Runnable task) {
+        if (destroyed || worker.isShutdown()) return;
+        try { worker.execute(task); } catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
+
     void shutdown() {
+        destroyed = true;
+        main.removeCallbacksAndMessages(null);
         stop();
         worker.shutdownNow();
         ttsFetch.shutdownNow();
         tapRender.shutdownNow();
         tapPlay.shutdownNow();
-        if (tts != null) tts.shutdown();
+        if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) { } }
     }
 
     /**
@@ -477,15 +509,23 @@ final class LiveConversation {
         softReply = false;   // 4.2.2: a typed message is never a whisper, so she answers at full volume
         int gen = generation.incrementAndGet();
         stopSpeaking();
-        worker.execute(() -> { ai.typedTurn = true; answer(text, gen); });
+        submitWork(() -> { ai.typedTurn = true; answer(text, gen); });
     }
 
     // ---- Speaking ----
 
-    private void say(String said) {
+    private void say(String said) { say(said, 0); }
+
+    private void say(String said, int attempt) {
+        if (destroyed) return;
         String text = ChatLinks.speakable(said);   // 4.3.1: links stay in chat; never read URLs aloud
         if (text == null || text.isEmpty()) return;
-        if (!ttsReady) { main.postDelayed(() -> say(text), 300); return; }
+        if (!ttsReady) {
+            if (attempt < 20) main.postDelayed(() -> say(text, attempt + 1), 300);
+            return;
+        }
+        pauseRecognizerForSpeech();
+        echoFilter.recordAssistantSpoken(text);
         currentReply = text;
         buildCaptions(text);
         spokenChars = 0;
@@ -516,6 +556,8 @@ final class LiveConversation {
             else ui.status(text);
             return;
         }
+        pauseRecognizerForSpeech();
+        echoFilter.recordAssistantSpoken(text);
         currentReply = text;
         buildCaptions(text);
         spokenChars = 0;
@@ -552,11 +594,12 @@ final class LiveConversation {
                             main.removeCallbacks(captionTick);
                             spokenChars = currentReply.length();
                             replying = false;
-                            echoUntil = System.currentTimeMillis() + 300;   // 4.4.1: her last word's echo isn't you
+                            echoFilter.recordAssistantSpoken(currentReply);
+                            echoUntil = System.currentTimeMillis() + ECHO_COOLDOWN_MS;
                             face.setTalking(false);
                             face.setMood(running ? FaceView.LISTENING : FaceView.IDLE);
                             main.postDelayed(() -> { if (!replying) ui.liveCaption(""); }, 900);
-                            if (running && turnTaking) listenOnce();
+                            scheduleListenAfterEcho();
                         });
                         mp.prepare();
                         player = mp;
@@ -670,12 +713,13 @@ final class LiveConversation {
             touch();
             spokenChars = currentReply.length();
             replying = false;
-            echoUntil = System.currentTimeMillis() + 300;   // 4.4.1: her last word's echo isn't you
+            echoFilter.recordAssistantSpoken(currentReply);
+            echoUntil = System.currentTimeMillis() + ECHO_COOLDOWN_MS;
             main.postDelayed(() -> { if (!replying) ui.liveCaption(""); }, 900);
             main.post(() -> {
                 face.setTalking(false);
                 face.setMood(running ? FaceView.LISTENING : FaceView.IDLE);
-                if (running && turnTaking) listenOnce();
+                scheduleListenAfterEcho();
             });
         }
     }
@@ -861,7 +905,7 @@ final class LiveConversation {
                         String heard = spokenSoFar();
                         main.post(LiveConversation.this::stopSpeaking);
                         replying = false;
-                        worker.execute(() -> ai.markLastReplyCut(heard));
+                        submitWork(() -> ai.markLastReplyCut(heard));
                         ui.liveCaption("");
                         main.post(() -> { face.setTalking(false); face.setMood(FaceView.LISTENING); face.nod(); });
                         break;
@@ -876,7 +920,7 @@ final class LiveConversation {
                         double fl = turns.noiseDb();
                         int gen = generation.incrementAndGet();
                         main.post(() -> { face.nod(); face.setMood(FaceView.THINKING); ui.status("Writing down what you said\u2026"); });
-                        worker.execute(() -> handleTurn(pcm, gen, fl));
+                        submitWork(() -> handleTurn(pcm, gen, fl));
                         break;
                     }
                     default:
@@ -996,13 +1040,15 @@ final class LiveConversation {
         }
         if (gen != generation.get()) { carryOver = (carryOver + " " + heard).trim(); return; }
         if (!carryOver.isEmpty()) { heard = carryOver + " " + heard; carryOver = ""; }
-        if (heard.isEmpty() || Phantom.isPhantom(heard, pcm, noiseFloor)) {
+        String filtered = echoFilter.cleanAndFilter(heard);
+        if (filtered == null || Phantom.isPhantom(filtered, pcm, noiseFloor)) {
             boolean empty = heard.isEmpty();
-            MicDoctor.log(empty ? "Turn had no words" : "Turn dropped as noise (near-silent audio, filler text)");
-            main.post(() -> { face.setMood(FaceView.LISTENING); ui.heard("", empty ? "sound, no words" : "background noise");
-                ui.status(energetic ? "I heard sound but no words. Try again a little closer" : "Listening. I didn't catch words, so I stayed quiet"); });
+            MicDoctor.log(empty ? "Turn had no words" : "Turn dropped (self-echo or STT hallucination: " + heard + ")");
+            main.post(() -> { face.setMood(FaceView.LISTENING); ui.heard("", empty ? "sound, no words" : "echo / noise ignored");
+                ui.status("Listening"); });
             return;
         }
+        heard = filtered;
         String h = heard, hw = how;
         main.post(() -> ui.heard(h, hw));
         ai.typedTurn = false;   // 4.3.1: spoken: no URLs in the reply
@@ -1161,6 +1207,7 @@ final class LiveConversation {
     /** Main thread: a streamed reply starts. */
     private void beginStream(int gen) {
         if (gen != generation.get()) return;
+        pauseRecognizerForSpeech();
         stopSpeaking();
         currentReply = "";
         spokenChars = 0;
@@ -1297,7 +1344,14 @@ final class LiveConversation {
     // ---- Turn-taking with Android's recognizer (no AI key) ----
 
     private void listenOnce() {
-        if (!running || replying) return;
+        if (!running || replying || destroyed) return;
+        long waitEcho = echoUntil - System.currentTimeMillis();
+        if (waitEcho > 0) {
+            if (pendingListen != null) main.removeCallbacks(pendingListen);
+            pendingListen = () -> { pendingListen = null; listenOnce(); };
+            main.postDelayed(pendingListen, waitEcho + 40);
+            return;
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { ui.status("Speech recognition isn't available"); return; }
         if (recognizer == null) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
@@ -1332,15 +1386,22 @@ final class LiveConversation {
                 @Override public void onPartialResults(Bundle b) { if (rnd.nextInt(4) == 0) face.nod(); }
                 @Override public void onEvent(int t, Bundle b) {}
                 @Override public void onResults(Bundle b) {
-                    ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (destroyed) return;
+                    ArrayList<String> r = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (r == null || r.isEmpty()) { listenOnce(); return; }
-                    String heard = r.get(0);
+                    String raw = r.get(0);
+                    String heard = echoFilter.cleanAndFilter(raw);
+                    if (heard == null) {
+                        MicDoctor.log("Phone recognizer dropped self-echo/hallucination: " + raw);
+                        scheduleListenAfterEcho();
+                        return;
+                    }
                     recognizerErrors = 0;
                     ui.heard(heard, "phone recognizer");
                     softReply = false;
                     touch();
                     int gen = generation.incrementAndGet();
-                    worker.execute(() -> { ai.typedTurn = false; answer(heard, gen); });
+                    submitWork(() -> { ai.typedTurn = false; answer(heard, gen); });
                 }
             });
         }

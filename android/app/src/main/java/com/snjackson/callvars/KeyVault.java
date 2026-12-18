@@ -599,6 +599,20 @@ final class KeyVault {
             {"REPLICATE_API_TOKEN", "s:replicate_token"}, {"REPLICATE_TOKEN", "s:replicate_token"},
             {"HF_TOKEN", "s:hf_token"}, {"HUGGINGFACE_TOKEN", "s:hf_token"},
             {"YOUTUBE_API_KEY", "s:live_yt_key"}, {"YOUTUBE_DATA_API_KEY", "s:live_yt_key"},
+            {"PLAID_CLIENT_ID", "s:biz_plaid_client_id"}, {"PLAID_SECRET", "s:biz_plaid_secret"},
+            {"PLAID_ACCESS_TOKEN", "s:biz_plaid_access_token"}, {"PLAID_ENV", "s:biz_plaid_env"},
+            {"MERCURY_API_TOKEN", "s:biz_mercury_api_token"}, {"MERCURY_TOKEN", "s:biz_mercury_api_token"},
+            {"STRIPE_SECRET_KEY", "s:biz_stripe_secret_key"}, {"STRIPE_API_KEY", "s:biz_stripe_secret_key"},
+            {"HUBSPOT_ACCESS_TOKEN", "s:biz_hubspot_access_token"}, {"HUBSPOT_API_KEY", "s:biz_hubspot_access_token"},
+            {"RESEND_API_KEY", "s:biz_resend_api_key"}, {"RESEND_FROM", "s:biz_resend_from"},
+            {"SENDGRID_API_KEY", "s:biz_sendgrid_api_key"}, {"SENDGRID_FROM", "s:biz_sendgrid_from"},
+            {"WEBHOOK_URL", "s:biz_webhook_url"}, {"WEBHOOK_AUTH_HEADER", "s:biz_webhook_auth_header"},
+            {"CLOUDINARY_CLOUD_NAME", "s:biz_cloudinary_cloud_name"}, {"CLOUDINARY_UPLOAD_PRESET", "s:biz_cloudinary_upload_preset"},
+            {"UPLOAD_ENDPOINT_URL", "s:biz_upload_endpoint_url"}, {"UPLOAD_AUTH_HEADER", "s:biz_upload_auth_header"},
+            {"TWILIO_ACCOUNT_SID", "s:biz_twilio_account_sid"}, {"TWILIO_AUTH_TOKEN", "s:biz_twilio_auth_token"},
+            {"TWILIO_FROM_NUMBER", "s:biz_twilio_from_number"}, {"TWILIO_TWIML_URL", "s:biz_twilio_twiml_url"},
+            {"VAPI_API_KEY", "s:biz_vapi_api_key"}, {"VAPI_ASSISTANT_ID", "s:biz_vapi_assistant_id"},
+            {"VAPI_PHONE_NUMBER_ID", "s:biz_vapi_phone_number_id"},
     };
     private static final String[] STREAM_IDS = {"tiktok", "instagram", "facebook", "x", "youtube", "twitch", "kick", "tagged", "custom"};
 
@@ -615,7 +629,7 @@ final class KeyVault {
         String low = n.toLowerCase(Locale.ROOT);
         if (low.startsWith(INTERNAL) || low.isEmpty() || !low.matches("[a-z0-9_.]+")) return null;
         if (SecureStore.get(c).contains(low) || low.startsWith("live_") || low.startsWith("store_") || low.startsWith("cam_")
-                || low.startsWith("ssh_") || low.equals("replicate_token") || low.equals("hf_token") || low.startsWith("wyze_"))
+                || low.startsWith("ssh_") || low.equals("replicate_token") || low.equals("hf_token") || low.startsWith("wyze_") || low.startsWith("biz_"))
             return new String[]{low, "s"};
         if (plain(c).contains(low) || isSecretName(low)) return new String[]{low, "p"};
         return null;

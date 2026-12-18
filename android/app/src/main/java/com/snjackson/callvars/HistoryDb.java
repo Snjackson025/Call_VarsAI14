@@ -54,9 +54,9 @@ final class HistoryDb extends SQLiteOpenHelper {
         ContentValues u = new ContentValues();
         u.put("updated", now);
         if ("You".equals(who) && "text".equals(type)) {
-            Cursor q = getReadableDatabase().rawQuery("SELECT titled, title FROM convs WHERE id=?", new String[]{String.valueOf(current)});
-            if (q.moveToFirst() && q.getInt(0) == 0 && (q.getString(1) == null || q.getString(1).startsWith("Conversation"))) u.put("title", Ui.clip(text, 60).replace("\n[truncated]", "\u2026"));
-            q.close();
+            try (Cursor q = getReadableDatabase().rawQuery("SELECT titled, title FROM convs WHERE id=?", new String[]{String.valueOf(current)})) {
+                if (q.moveToFirst() && q.getInt(0) == 0 && (q.getString(1) == null || q.getString(1).startsWith("Conversation"))) u.put("title", Ui.clip(text, 60).replace("\n[truncated]", "\u2026"));
+            }
         }
         String tags = autoTags(text);
         if (!tags.isEmpty()) u.put("tags", merge(tagsOf(current), tags));
@@ -97,17 +97,16 @@ final class HistoryDb extends SQLiteOpenHelper {
     synchronized void resume(long id) { current = id; lastAt = System.currentTimeMillis(); }
 
     private String kindOf(long id) {
-        Cursor q = getReadableDatabase().rawQuery("SELECT kind FROM convs WHERE id=?", new String[]{String.valueOf(id)});
-        String k = q.moveToFirst() ? q.getString(0) : "";
-        q.close();
-        return k;
+        try (Cursor q = getReadableDatabase().rawQuery("SELECT kind FROM convs WHERE id=?", new String[]{String.valueOf(id)})) {
+            return q.moveToFirst() && q.getString(0) != null ? q.getString(0) : "";
+        }
     }
 
     String tagsOf(long id) {
-        Cursor q = getReadableDatabase().rawQuery("SELECT tags FROM convs WHERE id=?", new String[]{String.valueOf(id)});
-        String k = q.moveToFirst() ? q.getString(0) : "";
-        q.close();
-        return k == null ? "" : k;
+        try (Cursor q = getReadableDatabase().rawQuery("SELECT tags FROM convs WHERE id=?", new String[]{String.valueOf(id)})) {
+            String k = q.moveToFirst() ? q.getString(0) : "";
+            return k == null ? "" : k;
+        }
     }
 
     static String merge(String a, String b) {
@@ -149,26 +148,26 @@ final class HistoryDb extends SQLiteOpenHelper {
         if (favOnly) where.append(" AND c.favorite=1");
         if (from > 0) { where.append(" AND c.updated>=?"); args.add(String.valueOf(from)); }
         if (to > 0) { where.append(" AND c.started<?"); args.add(String.valueOf(to)); }
-        Cursor q = getReadableDatabase().rawQuery("SELECT c.id,c.title,c.kind,c.started,c.updated,c.pinned,c.favorite,c.tags,c.summary,"
-                + "(SELECT COUNT(*) FROM msgs m WHERE m.conv=c.id) FROM convs c WHERE " + where + " ORDER BY c.pinned DESC, c.updated DESC LIMIT " + max,
-                args.toArray(new String[0]));
         List<Conv> out = new ArrayList<>();
-        while (q.moveToNext()) {
-            Conv c = new Conv();
-            c.id = q.getLong(0); c.title = q.getString(1); c.kind = q.getString(2); c.started = q.getLong(3); c.updated = q.getLong(4);
-            c.pinned = q.getInt(5) == 1; c.favorite = q.getInt(6) == 1; c.tags = q.getString(7); c.summary = q.getString(8); c.count = q.getInt(9);
-            if (c.count > 0 || c.id == current) out.add(c);
+        try (Cursor q = getReadableDatabase().rawQuery("SELECT c.id,c.title,c.kind,c.started,c.updated,c.pinned,c.favorite,c.tags,c.summary,"
+                + "(SELECT COUNT(*) FROM msgs m WHERE m.conv=c.id) FROM convs c WHERE " + where + " ORDER BY c.pinned DESC, c.updated DESC LIMIT " + max,
+                args.toArray(new String[0]))) {
+            while (q.moveToNext()) {
+                Conv c = new Conv();
+                c.id = q.getLong(0); c.title = q.getString(1); c.kind = q.getString(2); c.started = q.getLong(3); c.updated = q.getLong(4);
+                c.pinned = q.getInt(5) == 1; c.favorite = q.getInt(6) == 1; c.tags = q.getString(7); c.summary = q.getString(8); c.count = q.getInt(9);
+                if (c.count > 0 || c.id == current) out.add(c);
+            }
         }
-        q.close();
         return out;
     }
 
     /** who, kind, text, extra for each line. */
     List<String[]> messages(long conv) {
         List<String[]> out = new ArrayList<>();
-        Cursor q = getReadableDatabase().rawQuery("SELECT who,kind,text,extra,at FROM msgs WHERE conv=? ORDER BY id", new String[]{String.valueOf(conv)});
-        while (q.moveToNext()) out.add(new String[]{q.getString(0), q.getString(1), q.getString(2), q.getString(3), String.valueOf(q.getLong(4))});
-        q.close();
+        try (Cursor q = getReadableDatabase().rawQuery("SELECT who,kind,text,extra,at FROM msgs WHERE conv=? ORDER BY id", new String[]{String.valueOf(conv)})) {
+            while (q.moveToNext()) out.add(new String[]{q.getString(0), q.getString(1), q.getString(2), q.getString(3), String.valueOf(q.getLong(4))});
+        }
         return out;
     }
 
@@ -230,12 +229,12 @@ final class HistoryDb extends SQLiteOpenHelper {
         }
         if (from > 0) { where.append(" AND updated>=?"); args.add(String.valueOf(from)); }
         if (to > 0) { where.append(" AND at<?"); args.add(String.valueOf(to)); }
-        Cursor q = getReadableDatabase().rawQuery("SELECT id,at,title,body,tags,conv,pinned FROM ideas WHERE " + where + " ORDER BY pinned DESC, updated DESC LIMIT " + max,
-                args.toArray(new String[0]));
         List<String[]> out = new ArrayList<>();
-        while (q.moveToNext()) out.add(new String[]{String.valueOf(q.getLong(0)), String.valueOf(q.getLong(1)), q.getString(2), q.getString(3), q.getString(4),
-                String.valueOf(q.getLong(5)), String.valueOf(q.getInt(6))});
-        q.close();
+        try (Cursor q = getReadableDatabase().rawQuery("SELECT id,at,title,body,tags,conv,pinned FROM ideas WHERE " + where + " ORDER BY pinned DESC, updated DESC LIMIT " + max,
+                args.toArray(new String[0]))) {
+            while (q.moveToNext()) out.add(new String[]{String.valueOf(q.getLong(0)), String.valueOf(q.getLong(1)), q.getString(2), q.getString(3), q.getString(4),
+                    String.valueOf(q.getLong(5)), String.valueOf(q.getInt(6))});
+        }
         return out;
     }
 
