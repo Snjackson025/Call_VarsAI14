@@ -387,7 +387,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         runOnUiThread(() -> {
             setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);   // 4.2.2: chat plays on media volume
             String thisCall = transcript.substring(Math.min(callStartIndex, transcript.length()));
-            learner.execute(() -> brain.learnFromCall(ai, thisCall));
+            if (!learner.isShutdown()) {
+                try { learner.execute(() -> brain.learnFromCall(ai, thisCall)); }
+                catch (java.util.concurrent.RejectedExecutionException ignored) { }
+            }
             if (features != null) features.history.autoTitle(HistoryDb.get(this).current());
             self.stop();
             caption.setText("");
@@ -1433,6 +1436,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                 + "try{var __r=(0,eval)(" + org.json.JSONObject.quote(code) + ");if(__r!==undefined)__o.push('=> '+__s(__r))}"
                 + "catch(e){__o.push('Error: '+e)}console.log=__l;return __o.join('\\n')})()";
         runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                result[0] = "Activity is closing.";
+                done.countDown();
+                return;
+            }
             if (jsView == null) {
                 jsView = new android.webkit.WebView(this);
                 jsView.getSettings().setJavaScriptEnabled(true);
@@ -1962,12 +1970,27 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     @Override
     protected void onDestroy() {
         if (ListenService.wakeListener == wakeHook) ListenService.wakeListener = null;
-        live.setOnStopped(null);
+        if (live != null) live.setOnStopped(null);
         ListenService.hold(this, "live", false);
-        features.onDestroy();
-        live.shutdown();
-        videoFace.release();
+        learner.shutdownNow();
+        if (features != null) features.onDestroy();
+        if (live != null) live.shutdown();
+        if (videoFace != null) videoFace.release();
+        destroyWebView(previewView);
+        previewView = null;
+        destroyWebView(jsView);
+        jsView = null;
         super.onDestroy();
+    }
+
+    private static void destroyWebView(android.webkit.WebView w) {
+        if (w == null) return;
+        try {
+            if (w.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) w.getParent()).removeView(w);
+            w.stopLoading();
+            w.loadUrl("about:blank");
+            w.destroy();
+        } catch (Exception ignored) { }
     }
 
     /** 3.9: Response speed changed (Settings or the call screen). */

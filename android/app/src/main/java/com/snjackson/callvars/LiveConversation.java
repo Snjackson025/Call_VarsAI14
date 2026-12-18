@@ -449,13 +449,22 @@ final class LiveConversation {
         if (was && r != null) r.run();
     }
 
+    private volatile boolean destroyed;
+
+    private void submitWork(Runnable task) {
+        if (destroyed || worker.isShutdown()) return;
+        try { worker.execute(task); } catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
+
     void shutdown() {
+        destroyed = true;
+        main.removeCallbacksAndMessages(null);
         stop();
         worker.shutdownNow();
         ttsFetch.shutdownNow();
         tapRender.shutdownNow();
         tapPlay.shutdownNow();
-        if (tts != null) tts.shutdown();
+        if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) { } }
     }
 
     /**
@@ -477,15 +486,21 @@ final class LiveConversation {
         softReply = false;   // 4.2.2: a typed message is never a whisper, so she answers at full volume
         int gen = generation.incrementAndGet();
         stopSpeaking();
-        worker.execute(() -> { ai.typedTurn = true; answer(text, gen); });
+        submitWork(() -> { ai.typedTurn = true; answer(text, gen); });
     }
 
     // ---- Speaking ----
 
-    private void say(String said) {
+    private void say(String said) { say(said, 0); }
+
+    private void say(String said, int attempt) {
+        if (destroyed) return;
         String text = ChatLinks.speakable(said);   // 4.3.1: links stay in chat; never read URLs aloud
         if (text == null || text.isEmpty()) return;
-        if (!ttsReady) { main.postDelayed(() -> say(text), 300); return; }
+        if (!ttsReady) {
+            if (attempt < 20) main.postDelayed(() -> say(text, attempt + 1), 300);
+            return;
+        }
         currentReply = text;
         buildCaptions(text);
         spokenChars = 0;
@@ -861,7 +876,7 @@ final class LiveConversation {
                         String heard = spokenSoFar();
                         main.post(LiveConversation.this::stopSpeaking);
                         replying = false;
-                        worker.execute(() -> ai.markLastReplyCut(heard));
+                        submitWork(() -> ai.markLastReplyCut(heard));
                         ui.liveCaption("");
                         main.post(() -> { face.setTalking(false); face.setMood(FaceView.LISTENING); face.nod(); });
                         break;
@@ -876,7 +891,7 @@ final class LiveConversation {
                         double fl = turns.noiseDb();
                         int gen = generation.incrementAndGet();
                         main.post(() -> { face.nod(); face.setMood(FaceView.THINKING); ui.status("Writing down what you said\u2026"); });
-                        worker.execute(() -> handleTurn(pcm, gen, fl));
+                        submitWork(() -> handleTurn(pcm, gen, fl));
                         break;
                     }
                     default:
@@ -1332,7 +1347,8 @@ final class LiveConversation {
                 @Override public void onPartialResults(Bundle b) { if (rnd.nextInt(4) == 0) face.nod(); }
                 @Override public void onEvent(int t, Bundle b) {}
                 @Override public void onResults(Bundle b) {
-                    ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (destroyed) return;
+                    ArrayList<String> r = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (r == null || r.isEmpty()) { listenOnce(); return; }
                     String heard = r.get(0);
                     recognizerErrors = 0;
@@ -1340,7 +1356,7 @@ final class LiveConversation {
                     softReply = false;
                     touch();
                     int gen = generation.incrementAndGet();
-                    worker.execute(() -> { ai.typedTurn = false; answer(heard, gen); });
+                    submitWork(() -> { ai.typedTurn = false; answer(heard, gen); });
                 }
             });
         }
