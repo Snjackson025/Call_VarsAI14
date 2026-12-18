@@ -462,7 +462,7 @@ final class SwarmEngine {
                         .append(firstLine.isEmpty() ? t.title : firstLine).append("\n");
             }
         }
-        sb.append("\u2022 Next Step: Review each agent card, export the Markdown playbook, or add an AI key in Settings for live LLM customization.");
+        sb.append("\u2022 Next Step: Connect your live API keys in Orch -> Connections (Plaid, Mercury, Stripe, HubSpot, Twilio, Vapi, Resend, Webhook, GitHub) to execute real banking, CRM, calling, email, and upload actions.");
         return sb.toString().trim();
     }
 

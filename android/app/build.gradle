@@ -28,8 +28,8 @@ android {
         applicationId 'com.snjackson.callvars214'
         minSdk 26
         targetSdk 36
-        versionCode 27
-        versionName '4.5.1'
+        versionCode 28
+        versionName '4.6.0'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }
