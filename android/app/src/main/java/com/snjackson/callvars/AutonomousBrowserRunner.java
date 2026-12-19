@@ -118,7 +118,7 @@ final class AutonomousBrowserRunner {
         String id = s == null ? "" : s.id;
         String base = "Navigate to the API keys / developer section, create or generate a new key named CallVarsAI if needed, and reveal or copy it so CallVars can save it. ";
         switch (id) {
-            case "plaid": return "Plaid: open Developers > Keys. " + base + "Also find the client_id and secret.";
+            case "plaid": return "Plaid: stay strictly on https://dashboard.plaid.com/developers/keys. If you are on any other Plaid page (especially Webhooks), navigate back to https://dashboard.plaid.com/developers/keys. If the Sandbox or Production secret is masked, click the Show / eye icon next to it. Never open Webhooks or fill an Endpoint URL. Read the Client ID and secret so CallVars can save them.";
             case "mercury": return "Mercury: open Settings > API tokens and create a read-only token if needed. " + base;
             case "stripe": return "Stripe: open Developers > API keys and reveal the secret key or create a restricted key. " + base;
             case "hubspot": return "HubSpot: open Development / Private Apps, create a private app named CallVarsAI with CRM contacts scopes if none exists, and reveal its access token. " + base;
@@ -184,10 +184,21 @@ final class AutonomousBrowserRunner {
             browser.setPilotBanner("Auto-Pilot has no AI brain yet: add an AI key in API Hub (OpenAI, Gemini, OpenRouter...). I'll still try the common buttons like Create / Generate / Reveal.", 0xFFF59E0B);
         }
         ConnectionAutoFetch.ProviderFetchSpec spec = provider.isEmpty() ? null : ConnectionAutoFetch.find(provider);
+        String startProvider = provider;
         for (int step = 1; step <= MAX_STEPS && !stopRequested; step++) {
             JSONObject page;
             try { page = new JSONObject(browser.inspectPageForAutopilot()); } catch (Exception e) { page = new JSONObject(); }
             String url = page.optString("url", browser.currentUrl());
+            // v4.9.4: follow the website actually open (e.g. Plaid dashboard opened from the Webhook card).
+            String detected = ConnectionAutoFetch.detectProviderFromUrl(browser.currentUrl(), startProvider);
+            if (detected != null && !detected.isEmpty() && (spec == null || !detected.equals(spec.id))) {
+                ConnectionAutoFetch.ProviderFetchSpec ds = ConnectionAutoFetch.find(detected);
+                if (ds != null) {
+                    spec = ds;
+                    goal = goalForProvider(ds.id);
+                    if (!browser.autoFetchProviderId().isEmpty()) browser.updateAutoFetchProvider(ds.id, ds.name);
+                }
+            }
             String title = page.optString("title", "");
             String text = page.optString("text", "");
             JSONArray elements = page.optJSONArray("elements");
@@ -222,7 +233,7 @@ final class AutonomousBrowserRunner {
             Action act;
             if (llmOk) {
                 String reply;
-                try { reply = llm.complete(SYSTEM, buildPrompt(goal, info, history, url, title, elements, text, provider)); }
+                try { reply = llm.complete(SYSTEM, buildPrompt(goal, info, history, url, title, elements, text, spec == null ? provider : spec.id)); }
                 catch (Exception e) { reply = ""; }
                 act = parseAction(reply);
             } else {

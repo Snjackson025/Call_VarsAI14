@@ -92,6 +92,44 @@ final class ConnectionAutoFetch {
         return null;
     }
 
+    /** v4.9.4: detect the provider from the website currently open, so scanning works whichever button opened the browser. */
+    static String detectProviderFromUrl(String url, String fallback) {
+        if (url == null || url.trim().isEmpty()) return fallback;
+        String u = url.toLowerCase(Locale.ROOT);
+        String host = u.replaceFirst("^https?://", "");
+        int sl = host.indexOf('/');
+        String path = sl >= 0 ? host.substring(sl) : "";
+        host = sl >= 0 ? host.substring(0, sl) : host;
+        if (host.endsWith("plaid.com")) {
+            if (path.contains("/webhooks") && "webhook".equals(fallback)) return "webhook";
+            return "plaid";
+        }
+        if (host.endsWith("stripe.com")) return "stripe";
+        if (host.endsWith("mercury.com")) return "mercury";
+        if (host.endsWith("hubspot.com")) return "hubspot";
+        if (host.endsWith("twilio.com")) return "twilio";
+        if (host.endsWith("vapi.ai")) return "vapi";
+        if (host.endsWith("resend.com") || host.endsWith("sendgrid.com")) return "email_api";
+        if (host.equals("github.com") || host.endsWith(".github.com")) return "github";
+        if (host.endsWith("cloudinary.com")) return "cloudinary";
+        if (host.equals("myaccount.google.com") && path.contains("apppasswords")) return "gmail";
+        if (host.endsWith("salesforce.com") || host.endsWith("force.com")) return "salesforce";
+        return fallback;
+    }
+
+    /** Resolves the provider for the page currently open and updates the banner label if it changed. */
+    String resolveProviderForCurrentPage() {
+        String detected = detectProviderFromUrl(browser.currentUrl(), activeProvider);
+        if (detected != null && !detected.isEmpty() && !detected.equals(activeProvider)) {
+            ProviderFetchSpec spec = find(detected);
+            if (spec != null) {
+                activeProvider = spec.id;
+                browser.updateAutoFetchProvider(spec.id, spec.name);
+            }
+        }
+        return activeProvider;
+    }
+
     /** Maps a Connections card id to its auto-fetch spec id. */
     static String specForCard(String cardId) {
         if (cardId == null) return null;
@@ -127,16 +165,24 @@ final class ConnectionAutoFetch {
                 }
                 String client = null;
                 List<String> hex24 = all(text, "(?<![0-9a-fA-F])([0-9a-f]{24})(?![0-9a-fA-F])", 1);
-                String labeledClient = first(text, "(?i)client[ _-]?id[^0-9a-fA-F]{0,40}([0-9a-f]{24})", 1);
+                String labeledClient = first(text, "(?i)client[ _-]?id(?:[^0-9a-fA-F]|client[ _-]?id){0,60}?([0-9a-fA-F]{24})(?![0-9a-fA-F])", 1);
+                if (labeledClient != null) labeledClient = labeledClient.toLowerCase(Locale.ROOT);
                 client = labeledClient != null ? labeledClient : (hex24.isEmpty() ? null : hex24.get(0));
                 if (client != null) out.put(RealBusinessConnectors.K_PLAID_CLIENT_ID, client);
-                String labeledSecret = first(text, "(?i)secret[^0-9a-fA-F]{0,40}([0-9a-f]{30})(?![0-9a-fA-F])", 1);
+                String labeledSecret = first(text, "(?i)sandbox\\s+secret[^0-9a-fA-F]{0,60}([0-9a-f]{30})(?![0-9a-fA-F])", 1);
+                if (labeledSecret == null) labeledSecret = first(text, "(?i)production\\s+secret[^0-9a-fA-F]{0,60}([0-9a-f]{30})(?![0-9a-fA-F])", 1);
+                if (labeledSecret == null) labeledSecret = first(text, "(?i)secret[^0-9a-fA-F]{0,60}([0-9a-f]{30})(?![0-9a-fA-F])", 1);
                 if (labeledSecret == null) {
                     for (String h : all(text, "(?<![0-9a-fA-F])([0-9a-f]{30})(?![0-9a-fA-F])", 1)) { labeledSecret = h; break; }
                 }
                 if (labeledSecret != null) out.put(RealBusinessConnectors.K_PLAID_SECRET, labeledSecret);
                 if (!out.containsKey(RealBusinessConnectors.K_PLAID_ENV) && !out.isEmpty()) {
-                    out.put(RealBusinessConnectors.K_PLAID_ENV, "production");
+                    String low = text.toLowerCase(Locale.ROOT);
+                    boolean sandboxSecret = Pattern.compile("(?i)sandbox\\s+secret[\\s\\S]{0,80}?(?<![0-9a-fA-F])[0-9a-f]{30}(?![0-9a-fA-F])").matcher(text).find();
+                    boolean prodSecret = Pattern.compile("(?i)production\\s+secret[\\s\\S]{0,80}?(?<![0-9a-fA-F])[0-9a-f]{30}(?![0-9a-fA-F])").matcher(text).find();
+                    if (sandboxSecret && !prodSecret) out.put(RealBusinessConnectors.K_PLAID_ENV, "sandbox");
+                    else if (prodSecret) out.put(RealBusinessConnectors.K_PLAID_ENV, "production");
+                    else out.put(RealBusinessConnectors.K_PLAID_ENV, low.contains("sandbox secret") ? "sandbox" : "production");
                 }
                 break;
             }
@@ -349,11 +395,11 @@ final class ConnectionAutoFetch {
     void scanNow() { scanNow(true); }
 
     private void scanNow(boolean manual) {
-        final String provider = activeProvider;
-        if (provider.isEmpty() || scanning) return;
+        if (activeProvider.isEmpty() || scanning) return;
         scanning = true;
         new Thread(() -> {
             try {
+                String provider = resolveProviderForCurrentPage();
                 String text = browser.currentUrl() + "\n" + browser.pageTextForCapture();
                 Map<String, String> found = extract(provider, text);
                 if (!found.isEmpty()) applyFound(provider, found, manual);
@@ -366,9 +412,9 @@ final class ConnectionAutoFetch {
 
     /** 1-Tap "Use Current Page URL": captures URLs from the active browser address (plus page text). */
     void useCurrentPageUrl() {
-        final String provider = activeProvider;
-        if (provider.isEmpty()) return;
+        if (activeProvider.isEmpty()) return;
         new Thread(() -> {
+            final String provider = resolveProviderForCurrentPage();
             String cur = browser.currentUrl();
             Map<String, String> found = extract(provider, cur == null ? "" : cur);
             if (found.isEmpty()) found = extract(provider, (cur == null ? "" : cur) + "\n" + browser.pageTextForCapture());
@@ -378,8 +424,8 @@ final class ConnectionAutoFetch {
     }
 
     void captureClipboard() {
-        final String provider = activeProvider;
-        if (provider.isEmpty()) return;
+        if (activeProvider.isEmpty()) return;
+        final String provider = resolveProviderForCurrentPage();
         a.runOnUiThread(() -> {
             String clip = "";
             try {

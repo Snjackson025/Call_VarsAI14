@@ -131,6 +131,39 @@ public class ConnectionAutoFetchTest {
         assertEquals("sandbox", ConnectionAutoFetch.extract("plaid", "host sandbox.plaid.com").get(RealBusinessConnectors.K_PLAID_ENV));
     }
 
+    @Test public void detectsProviderFromCurrentUrl() {
+        assertEquals("plaid", ConnectionAutoFetch.detectProviderFromUrl("https://dashboard.plaid.com/developers/keys", "webhook"));
+        assertEquals("webhook", ConnectionAutoFetch.detectProviderFromUrl("https://dashboard.plaid.com/developers/webhooks", "webhook"));
+        assertEquals("plaid", ConnectionAutoFetch.detectProviderFromUrl("https://dashboard.plaid.com/developers/webhooks", "stripe"));
+        assertEquals("stripe", ConnectionAutoFetch.detectProviderFromUrl("https://dashboard.stripe.com/apikeys", "webhook"));
+        assertEquals("mercury", ConnectionAutoFetch.detectProviderFromUrl("https://app.mercury.com/settings/tokens", ""));
+        assertEquals("hubspot", ConnectionAutoFetch.detectProviderFromUrl("https://app.hubspot.com/private-apps", ""));
+        assertEquals("twilio", ConnectionAutoFetch.detectProviderFromUrl("https://console.twilio.com/", ""));
+        assertEquals("vapi", ConnectionAutoFetch.detectProviderFromUrl("https://dashboard.vapi.ai/org/api-keys", ""));
+        assertEquals("email_api", ConnectionAutoFetch.detectProviderFromUrl("https://resend.com/api-keys", ""));
+        assertEquals("email_api", ConnectionAutoFetch.detectProviderFromUrl("https://app.sendgrid.com/settings/api_keys", ""));
+        assertEquals("github", ConnectionAutoFetch.detectProviderFromUrl("https://github.com/settings/tokens", ""));
+        assertEquals("cloudinary", ConnectionAutoFetch.detectProviderFromUrl("https://console.cloudinary.com/settings/api-keys", ""));
+        assertEquals("gmail", ConnectionAutoFetch.detectProviderFromUrl("https://myaccount.google.com/apppasswords", ""));
+        assertEquals("salesforce", ConnectionAutoFetch.detectProviderFromUrl("https://acme.my.salesforce.com/setup", ""));
+        assertEquals("webhook", ConnectionAutoFetch.detectProviderFromUrl("https://example.com/page", "webhook"));
+        assertEquals("webhook", ConnectionAutoFetch.detectProviderFromUrl("", "webhook"));
+    }
+
+    @Test public void extractsPlaidDashboardKeysLayoutWithSyntheticValues() {
+        String client = "0123456789abcdef01234567";
+        String secret = "89abcdef0123456789abcdef012345";
+        String page = "Keys\nClient ID\nClient ID\n" + client + "\nSandbox secret\nSandbox secret\n" + secret
+                + "\nProduction secret\nYou don't have access";
+        Map<String, String> m = ConnectionAutoFetch.extract("plaid", page);
+        assertEquals(client, m.get(RealBusinessConnectors.K_PLAID_CLIENT_ID));
+        assertEquals(secret, m.get(RealBusinessConnectors.K_PLAID_SECRET));
+        assertEquals("sandbox", m.get(RealBusinessConnectors.K_PLAID_ENV));
+        // Same page scanned while browser was opened from the Webhook card: URL detection picks plaid.
+        String prov = ConnectionAutoFetch.detectProviderFromUrl("https://dashboard.plaid.com/developers/keys", "webhook");
+        assertEquals(secret, ConnectionAutoFetch.extract(prov, page).get(RealBusinessConnectors.K_PLAID_SECRET));
+    }
+
     @Test public void maskNeverShowsFullKey() {
         String v = "sk_test_SAMPLEONLY0000000001";
         String masked = ConnectionAutoFetch.mask(v);
@@ -147,7 +180,7 @@ public class ConnectionAutoFetchTest {
     @Test public void versionIs492() throws Exception {
         String gradle = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("../app/build.gradle")));
         if (!new java.io.File("../app/build.gradle").exists()) gradle = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/build.gradle")));
-        assertTrue(gradle.contains("versionCode 34"));
-        assertTrue(gradle.contains("versionName '4.9.3'"));
+        assertTrue(gradle.contains("versionCode 35"));
+        assertTrue(gradle.contains("versionName '4.9.4'"));
     }
 }

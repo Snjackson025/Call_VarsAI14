@@ -80,6 +80,17 @@ final class AgentBrowser {
         a.runOnUiThread(this::updateAutoFetchBar);
     }
 
+    /** v4.9.4: switch the Auto-Fetch provider label when the current website belongs to another provider. */
+    void updateAutoFetchProvider(String providerId, String providerName) {
+        captureId = providerId == null ? "" : providerId;
+        autoFetchName = providerName == null ? "provider" : providerName;
+        a.runOnUiThread(() -> {
+            if ("autofetch".equals(captureKind)) setBanner("\uD83E\uDD16 Auto-Fetch: " + autoFetchName + " \u2014 scanning this page for keys", 0xFF2D7FF9);
+        });
+    }
+
+    String autoFetchProviderId() { return "autofetch".equals(captureKind) ? captureId : ""; }
+
     void setAutoFetchStatus(String msg) {
         a.runOnUiThread(() -> {
             if ("autofetch".equals(captureKind)) setBanner("\uD83E\uDD16 Auto-Fetch: " + msg, msg.startsWith("\u2705") ? 0xFF34C759 : 0xFF2D7FF9);
@@ -487,12 +498,26 @@ final class AgentBrowser {
         });
         Button closeBtn = Ui.pill(a, "✕", 0xFFFF3B30, v -> dlg.dismiss());
 
-        nav.addView(backBtn);
-        nav.addView(reloadBtn);
-        nav.addView(urlBox, new LinearLayout.LayoutParams(0, -2, 1f));
-        nav.addView(uaBtn);
-        nav.addView(extBtn);
-        nav.addView(closeBtn);
+        for (Button b : new Button[]{backBtn, reloadBtn, uaBtn, extBtn, closeBtn}) {
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setPadding(0, 0, 0, 0);
+            b.setTextSize(16);
+            b.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+        closeBtn.setText("\u2715");
+        closeBtn.setTextColor(Color.WHITE);
+        int m = Ui.dp(a, 3);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, Ui.dp(a, 46), 1f);
+        bp.setMargins(m, 0, m, 0);
+        nav.addView(backBtn, bp);
+        nav.addView(reloadBtn, new LinearLayout.LayoutParams(bp));
+        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(0, -2, 2.2f);
+        up.setMargins(m, 0, m, 0);
+        nav.addView(urlBox, up);
+        nav.addView(uaBtn, new LinearLayout.LayoutParams(bp));
+        nav.addView(extBtn, new LinearLayout.LayoutParams(bp));
+        nav.addView(closeBtn, new LinearLayout.LayoutParams(bp));
         root.addView(nav);
 
         // 3. Contextual HubSpot Token Quick-Save Bar (hidden unless on HubSpot)
