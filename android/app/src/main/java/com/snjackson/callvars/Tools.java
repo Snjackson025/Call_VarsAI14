@@ -455,8 +455,11 @@ final class Tools {
         int colon = h.indexOf(':');
         if (colon > 0) h = h.substring(0, colon);
         h = h.replaceAll("\\s+", "");
+        h = h.replaceAll("^@+", "");
         if (h.startsWith("imap.")) h = h.substring(5);
+        else if (h.startsWith("imap.@")) h = h.substring(5);
         else if (h.startsWith("smtp.")) h = h.substring(5);
+        h = h.replaceAll("^@+", "");
         if (h.startsWith("mail.") && (h.endsWith("gmail.com") || h.endsWith("googlemail.com"))) h = h.substring(5);
         if (h.isEmpty() || !h.contains(".")) {
             String e = emailAddress == null ? "" : emailAddress.trim().toLowerCase(Locale.ROOT);

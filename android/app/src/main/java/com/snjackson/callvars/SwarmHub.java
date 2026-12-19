@@ -53,6 +53,7 @@ final class SwarmHub {
     Runnable hubspotSetupLauncher;
     ApiHub apiHub;
     AgentBrowser agentBrowser;
+    ConnectionAutoFetch autoFetch;
 
     private Dialog pageDlg;
     private LinearLayout tabBar;
@@ -144,6 +145,7 @@ final class SwarmHub {
         historyContainer = null;
         switch (activeTab) {
             case 0:
+                bizUi.autoFetch = autoFetch == null ? null : autoFetch::start;
                 bizUi.renderConnections(tabBody, hubspotSetupLauncher);
                 break;
             case 1:

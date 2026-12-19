@@ -32,8 +32,8 @@ android {
         manifestPlaceholders = [appLabel: callvars214 ? 'CallVarsAI214' : 'Call_Vars AI14']
         minSdk 26
         targetSdk 36
-        versionCode 32
-        versionName '4.9.1'
+        versionCode 33
+        versionName '4.9.2'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }

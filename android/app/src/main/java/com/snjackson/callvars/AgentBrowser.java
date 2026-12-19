@@ -58,7 +58,41 @@ final class AgentBrowser {
     private LinearLayout tokenBar;
     private TextView tokenBarLabel;
     private Button tokenBarBtn;
-    private volatile String captureKind = "hubspot"; // hubspot | stream | apikey
+    private volatile String captureKind = "hubspot"; // hubspot | stream | apikey | autofetch
+    private volatile String autoFetchName = "";
+    private Runnable autoFetchScan, autoFetchClip;
+    private LinearLayout autoFetchBar;
+
+    void setAutoFetch(String providerId, String providerName, Runnable scan, Runnable clip) {
+        captureKind = "autofetch";
+        captureId = providerId == null ? "" : providerId;
+        autoFetchName = providerName == null ? "provider" : providerName;
+        autoFetchScan = scan;
+        autoFetchClip = clip;
+        a.runOnUiThread(this::updateAutoFetchBar);
+    }
+
+    void setAutoFetchStatus(String msg) {
+        a.runOnUiThread(() -> {
+            if ("autofetch".equals(captureKind)) setBanner("\uD83E\uDD16 Auto-Fetch: " + msg, msg.startsWith("\u2705") ? 0xFF34C759 : 0xFF2D7FF9);
+        });
+    }
+
+    private void updateAutoFetchBar() {
+        if (autoFetchBar == null) return;
+        autoFetchBar.setVisibility("autofetch".equals(captureKind) ? View.VISIBLE : View.GONE);
+    }
+
+    /** Visible page text plus all input/textarea/code values, for Auto-Fetch key scanning. */
+    String pageTextForCapture() {
+        if (!isOpen()) return "";
+        String js = "(function(){var t=(document.body&&document.body.innerText)||'';"
+                + "var v=[];var els=document.querySelectorAll('input,textarea,code,pre,[data-clipboard-text]');"
+                + "for(var i=0;i<els.length;i++){var e=els[i];if((e.getAttribute('type')||'').toLowerCase()==='password')continue;"
+                + "var x=e.value||e.getAttribute('data-clipboard-text')||e.innerText||'';if(x)v.push(x);}"
+                + "return t+'\\n'+v.join('\\n');})();";
+        return evalJsSync(js, 6);
+    }
     private volatile String captureId = "";
     private volatile String captureName = "";
     private volatile String captureExtra = "";
@@ -218,7 +252,9 @@ final class AgentBrowser {
         a.runOnUiThread(() -> {
             ensureDialog();
             if (!dlg.isShowing()) dlg.show();
-            setBanner("\uD83E\uDD16 Agent: opening " + url + "\u2026", 0xFF2D7FF9);
+            if ("autofetch".equals(captureKind)) setBanner("\uD83E\uDD16 Auto-Fetch: " + autoFetchName + " \u2014 Sign in if prompted; CallVars will scan & save your keys automatically", 0xFF2D7FF9);
+            else setBanner("\uD83E\uDD16 Agent: opening " + url + "\u2026", 0xFF2D7FF9);
+            updateAutoFetchBar();
             urlBox.setText(url);
             updateTokenBarVisibility(url);
             web.loadUrl(url);
@@ -251,7 +287,8 @@ final class AgentBrowser {
                 updateTokenBarVisibility(url);
                 if (!"NONE".equals(cp)) {
                     userPaused = true;
-                    setBanner("\u26A0\uFE0F Your turn (" + cp + "): complete on screen, then tap Resume Agent", 0xFFF59E0B);
+                    if ("autofetch".equals(captureKind)) setBanner("\uD83E\uDD16 Auto-Fetch " + autoFetchName + ": Sign in or tap 2FA \u2014 I'll grab the keys once the dashboard loads (" + cp + ")", 0xFFF59E0B);
+                    else setBanner("\u26A0\uFE0F Your turn (" + cp + "): complete on screen, then tap Resume Agent", 0xFFF59E0B);
                     if (pauseResumeBtn != null) pauseResumeBtn.setText("Resume Agent");
                 } else if (!userPaused) {
                     setBanner("\uD83E\uDD16 Agent ready on " + (title.isEmpty() ? url : title), 0xFF34C759);
@@ -507,7 +544,17 @@ final class AgentBrowser {
             }
         });
         root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1f));
+        autoFetchBar = new LinearLayout(a);
+        autoFetchBar.setOrientation(LinearLayout.HORIZONTAL);
+        autoFetchBar.setGravity(Gravity.CENTER);
+        autoFetchBar.setPadding(Ui.dp(a, 8), Ui.dp(a, 6), Ui.dp(a, 8), Ui.dp(a, 10));
+        autoFetchBar.setBackgroundColor(0xFF111827);
+        autoFetchBar.addView(Ui.pill(a, "\uD83E\uDD16 Scan Page Now & Save Keys", 0xFF34C759, v -> { if (autoFetchScan != null) autoFetchScan.run(); }));
+        autoFetchBar.addView(Ui.pill(a, "\uD83D\uDCCB Capture from Clipboard", 0xFF5856D6, v -> { if (autoFetchClip != null) autoFetchClip.run(); }));
+        autoFetchBar.setVisibility(View.GONE);
+        root.addView(autoFetchBar);
         dlg.setContentView(root);
+        updateAutoFetchBar();
     }
 
     private void updateTokenBarVisibility(String url) {

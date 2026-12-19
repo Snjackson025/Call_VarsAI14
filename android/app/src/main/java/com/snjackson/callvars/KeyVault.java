@@ -613,6 +613,9 @@ final class KeyVault {
             {"TWILIO_FROM_NUMBER", "s:biz_twilio_from_number"}, {"TWILIO_TWIML_URL", "s:biz_twilio_twiml_url"},
             {"VAPI_API_KEY", "s:biz_vapi_api_key"}, {"VAPI_ASSISTANT_ID", "s:biz_vapi_assistant_id"},
             {"VAPI_PHONE_NUMBER_ID", "s:biz_vapi_phone_number_id"},
+            {"SALESFORCE_DOMAIN_URL", "s:biz_salesforce_domain_url"},
+            {"SALESFORCE_CONSUMER_KEY", "s:biz_salesforce_consumer_key"},
+            {"SALESFORCE_CONSUMER_SECRET", "s:biz_salesforce_consumer_secret"},
     };
     private static final String[] STREAM_IDS = {"tiktok", "instagram", "facebook", "x", "youtube", "twitch", "kick", "tagged", "custom"};
 

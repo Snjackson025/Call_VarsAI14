@@ -116,6 +116,7 @@ final class Features {
     final SwarmCommander commander;
     final LiveStreamWizard streamWizard;
     final ApiHub apiHub;
+    final ConnectionAutoFetch autoFetch;
 
     Features(Activity a, Host host) {
         this.a = a;
@@ -161,6 +162,8 @@ final class Features {
         apiHub = new ApiHub(a, host, swarm.biz());
         swarm.apiHub = apiHub;
         swarm.agentBrowser = agentBrowser;
+        autoFetch = new ConnectionAutoFetch(a, agentBrowser, swarm.biz(), () -> swarm.page(0));
+        swarm.autoFetch = autoFetch;
         nav = new AppNavigator(a, this, host);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
@@ -404,6 +407,10 @@ final class Features {
                         "set_active_llm", bool("true to switch CallVars' active LLM gateway to this provider immediately"),
                         "open_key_page", bool("true to open the provider's official Get API Key URL in Agent Browser")),
                 "provider_id"));
+        t.put(fn("auto_fetch_connection_keys",
+                "Open the provider's real API-key dashboard in the visible Browser Agent and automatically scan, capture, save (encrypted) and live-test its keys. Providers: plaid, mercury, stripe, hubspot, twilio, vapi, email_api (Resend/SendGrid), github, cloudinary, gmail (Google App Password), salesforce, webhook. Use this instead of asking the user to copy keys by hand.",
+                props("provider", str("Provider to auto-fetch, e.g. plaid, stripe, twilio, vapi, gmail, hubspot, salesforce")),
+                "provider"));
         t.put(fn("camera_control",
                 "Control the real Bidirectional Camera (Front + Back dual view, Back, Front, Flip/Swap, Capture Both for AI vision, or Stop).",
                 props("mode", str("bidirectional, front, back, flip, capture_both, or stop"),
@@ -503,6 +510,8 @@ final class Features {
                 return apiHub.setupProvider(a.optString("provider_id", ""), a.optString("api_key", ""),
                         a.optString("base_url", ""), a.optBoolean("set_active_llm", false),
                         a.optBoolean("open_key_page", false), agentBrowser);
+            case "auto_fetch_connection_keys":
+                return autoFetch.start(a.optString("provider", ""));
             case "camera_control": {
                 String m = a.optString("mode", "bidirectional").trim().toLowerCase(java.util.Locale.ROOT);
                 if ("flip".equals(m) || "swap".equals(m)) {
@@ -671,6 +680,7 @@ final class Features {
                 + "You are the Swarm Commander and Autonomous Browser Agent: drive websites live with browser_open / browser_inspect / browser_click / browser_type / browser_scroll / browser_back, "
                 + "lead specialist bots with command_swarm(goal), and for any sensitive/external action pop the 1-tap permission card (request_permission) and execute immediately once approved. "
                 + "Before claiming any limitation, call inspect_app_state() to audit your own wired tools and pick the smartest route automatically (e.g. drive the website via AgentBrowser or call run_real_webhook when no dedicated API exists); if a genuine native code gap exists, name the exact missing class/connector instead of giving a generic refusal. ");
+        sb.append(" AUTO-FETCH KEYS RULE: When the user asks to set up or connect Plaid, Mercury, Stripe, HubSpot, Twilio, Vapi, Resend, SendGrid, GitHub, Cloudinary, Gmail, Salesforce or a webhook, call auto_fetch_connection_keys(provider) immediately so the Browser Agent opens the real dashboard and captures the keys. Do not ask the user to copy-paste fields by hand; pause only for their sign-in, 2FA or CAPTCHA. ");
         sb.append(" API HUB, LIVE STREAM WIZARD & HYPERLINK RULE: You know all 34 built-in APIs & LLM/Video gateways (discover_apis, setup_api_provider) "
                 + "and can auto-configure all 9 Live Studio platforms (check_livestream_readiness, setup_livestream). "
                 + "Whenever sharing ANY URL or setup link, ALWAYS format it as a clickable Markdown hyperlink [Clear Label](https://...) so the user can tap it directly into the Agent Browser. ");

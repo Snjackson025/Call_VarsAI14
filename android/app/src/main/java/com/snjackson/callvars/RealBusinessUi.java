@@ -37,6 +37,8 @@ final class RealBusinessUi {
     private final RealBusinessConnectors biz;
     private final Runnable onRefresh;
     private final ExecutorService io = Executors.newFixedThreadPool(4);
+    /** v4.9.2: starts Auto-Fetch Keys with the Browser Agent for a provider spec id. */
+    java.util.function.Consumer<String> autoFetch;
 
     RealBusinessUi(Activity a, RealBusinessConnectors biz, Runnable onRefresh) {
         this.a = a;
@@ -129,6 +131,15 @@ final class RealBusinessUi {
                         {RealBusinessConnectors.K_CLOUDINARY_PRESET, "Unsigned Upload Preset", "0"}
                 });
 
+        addConnCard(root, "Salesforce CRM", "salesforce",
+                !biz.creds().get(ConnectionAutoFetch.SF_CONSUMER_KEY).isEmpty(),
+                "Salesforce External Client App / Connected App Consumer Key & Secret.",
+                new String[][]{
+                        {ConnectionAutoFetch.SF_DOMAIN, "Salesforce Domain URL (https://...my.salesforce.com)", "0"},
+                        {ConnectionAutoFetch.SF_CONSUMER_KEY, "Consumer Key", "1"},
+                        {ConnectionAutoFetch.SF_CONSUMER_SECRET, "Consumer Secret", "1"}
+                });
+
         addConnCard(root, "Custom Multipart Upload Endpoint", "upload", biz.isCustomUploadConnected(),
                 "Upload any file via real multipart/form-data POST to your own server.",
                 new String[][]{
@@ -159,6 +170,7 @@ final class RealBusinessUi {
                 url -> { try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))); } catch (Exception ignored) { } });
         card.addView(d);
         card.addView(Ui.buttonRow(a,
+                Ui.pill(a, "\uD83E\uDD16 Auto-Fetch Keys", 0xFF5856D6, v -> launchAutoFetch("gmail")),
                 Ui.pill(a, "Test Live Connection", 0xFF34C759, v -> {
                     Toast.makeText(a, "Testing live IMAP connection\u2026", Toast.LENGTH_SHORT).show();
                     io.execute(() -> {
@@ -189,12 +201,24 @@ final class RealBusinessUi {
         card.addView(d);
 
         card.addView(Ui.buttonRow(a,
-                Ui.pill(a, "Configure Keys", 0xFF2D7FF9, v -> openCredsDialog(title, fields)),
+                Ui.pill(a, "Configure Keys", 0xFF2D7FF9, v -> openCredsDialog(title, id, fields)),
+                Ui.pill(a, "\uD83E\uDD16 Auto-Fetch Keys", 0xFF5856D6, v -> launchAutoFetch(id)),
                 Ui.pill(a, "Test Live Connection", 0xFF34C759, v -> runLiveAction("Test " + title, () -> biz.testConnection(id)))));
         root.addView(card, cardParams());
     }
 
-    private void openCredsDialog(String title, String[][] fields) {
+    private void launchAutoFetch(String cardId) {
+        String spec = ConnectionAutoFetch.specForCard(cardId);
+        if (autoFetch == null || spec == null) {
+            Toast.makeText(a, "Auto-Fetch is not available for this connection.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        autoFetch.accept(spec);
+    }
+
+    private void openCredsDialog(String title, String[][] fields) { openCredsDialog(title, null, fields); }
+
+    private void openCredsDialog(String title, String cardId, String[][] fields) {
         LinearLayout form = new LinearLayout(a);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(Ui.dp(a, 18), Ui.dp(a, 12), Ui.dp(a, 18), Ui.dp(a, 8));
@@ -205,7 +229,7 @@ final class RealBusinessUi {
         }
         ScrollView sv = new ScrollView(a);
         sv.addView(form);
-        new AlertDialog.Builder(a)
+        AlertDialog.Builder db = new AlertDialog.Builder(a)
                 .setTitle(title)
                 .setView(sv)
                 .setPositiveButton("Save Encrypted", (d, w) -> {
@@ -215,8 +239,11 @@ final class RealBusinessUi {
                     Toast.makeText(a, "Saved encrypted credentials for " + title, Toast.LENGTH_SHORT).show();
                     onRefresh.run();
                 })
-                .setNegativeButton("Cancel", null)
-                .show();
+                .setNegativeButton("Cancel", null);
+        if (cardId != null && autoFetch != null && ConnectionAutoFetch.specForCard(cardId) != null) {
+            db.setNeutralButton("\uD83E\uDD16 Auto-Fetch with Browser Agent", (d, w) -> launchAutoFetch(cardId));
+        }
+        db.show();
     }
 
     // ---------- TAB 2: REAL CRM ----------
