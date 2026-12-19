@@ -36,7 +36,7 @@ final class RealBusinessUi {
     private final Activity a;
     private final RealBusinessConnectors biz;
     private final Runnable onRefresh;
-    private final ExecutorService io = Executors.newCachedThreadPool();
+    private final ExecutorService io = Executors.newFixedThreadPool(4);
 
     RealBusinessUi(Activity a, RealBusinessConnectors biz, Runnable onRefresh) {
         this.a = a;

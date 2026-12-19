@@ -109,6 +109,8 @@ final class Features {
     final ConversationTracker tracker;
     /** Business Automation AI Agent Swarm (6 specialist agents + DAG coordinator). */
     final SwarmHub swarm;
+    final BidirectionalCamera bidirCamera;
+    final AppNavigator nav;
 
     Features(Activity a, Host host) {
         this.a = a;
@@ -142,6 +144,8 @@ final class Features {
         liveStudio = new LiveStudio(a, host, screen, web::openBrowser);
         tracker = new ConversationTracker(a, host, web.web);
         swarm = new SwarmHub(a, host);
+        bidirCamera = new BidirectionalCamera(a, host);
+        nav = new AppNavigator(a, this, host);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
             @Override public void openPermissions() { PermissionCenter.review(a); }
@@ -158,7 +162,7 @@ final class Features {
         guide.maybeStart();
     }
 
-    boolean cameraBusy() { return camera.running() || liveStudio.cameraBusy(); }
+    boolean cameraBusy() { return camera.running() || liveStudio.cameraBusy() || bidirCamera.running(); }
 
     // ---------- The ⋯ menu ----------
 
@@ -177,7 +181,8 @@ final class Features {
                 "\uD83D\uDCDA History & ideas",
                 "\uD83C\uDFAC Creative Studio",
                 "\uD83D\uDED2 My store agent",
-                "\uD83E\uDD16 Business Agent Swarm",
+                "\uD83E\uDD16 Real Business Orchestrator",
+                "\uD83C\uDFA5 Bidirectional Camera (Front + Back)",
                 "\uD83D\uDCF2 Social videos (TikTok, Instagram, Facebook, X)",
                 "App links",
                 "\uD83D\uDD27 Fix-It (identify & repair anything)",
@@ -207,17 +212,18 @@ final class Features {
                 case 11: studio.page(); break;
                 case 12: store.page(); break;
                 case 13: swarm.page(); break;
-                case 14: social.page(); break;
-                case 15: store.links.page(); break;
-                case 16: fixIt.page(); break;
-                case 17: machines.page(); break;
-                case 18: offline.page(); break;
-                case 19: host.openSettings(); break;
-                case 20: web.browser.open(null); break;
-                case 21: web.investigate.page(); break;
-                case 22: liveStudio.page(); break;
-                case 23: if (tracker.running()) tracker.page(); else tracker.start(); break;
-                case 24: new AlertDialog.Builder(a).setTitle("Report").setItems(new String[]{"Report her last reply", "Report a problem with the app", "My reports"},
+                case 14: bidirCamera.open(BidirectionalCamera.Mode.BIDIRECTIONAL); break;
+                case 15: social.page(); break;
+                case 16: store.links.page(); break;
+                case 17: fixIt.page(); break;
+                case 18: machines.page(); break;
+                case 19: offline.page(); break;
+                case 20: host.openSettings(); break;
+                case 21: web.browser.open(null); break;
+                case 22: web.investigate.page(); break;
+                case 23: liveStudio.page(); break;
+                case 24: if (tracker.running()) tracker.page(); else tracker.start(); break;
+                case 25: new AlertDialog.Builder(a).setTitle("Report").setItems(new String[]{"Report her last reply", "Report a problem with the app", "My reports"},
                         (d2, w2) -> { if (w2 == 0) host.reportLastReply(); else if (w2 == 1) AiReport.problem(a); else AiReport.showLog(a); }).show(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
@@ -305,6 +311,7 @@ final class Features {
         liveStudio.release();
         tracker.release();
         swarm.release();
+        bidirCamera.release();
         web.release();
         fixIt.release();
         offline.release();
@@ -327,6 +334,19 @@ final class Features {
     // ---------- AI tools ----------
 
     void schema(JSONArray t) throws Exception {
+        t.put(fn("navigate_app",
+                "Directly open ANY screen, tab, or tool inside CallVars on the user's phone (e.g. orch_connections, orch_crm, orch_dialer, orch_flows, orch_swarm, bidirectional_camera, live_studio, social_videos, key_vault, settings, browser, investigate, store, history, studio, fixit, machines, offline, tracker, cameras, wyze, glasses, home). ALWAYS call this instead of telling the user where to tap.",
+                props("screen", str("Target screen or tab name"),
+                        "arg", str("Optional URL for browser, or camera mode (bidirectional/front/back)")),
+                "screen"));
+        t.put(fn("inspect_app_state",
+                "Inspect the live state of CallVars right now (current screen, active project, AI provider, bidirectional camera mode, connected vs not-connected business services, CRM customer count, Live Studio/Tracker status) so you can see everything directly.",
+                props(), (String[]) null));
+        t.put(fn("camera_control",
+                "Control the real Bidirectional Camera (Front + Back dual view, Back, Front, Flip/Swap, Capture Both for AI vision, or Stop).",
+                props("mode", str("bidirectional, front, back, flip, capture_both, or stop"),
+                        "question", str("Optional vision question when mode is capture_both")),
+                "mode"));
         t.put(fn("app_help", "Explain how to use a feature of this app, out loud. Use when the user says help or asks how something works.",
                 props("topic", str("Feature, like screen sharing, game coach, hazard, VR, TV, bluetooth, backup, remote, music, apps, updates, permissions, cameras, wyze, ring; empty for an overview")),
                 (String[]) null));
@@ -391,6 +411,29 @@ final class Features {
     /** Runs one of the 3.6 tools; null when the name isn't ours. */
     String run(String name, JSONObject a) throws Exception {
         switch (name) {
+            case "navigate_app":
+                return nav.navigate(a.optString("screen", "home"), a.optString("arg", ""));
+            case "inspect_app_state":
+                return nav.inspectState();
+            case "camera_control": {
+                String m = a.optString("mode", "bidirectional").trim().toLowerCase(java.util.Locale.ROOT);
+                if ("flip".equals(m) || "swap".equals(m)) {
+                    bidirCamera.flip();
+                    return "Flipped/swapped the Bidirectional Camera.";
+                }
+                if ("capture_both".equals(m) || "capture".equals(m) || "see".equals(m)) {
+                    if (!bidirCamera.running()) bidirCamera.open(BidirectionalCamera.Mode.BIDIRECTIONAL);
+                    bidirCamera.captureAndAsk(a.optString("question", ""));
+                    return "Capturing live camera frames (front and back) for CallVars Vision.";
+                }
+                if ("stop".equals(m) || "off".equals(m) || "close".equals(m)) {
+                    bidirCamera.stop();
+                    return "Closed Bidirectional Camera.";
+                }
+                BidirectionalCamera.Mode bm = BidirectionalCamera.parseMode(m);
+                bidirCamera.open(bm);
+                return "Opened Bidirectional Camera in " + bm.name() + " mode.";
+            }
             case "app_help": return VoiceGuide.help(a.optString("topic", "")) + " (Say this in your own words, briefly.)";
             case "start_mode": return mode(a.optString("mode"), a.optBoolean("stop", false));
             case "look_at_screen": return screen.look(a.optString("question", ""));
@@ -483,6 +526,22 @@ final class Features {
         if (lk != null) return lk;
         String wb = web.intercept(heard);
         if (wb != null) return wb;
+        if (h.matches(".*\\b(bidirectional|dual|both|front and back)\\b.*\\bcamera\\b.*") || h.matches(".*\\blook both ways\\b.*")) {
+            bidirCamera.open(BidirectionalCamera.Mode.BIDIRECTIONAL);
+            return "Opening the Bidirectional Camera (front and back).";
+        }
+        if (h.matches(".*\\b(flip|switch|swap)\\b.*\\bcamera\\b.*")) {
+            bidirCamera.flip();
+            return "Flipped the camera.";
+        }
+        if (h.matches(".*\\b(open|go to|show|take me to)\\b.*\\b(settings|key vault|keys|live studio|social videos|history|browser|store|fix it|machines|offline)\\b.*")) {
+            String target = h.contains("key") ? "key_vault" : h.contains("settings") ? "settings"
+                    : h.contains("live studio") ? "live_studio" : h.contains("social") ? "social_videos"
+                    : h.contains("history") ? "history" : h.contains("browser") ? "browser"
+                    : h.contains("store") ? "store" : h.contains("fix") ? "fixit"
+                    : h.contains("machines") ? "machines" : "offline";
+            return nav.navigate(target, "");
+        }
         String sw = swarm.intercept(heard);
         if (sw != null) return sw;
         String st = store.intercept(heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replace("\u2019", "'"));
@@ -516,6 +575,10 @@ final class Features {
         sb.append(cameras.promptNote());
         sb.append(glasses.promptNote());
         sb.append(store.promptNote());
+        sb.append(" STRICT NAVIGATION & CAMERA RULE: You can directly navigate ANY screen in CallVars using navigate_app(screen) "
+                + "and see live app state with inspect_app_state(). NEVER tell the user 'tap three dots', 'go look in Settings', or "
+                + "'open the menu' when you can navigate there yourself — ALWAYS call navigate_app immediately! "
+                + "You also control the real Bidirectional Camera (front + back dual view) via camera_control(mode). ");
         sb.append(swarm.promptNote());
         sb.append(history.promptNote());
         sb.append(studio.promptNote());

@@ -47,6 +47,7 @@ final class SwarmHub {
     private final SwarmStore store;
     private final SwarmEngine engine;
     private final RealBusinessConnectors biz;
+    RealBusinessConnectors biz() { return biz; }
     private final RealBusinessUi bizUi;
 
     private Dialog pageDlg;

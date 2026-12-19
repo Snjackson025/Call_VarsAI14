@@ -588,7 +588,7 @@ final class KeyVault {
     // ---------------------------------------------------------------- import KEY=VALUE
 
     /** Friendly names people keep in a text file, and where each goes ("s:" = encrypted store, else plain settings). */
-    private static final String[][] NAMES = {
+    static final String[][] NAMES = {
             {"OPENAI_API_KEY", "s:key"}, {"OPENAI_KEY", "s:key"}, {"OPENAI", "s:key"},
             {"GEMINI_API_KEY", "s:gemini_key"}, {"GEMINI_KEY", "s:gemini_key"}, {"GOOGLE_AI_KEY", "s:gemini_key"}, {"GEMINI", "s:gemini_key"},
             {"GITHUB_TOKEN", "s:github_token"}, {"GH_TOKEN", "s:github_token"}, {"GITHUB", "s:github_token"},

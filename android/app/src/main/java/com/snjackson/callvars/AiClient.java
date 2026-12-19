@@ -198,8 +198,12 @@ final class AiClient {
         antiLoop.startTurn();
         int duplicateToolHits = 0;
         String lastToolResult = "";
+        final long turnDeadlineMs = System.currentTimeMillis() + 45_000L;
         try {
-            for (int round = 0; round < 16; round++) {
+            for (int round = 0; round < 6; round++) {
+                if (round > 0 && System.currentTimeMillis() > turnDeadlineMs) {
+                    return lastToolResult.isEmpty() ? "Stopped to avoid a timeout loop. Please ask me the next step." : lastToolResult;
+                }
                 JSONArray messages = new JSONArray();
                 String now = new java.text.SimpleDateFormat("EEEE, MMMM d, yyyy, h:mm a z", java.util.Locale.US)
                         .format(new java.util.Date());
@@ -211,8 +215,8 @@ final class AiClient {
                         + (typedTurn ? " This message was TYPED in the chat screen: you may include helpful links as [words](https://link); "
                                 + "the voice skips them." : " This message was SPOKEN: don't put URLs in your reply; use share_link "
                                 + "for a link and say you put it in chat.")));
-                int from = Math.max(0, history.size() - 40);
-                while (from > 0 && from < history.size() && !"user".equals(history.get(from).optString("role"))) from--;
+                int from = round == 0 ? Math.max(0, history.size() - 12) : mark;
+                while (round == 0 && from > 0 && from < history.size() && !"user".equals(history.get(from).optString("role"))) from--;
                 for (int i = from; i < history.size(); i++) messages.put(history.get(i));
                 String useModel = ResponseSpeed.chatModel(this);
                 JSONObject body = new JSONObject().put("model", useModel).put("messages", messages);

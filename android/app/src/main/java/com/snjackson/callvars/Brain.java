@@ -20,6 +20,8 @@ import java.util.Locale;
  */
 final class Brain {
     private static final int MAX_FACTS = 120;
+    private static final int PROMPT_FACTS = 30;
+    private static final int PROMPT_REPOS = 40;
     private final File file;
     private final String knowledge;
     private final Context app;
@@ -40,14 +42,26 @@ final class Brain {
         sb.append(userName.isEmpty()
                 ? "\nThe user's name: not set. Don't assume a name; if it matters, ask once and save it with remember.\n"
                 : "\nThe user's name: " + userName + " (from Settings).\n");
-        if (!github.isEmpty()) sb.append("\nThe user's GitHub projects:\n").append(github);
+        if (!github.isEmpty()) sb.append("\nThe user's GitHub projects:\n").append(trimmedGithub());
         if (!facts.isEmpty()) {
             sb.append("\nThings you remember about the user:\n");
-            for (String f : facts) sb.append("- ").append(f).append('\n');
+            for (int i = Math.max(0, facts.size() - PROMPT_FACTS); i < facts.size(); i++) sb.append("- ").append(facts.get(i)).append('\n');
         }
         sb.append("\nWhen you learn something lasting about the user (a preference, a person in their life, a goal, a "
                 + "project detail), save it with the remember tool. If they ask you to forget something, use forget.");
         return sb.toString();
+    }
+
+    private String trimmedGithub() {
+        StringBuilder out = new StringBuilder();
+        int lines = 0;
+        for (String line : github.split("\n")) {
+            if (lines >= PROMPT_REPOS) break;
+            int cut = line.indexOf(" | README:");
+            if (cut >= 0) line = line.substring(0, cut);
+            if (!line.trim().isEmpty()) { out.append(line).append('\n'); lines++; }
+        }
+        return out.toString();
     }
 
     synchronized List<String> facts() { return new ArrayList<>(facts); }
@@ -94,7 +108,7 @@ final class Brain {
             JSONArray repos = new JSONArray(tools.githubGet("/user/repos?affiliation=owner&sort=pushed&per_page=100"));
             StringBuilder sb = new StringBuilder();
             int readmes = 0;
-            for (int i = 0; i < repos.length(); i++) {
+            for (int i = 0; i < repos.length() && i < PROMPT_REPOS; i++) {
                 JSONObject r = repos.getJSONObject(i);
                 String name = r.getString("name");
                 sb.append("- ").append(name);
