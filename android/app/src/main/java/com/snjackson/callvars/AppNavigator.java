@@ -290,7 +290,15 @@ final class AppNavigator {
                 .append(" | Game Coach: ").append(f.coach.running() ? "on" : "off")
                 .append(" | Hazard Watch: ").append(f.hazard.running() ? "on" : "off").append('\n');
         sb.append("- Real CRM Customers: ").append(f.swarm.biz().crm().loadAll().size()).append('\n');
-        sb.append("- Connections:\n").append(f.swarm.biz().listConnectionsSummary());
+        sb.append("- Agent Browser: ").append(f.agentBrowser.isOpen() ? ("OPEN at " + f.agentBrowser.currentUrl() + (f.agentBrowser.isUserPaused() ? " [PAUSED FOR USER]" : " [ACTIVE]")) : "closed").append('\n');
+        sb.append("- Connections:\n").append(f.swarm.biz().listConnectionsSummary()).append('\n');
+        sb.append("- SELF-CAPABILITY INVENTORY (what you CAN execute directly):\n");
+        sb.append("  * Autonomous Browser Agent: browser_open, browser_inspect, browser_click (by #id/text/CSS), browser_type (React/SPA native setter), browser_scroll, browser_back, browser_pause_for_user\n");
+        sb.append("  * Swarm Commander: command_swarm (leads Browser Agent, CRM Bot, Finance Bot, Dialer/Voice Bot, Ops Bot; includes HubSpot Developer Account setup)\n");
+        sb.append("  * Permission Gate: request_permission (1-tap Allow / Allow for this session / Deny dialog)\n");
+        sb.append("  * Direct Navigation: navigate_app across ").append(ALL_ROUTES.size()).append(" screens/tabs\n");
+        sb.append("  * Real Business APIs: Plaid, Mercury, Stripe, HubSpot CRM, Twilio VoIP/SMS, Vapi AI Answering, Resend/SendGrid Email, Multi-Step Webhooks, GitHub/Cloudinary/Multipart Upload, GitHub-auth Streaming Download\n");
+        sb.append("  * Bidirectional Camera: camera_control (bidirectional front+back concurrent or alternating dual capture, front, back, flip, capture_both, stop)");
         return sb.toString();
     }
 }

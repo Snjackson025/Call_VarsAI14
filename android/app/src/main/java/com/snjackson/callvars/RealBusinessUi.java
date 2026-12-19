@@ -50,7 +50,9 @@ final class RealBusinessUi {
 
     // ---------- TAB 1: CONNECTIONS ----------
 
-    void renderConnections(LinearLayout root) {
+    void renderConnections(LinearLayout root) { renderConnections(root, null); }
+
+    void renderConnections(LinearLayout root, Runnable onHubSpotDevSetup) {
         Ui.note(root, "Every connection below makes REAL live HTTPS requests using your encrypted keys in SecureStore (zero fake/play mode). "
                 + "Tap Configure to save keys, then Test Live to verify real HTTP status and live data.");
 
@@ -71,6 +73,12 @@ final class RealBusinessUi {
                 "Real live Stripe balances, payment links, and paying customer sync.",
                 new String[][]{{RealBusinessConnectors.K_STRIPE_KEY, "Stripe Secret Key (sk_live_... or sk_test_...)", "1"}});
 
+        if (onHubSpotDevSetup != null) {
+            LinearLayout hsBanner = cardBox();
+            hsBanner.addView(Ui.label(a, "🤖 Autonomous Browser Agent — Guided Account Setup", 14, 0xFF111111));
+            hsBanner.addView(Ui.buttonRow(a, Ui.pill(a, "🚀 Set Up HubSpot Developer Account (Live Agent)", 0xFFFF7A59, v -> onHubSpotDevSetup.run())));
+            root.addView(hsBanner, cardParams());
+        }
         addConnCard(root, "HubSpot CRM", "hubspot", biz.isHubSpotConnected(),
                 "Sync and create real CRM contacts via HubSpot API v3.",
                 new String[][]{{RealBusinessConnectors.K_HUBSPOT_TOKEN, "HubSpot Private App Access Token", "1"}});

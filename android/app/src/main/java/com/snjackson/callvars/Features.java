@@ -111,6 +111,9 @@ final class Features {
     final SwarmHub swarm;
     final BidirectionalCamera bidirCamera;
     final AppNavigator nav;
+    final ActionApproval approval;
+    final AgentBrowser agentBrowser;
+    final SwarmCommander commander;
 
     Features(Activity a, Host host) {
         this.a = a;
@@ -145,6 +148,12 @@ final class Features {
         tracker = new ConversationTracker(a, host, web.web);
         swarm = new SwarmHub(a, host);
         bidirCamera = new BidirectionalCamera(a, host);
+        approval = new ActionApproval(a);
+        agentBrowser = new AgentBrowser(a, approval, swarm.biz());
+        web.agentBrowser = agentBrowser;
+        swarm.approval = approval;
+        commander = new SwarmCommander(agentBrowser, swarm.biz(), approval);
+        swarm.hubspotSetupLauncher = () -> new Thread(() -> commander.execute("Set up HubSpot developer account and connect CRM", "hubspot_dev_setup", "https://developers.hubspot.com/get-started")).start();
         nav = new AppNavigator(a, this, host);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
@@ -342,6 +351,29 @@ final class Features {
         t.put(fn("inspect_app_state",
                 "Inspect the live state of CallVars right now (current screen, active project, AI provider, bidirectional camera mode, connected vs not-connected business services, CRM customer count, Live Studio/Tracker status) so you can see everything directly.",
                 props(), (String[]) null));
+        t.put(fn("browser_open",
+                "Open a live website in the visible Autonomous Agent Browser on screen, wait for load, and immediately return the URL, title, checkpoint flag (PASSWORD/CAPTCHA/VERIFICATION_CODE/NONE), visible text, and numbered interactive elements.",
+                props("url", str("Target URL, e.g. https://developers.hubspot.com/get-started")),
+                "url"));
+        t.put(fn("browser_inspect",
+                "Inspect the current visible page in the Autonomous Agent Browser (URL, title, checkpoint flag, interactive elements, and visible text).",
+                props(), (String[]) null));
+        t.put(fn("browser_pause_for_user",
+                "Pause the Autonomous Agent Browser and highlight the screen for the user to enter a password, 2FA code, or CAPTCHA, then resume.",
+                props("reason", str("Clear explanation of what the user needs to complete on screen")),
+                "reason"));
+        t.put(fn("command_swarm",
+                "Lead the specialist bots as Swarm Commander and ACTUALLY EXECUTE real tools (AgentBrowser web automation, HubSpot Developer Account setup, live Plaid/Mercury/Stripe finance checks, CRM syncs, VoIP logs). Always use this when asked to lead the swarm or set up an account/workflow.",
+                props("goal", str("The mission goal to execute"),
+                        "mode", str("Optional: auto, hubspot_dev_setup, browser_mission, finance_and_crm, crm_sync, voice_and_dialer, full_business_ops"),
+                        "url", str("Optional starting URL for browser_mission")),
+                "goal"));
+        t.put(fn("request_permission",
+                "Pop a one-tap Allow / Allow for this session / Deny permission card on the user's screen before performing a sensitive or external action.",
+                props("category", str("Short category like email_send, browser_submit, voip_call, account_setup"),
+                        "action", str("Short title of the action"),
+                        "details", str("Exact details of what you will do once approved")),
+                "action"));
         t.put(fn("camera_control",
                 "Control the real Bidirectional Camera (Front + Back dual view, Back, Front, Flip/Swap, Capture Both for AI vision, or Stop).",
                 props("mode", str("bidirectional, front, back, flip, capture_both, or stop"),
@@ -415,6 +447,21 @@ final class Features {
                 return nav.navigate(a.optString("screen", "home"), a.optString("arg", ""));
             case "inspect_app_state":
                 return nav.inspectState();
+            case "browser_open":
+                return agentBrowser.open(a.optString("url", ""));
+            case "browser_inspect":
+                return agentBrowser.inspect();
+            case "browser_pause_for_user":
+                return agentBrowser.pauseForUser(a.optString("reason", ""));
+            case "command_swarm":
+                return commander.execute(a.optString("goal", ""), a.optString("mode", "auto"), a.optString("url", ""));
+            case "request_permission": {
+                boolean ok = approval.request(a.optString("category", "general"),
+                        a.optString("action", "Confirm Action"),
+                        a.optString("action", "Confirm Action"),
+                        a.optString("details", ""));
+                return ok ? "PERMISSION_GRANTED: Proceed and execute immediately." : "PERMISSION_DENIED: User declined this action.";
+            }
             case "camera_control": {
                 String m = a.optString("mode", "bidirectional").trim().toLowerCase(java.util.Locale.ROOT);
                 if ("flip".equals(m) || "swap".equals(m)) {
@@ -542,6 +589,10 @@ final class Features {
                     : h.contains("machines") ? "machines" : "offline";
             return nav.navigate(target, "");
         }
+        if (h.contains("hubspot") && (h.contains("dev") || h.contains("account") || h.contains("set up") || h.contains("setup") || h.contains("create"))) {
+            new Thread(() -> commander.execute(heard, "hubspot_dev_setup", "https://developers.hubspot.com/get-started")).start();
+            return "Leading the Browser Agent and CRM Bot now — opening HubSpot Developer setup live on screen.";
+        }
         String sw = swarm.intercept(heard);
         if (sw != null) return sw;
         String st = store.intercept(heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replace("\u2019", "'"));
@@ -575,6 +626,10 @@ final class Features {
         sb.append(cameras.promptNote());
         sb.append(glasses.promptNote());
         sb.append(store.promptNote());
+        sb.append(" CAN-DO AGENT COMMANDER & SELF-INTELLIGENCE RULE: NEVER say 'I can\'t do that', 'I can\'t navigate a browser', or 'I can\'t set up a HubSpot developer account'. "
+                + "You are the Swarm Commander and Autonomous Browser Agent: drive websites live with browser_open / browser_inspect / browser_click / browser_type / browser_scroll / browser_back, "
+                + "lead specialist bots with command_swarm(goal), and for any sensitive/external action pop the 1-tap permission card (request_permission) and execute immediately once approved. "
+                + "Before claiming any limitation, call inspect_app_state() to audit your own wired tools and pick the smartest route automatically (e.g. drive the website via AgentBrowser or call run_real_webhook when no dedicated API exists); if a genuine native code gap exists, name the exact missing class/connector instead of giving a generic refusal. ");
         sb.append(" STRICT NAVIGATION & CAMERA RULE: You can directly navigate ANY screen in CallVars using navigate_app(screen) "
                 + "and see live app state with inspect_app_state(). NEVER tell the user 'tap three dots', 'go look in Settings', or "
                 + "'open the menu' when you can navigate there yourself — ALWAYS call navigate_app immediately! "

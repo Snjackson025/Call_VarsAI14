@@ -1,0 +1,555 @@
+package com.snjackson.callvars;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Dialog;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.webkit.CookieManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Autonomous visible in-app Browser Agent:
+ * - Drives a live WebView on screen with an Agent HUD banner, Pause/Take Over & Resume controls,
+ *   Desktop/Mobile UA toggle, and contextual Save-Token quick-bar (e.g., HubSpot Private App token).
+ * - Exposes synchronous-from-worker-thread DOM automation (open, inspect, click by index/text/CSS,
+ *   React/SPA-compatible native value typing, scroll, back, pauseForUser) with strict timeouts.
+ * - Detects login/password/CAPTCHA/2FA checkpoints cleanly so the user can step in and resume.
+ */
+final class AgentBrowser {
+    static final String DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    private final Activity a;
+    private final ActionApproval approval;
+    private final RealBusinessConnectors biz;
+
+    private Dialog dlg;
+    private WebView web;
+    private EditText urlBox;
+    private ProgressBar progress;
+    private TextView bannerText;
+    private LinearLayout bannerRow;
+    private LinearLayout tokenBar;
+    private Button pauseResumeBtn;
+    private Button uaBtn;
+
+    private volatile boolean desktopMode = false;
+    private volatile boolean userPaused = false;
+    private volatile boolean pageLoading = false;
+    private volatile String currentUrl = "";
+    private volatile String currentTitle = "";
+    private volatile CountDownLatch loadLatch;
+
+    AgentBrowser(Activity a, ActionApproval approval, RealBusinessConnectors biz) {
+        this.a = a;
+        this.approval = approval;
+        this.biz = biz;
+    }
+
+    boolean isOpen() { return dlg != null && dlg.isShowing(); }
+    boolean isUserPaused() { return userPaused; }
+    String currentUrl() { return currentUrl; }
+
+    // ---------- Pure JVM-testable helpers & JS builders ----------
+
+    static String normalizeUrl(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return "https://duckduckgo.com/";
+        String s = raw.trim();
+        if (!s.contains("://")) s = "https://" + s;
+        return s;
+    }
+
+    static String detectCheckpoint(String url, String title, String text,
+                                   boolean hasPassword, boolean hasCaptcha, boolean hasOtp) {
+        String low = ((url == null ? "" : url) + " " + (title == null ? "" : title) + " "
+                + (text == null ? "" : text)).toLowerCase(Locale.ROOT);
+        if (hasCaptcha || low.contains("recaptcha") || low.contains("hcaptcha")
+                || low.contains("cloudflare") && low.contains("verify you are human")
+                || low.contains("i'm not a robot")) {
+            return "CAPTCHA";
+        }
+        if (hasOtp || low.contains("verification code") || low.contains("enter the code")
+                || low.contains("two-factor") || low.contains("2fa") || low.contains("check your email")) {
+            return "VERIFICATION_CODE";
+        }
+        if (hasPassword || low.contains("enter your password") || low.contains("create a password")) {
+            return "PASSWORD";
+        }
+        return "NONE";
+    }
+
+    static String buildInspectJs() {
+        return "(function(){"
+                + "var els=Array.from(document.querySelectorAll('a,button,input,textarea,select,[role=\"button\"],[role=\"link\"]'));"
+                + "var list=[]; var idx=0; var hasPwd=false; var hasCaptcha=false; var hasOtp=false;"
+                + "if(document.querySelector('iframe[src*=\"recaptcha\"],iframe[src*=\"hcaptcha\"],iframe[src*=\"turnstile\"],.g-recaptcha,.cf-turnstile')) hasCaptcha=true;"
+                + "for(var i=0;i<els.length && idx<60;i++){"
+                + "  var e=els[i]; var r=e.getBoundingClientRect();"
+                + "  if(r.width<2 && r.height<2) continue;"
+                + "  var st=window.getComputedStyle(e);"
+                + "  if(st.visibility==='hidden'||st.display==='none') continue;"
+                + "  idx++; e.setAttribute('data-cv-id', String(idx));"
+                + "  var tag=e.tagName.toLowerCase();"
+                + "  var type=(e.getAttribute('type')||'').toLowerCase();"
+                + "  if(type==='password') hasPwd=true;"
+                + "  var label=(e.innerText||e.value||e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.getAttribute('name')||'').replace(/\\s+/g,' ').trim();"
+                + "  if(label.length>70) label=label.slice(0,70)+'...';"
+                + "  var low=(label+' '+(e.getAttribute('name')||'')+' '+(e.getAttribute('autocomplete')||'')).toLowerCase();"
+                + "  if(low.indexOf('otp')>=0||low.indexOf('verification')>=0||low.indexOf('one-time')>=0) hasOtp=true;"
+                + "  list.push({id:idx,tag:tag,type:type,label:label});"
+                + "}"
+                + "var body=(document.body&&document.body.innerText?document.body.innerText:'').replace(/\\s+/g,' ').trim().slice(0,2200);"
+                + "return JSON.stringify({url:location.href,title:document.title,hasPwd:hasPwd,hasCaptcha:hasCaptcha,hasOtp:hasOtp,elements:list,text:body});"
+                + "})();";
+    }
+
+    static String buildClickJs(String target) {
+        String q = JSONObject.quote(target == null ? "" : target.trim());
+        return "(function(){"
+                + "var t=" + q + "; var el=null;"
+                + "var numMatch=t.match(/^#?(\\d+)$/);"
+                + "if(numMatch){ el=document.querySelector('[data-cv-id=\"'+numMatch[1]+'\"]'); }"
+                + "if(!el){ try{ el=document.querySelector(t); }catch(e){} }"
+                + "if(!el){"
+                + "  var low=t.toLowerCase();"
+                + "  var all=document.querySelectorAll('[data-cv-id],a,button,[role=\"button\"],input[type=\"submit\"]');"
+                + "  for(var i=0;i<all.length;i++){"
+                + "    var txt=(all[i].innerText||all[i].value||all[i].getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                + "    if(txt===low || (low.length>=3 && txt.indexOf(low)>=0)){ el=all[i]; break; }"
+                + "  }"
+                + "}"
+                + "if(!el) return JSON.stringify({ok:false,error:'Element not found: '+t});"
+                + "el.scrollIntoView({behavior:'instant',block:'center'});"
+                + "var lbl=(el.innerText||el.value||el.getAttribute('aria-label')||el.tagName).replace(/\\s+/g,' ').trim().slice(0,80);"
+                + "el.click();"
+                + "return JSON.stringify({ok:true,clicked:lbl});"
+                + "})();";
+    }
+
+    static String buildTypeJs(String target, String text, boolean submit, boolean allowPassword) {
+        String qTarget = JSONObject.quote(target == null ? "" : target.trim());
+        String qText = JSONObject.quote(text == null ? "" : text);
+        return "(function(){"
+                + "var t=" + qTarget + "; var val=" + qText + "; var el=null;"
+                + "var numMatch=t.match(/^#?(\\d+)$/);"
+                + "if(numMatch){ el=document.querySelector('[data-cv-id=\"'+numMatch[1]+'\"]'); }"
+                + "if(!el){ try{ el=document.querySelector(t); }catch(e){} }"
+                + "if(!el){"
+                + "  var low=t.toLowerCase();"
+                + "  var all=document.querySelectorAll('input,textarea,select');"
+                + "  for(var i=0;i<all.length;i++){"
+                + "    var hint=((all[i].getAttribute('placeholder')||'')+' '+(all[i].getAttribute('aria-label')||'')+' '+(all[i].getAttribute('name')||'')+' '+(all[i].getAttribute('type')||'')).toLowerCase();"
+                + "    if(hint.indexOf(low)>=0){ el=all[i]; break; }"
+                + "  }"
+                + "}"
+                + "if(!el) return JSON.stringify({ok:false,error:'Input not found: '+t});"
+                + "var type=(el.getAttribute('type')||'').toLowerCase();"
+                + "if(type==='password' && !" + allowPassword + ") return JSON.stringify({ok:false,checkpoint:'PASSWORD',error:'Password field detected — paused for user to type securely.'});"
+                + "el.scrollIntoView({behavior:'instant',block:'center'});"
+                + "el.focus();"
+                + "var proto=el.tagName==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype;"
+                + "var desc=Object.getOwnPropertyDescriptor(proto,'value');"
+                + "if(desc && desc.set){ desc.set.call(el,val); } else { el.value=val; }"
+                + "el.dispatchEvent(new Event('input',{bubbles:true}));"
+                + "el.dispatchEvent(new Event('change',{bubbles:true}));"
+                + "el.dispatchEvent(new Event('blur',{bubbles:true}));"
+                + "if(" + submit + "){"
+                + "  if(el.form){ try{ el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit(); }catch(e){} }"
+                + "  else { el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,bubbles:true})); }"
+                + "}"
+                + "return JSON.stringify({ok:true,field:(el.getAttribute('name')||el.getAttribute('placeholder')||el.tagName)});"
+                + "})();";
+    }
+
+    // ---------- Synchronous Agent Tools (Worker-Thread Safe) ----------
+
+    String open(String rawUrl) {
+        String url = normalizeUrl(rawUrl);
+        userPaused = false;
+        reportBot("Opening " + url);
+        CountDownLatch ready = new CountDownLatch(1);
+        loadLatch = ready;
+        a.runOnUiThread(() -> {
+            ensureDialog();
+            if (!dlg.isShowing()) dlg.show();
+            setBanner("\uD83E\uDD16 Agent: opening " + url + "\u2026", 0xFF2D7FF9);
+            urlBox.setText(url);
+            updateTokenBarVisibility(url);
+            web.loadUrl(url);
+        });
+        awaitQuiet(ready, 14);
+        sleepQuiet(700);
+        return inspect();
+    }
+
+    String inspect() {
+        if (!isOpen()) {
+            return "Browser is not open yet. Call browser_open(url) first.";
+        }
+        String raw = evalJsSync(buildInspectJs(), 6);
+        if (raw == null || raw.isEmpty()) {
+            return "Browser open at " + currentUrl + " (page still loading or empty DOM).";
+        }
+        try {
+            JSONObject o = new JSONObject(raw);
+            String url = o.optString("url", currentUrl);
+            String title = o.optString("title", currentTitle);
+            currentUrl = url;
+            currentTitle = title;
+            String text = o.optString("text", "");
+            String cp = detectCheckpoint(url, title, text,
+                    o.optBoolean("hasPwd", false), o.optBoolean("hasCaptcha", false), o.optBoolean("hasOtp", false));
+
+            a.runOnUiThread(() -> {
+                if (urlBox != null) urlBox.setText(url);
+                updateTokenBarVisibility(url);
+                if (!"NONE".equals(cp)) {
+                    userPaused = true;
+                    setBanner("\u26A0\uFE0F Your turn (" + cp + "): complete on screen, then tap Resume Agent", 0xFFF59E0B);
+                    if (pauseResumeBtn != null) pauseResumeBtn.setText("Resume Agent");
+                } else if (!userPaused) {
+                    setBanner("\uD83E\uDD16 Agent ready on " + (title.isEmpty() ? url : title), 0xFF34C759);
+                }
+            });
+
+            StringBuilder sb = new StringBuilder();
+            sb.append("URL: ").append(url).append('\n');
+            sb.append("Title: ").append(title).append('\n');
+            sb.append("Checkpoint: ").append(cp).append('\n');
+            JSONArray els = o.optJSONArray("elements");
+            if (els != null && els.length() > 0) {
+                sb.append("Interactive Elements:\n");
+                int max = Math.min(els.length(), 40);
+                for (int i = 0; i < max; i++) {
+                    JSONObject e = els.getJSONObject(i);
+                    String type = e.optString("type", "");
+                    sb.append("[").append(e.optInt("id")).append("] ")
+                            .append(e.optString("tag"))
+                            .append(type.isEmpty() ? "" : "(" + type + ")")
+                            .append(": \"").append(e.optString("label")).append("\"\n");
+                }
+            }
+            if (!text.isEmpty()) {
+                sb.append("Visible Text:\n").append(text.length() > 1400 ? text.substring(0, 1400) + "..." : text);
+            }
+            return sb.toString().trim();
+        } catch (Exception e) {
+            return "Browser snapshot error: " + e.getMessage() + " (raw=" + raw.substring(0, Math.min(raw.length(), 200)) + ")";
+        }
+    }
+
+    String click(String target) {
+        if (!isOpen()) return "Browser is not open. Call browser_open(url) first.";
+        if (userPaused) return "Browser Agent is paused for user takeover. Tap Resume Agent or ask CallVars to resume.";
+        reportBot("Clicking " + target);
+        a.runOnUiThread(() -> setBanner("\uD83E\uDD16 Agent: clicking \"" + target + "\"\u2026", 0xFF2D7FF9));
+        CountDownLatch navLatch = new CountDownLatch(1);
+        loadLatch = navLatch;
+        String raw = evalJsSync(buildClickJs(target), 6);
+        try {
+            JSONObject o = new JSONObject(raw == null ? "{}" : raw);
+            if (!o.optBoolean("ok", false)) {
+                return "Click failed: " + o.optString("error", "Unknown error") + "\n\n" + inspect();
+            }
+            awaitQuiet(navLatch, 5);
+            sleepQuiet(650);
+            return "Clicked: " + o.optString("clicked", target) + "\n\n" + inspect();
+        } catch (Exception e) {
+            return "Click error: " + e.getMessage();
+        }
+    }
+
+    String type(String target, String text, boolean submit) {
+        if (!isOpen()) return "Browser is not open. Call browser_open(url) first.";
+        if (userPaused) return "Browser Agent is paused for user takeover.";
+        if (submit && approval != null) {
+            boolean ok = approval.request("browser_submit", "Submit Web Form",
+                    "Allow CallVars to type into \"" + target + "\" and submit the form on " + currentUrl + "?",
+                    "Field: " + target + "\nValue length: " + (text == null ? 0 : text.length()) + " chars");
+            if (!ok) return "User denied form submission on " + currentUrl + ".";
+        }
+        reportBot("Typing into " + target);
+        a.runOnUiThread(() -> setBanner("\uD83E\uDD16 Agent: typing into \"" + target + "\"\u2026", 0xFF2D7FF9));
+        String raw = evalJsSync(buildTypeJs(target, text, submit, false), 6);
+        try {
+            JSONObject o = new JSONObject(raw == null ? "{}" : raw);
+            if (!o.optBoolean("ok", false)) {
+                if ("PASSWORD".equals(o.optString("checkpoint", ""))) {
+                    pauseForUser("Password field reached on " + currentUrl + ". Enter your password directly, then tap Resume Agent.");
+                }
+                return "Type stopped: " + o.optString("error", "Unknown error") + "\n\n" + inspect();
+            }
+            if (submit) sleepQuiet(1000);
+            return "Typed into " + o.optString("field", target) + (submit ? " and submitted." : ".") + "\n\n" + inspect();
+        } catch (Exception e) {
+            return "Type error: " + e.getMessage();
+        }
+    }
+
+    String scroll(String direction) {
+        if (!isOpen()) return "Browser is not open. Call browser_open(url) first.";
+        String d = direction == null ? "down" : direction.trim().toLowerCase(Locale.ROOT);
+        String js;
+        switch (d) {
+            case "up": js = "window.scrollBy(0, -Math.round(window.innerHeight*0.75)); 'ok';"; break;
+            case "top": js = "window.scrollTo(0, 0); 'ok';"; break;
+            case "bottom": js = "window.scrollTo(0, document.body.scrollHeight); 'ok';"; break;
+            default: js = "window.scrollBy(0, Math.round(window.innerHeight*0.75)); 'ok';"; break;
+        }
+        evalJsSync(js, 4);
+        sleepQuiet(300);
+        return "Scrolled " + d + ".\n\n" + inspect();
+    }
+
+    String back() {
+        if (!isOpen()) return "Browser is not open.";
+        CountDownLatch navLatch = new CountDownLatch(1);
+        loadLatch = navLatch;
+        a.runOnUiThread(() -> { if (web != null && web.canGoBack()) web.goBack(); });
+        awaitQuiet(navLatch, 4);
+        sleepQuiet(400);
+        return "Navigated back.\n\n" + inspect();
+    }
+
+    String pauseForUser(String reason) {
+        userPaused = true;
+        String msg = (reason == null || reason.trim().isEmpty())
+                ? "Your turn: complete sign-in / CAPTCHA / verification code, then tap Resume Agent."
+                : reason.trim();
+        a.runOnUiThread(() -> {
+            ensureDialog();
+            if (!dlg.isShowing()) dlg.show();
+            setBanner("\u26A0\uFE0F " + msg, 0xFFF59E0B);
+            if (pauseResumeBtn != null) pauseResumeBtn.setText("Resume Agent");
+        });
+        return "Paused for user on " + currentUrl + ": " + msg;
+    }
+
+    // ---------- Visible Browser Agent UI ----------
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void ensureDialog() {
+        if (dlg != null) return;
+        dlg = new Dialog(a, android.R.style.Theme_Material_Light_NoActionBar);
+        LinearLayout root = new LinearLayout(a);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.WHITE);
+
+        // 1. Live Agent Status Banner
+        bannerRow = new LinearLayout(a);
+        bannerRow.setOrientation(LinearLayout.HORIZONTAL);
+        bannerRow.setGravity(Gravity.CENTER_VERTICAL);
+        bannerRow.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
+        bannerRow.setBackgroundColor(0xFF2D7FF9);
+
+        bannerText = new TextView(a);
+        bannerText.setText("\uD83E\uDD16 Agent Browser ready");
+        bannerText.setTextColor(Color.WHITE);
+        bannerText.setTextSize(12);
+        bannerText.setTypeface(Typeface.DEFAULT_BOLD);
+        bannerRow.addView(bannerText, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        pauseResumeBtn = Ui.pill(a, "Pause / Take Over", 0xFF111827, v -> {
+            userPaused = !userPaused;
+            pauseResumeBtn.setText(userPaused ? "Resume Agent" : "Pause / Take Over");
+            setBanner(userPaused
+                    ? "\u26A0\uFE0F Paused — you have full control. Tap Resume Agent when ready."
+                    : "\uD83E\uDD16 Agent resumed — ready for next command", userPaused ? 0xFFF59E0B : 0xFF34C759);
+        });
+        bannerRow.addView(pauseResumeBtn);
+        root.addView(bannerRow);
+
+        // 2. Navigation Bar (Back, Reload, URL, Desktop/Mobile, Close)
+        LinearLayout nav = new LinearLayout(a);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.setPadding(Ui.dp(a, 6), Ui.dp(a, 4), Ui.dp(a, 6), Ui.dp(a, 4));
+        nav.setBackgroundColor(0xFFF3F4F6);
+
+        Button backBtn = Ui.pill(a, "\u2190", 0xFF4B5563, v -> { if (web != null && web.canGoBack()) web.goBack(); });
+        Button reloadBtn = Ui.pill(a, "\u21BB", 0xFF4B5563, v -> { if (web != null) web.reload(); });
+        urlBox = new EditText(a);
+        urlBox.setSingleLine(true);
+        urlBox.setTextSize(12);
+        urlBox.setTextColor(0xFF111111);
+        urlBox.setHint("https://...");
+        urlBox.setImeOptions(EditorInfo.IME_ACTION_GO);
+        urlBox.setOnEditorActionListener((tv, actionId, ev) -> {
+            if (actionId == EditorInfo.IME_ACTION_GO || (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                web.loadUrl(normalizeUrl(urlBox.getText().toString()));
+                return true;
+            }
+            return false;
+        });
+        uaBtn = Ui.pill(a, "Mobile", 0xFF6B7280, v -> {
+            desktopMode = !desktopMode;
+            uaBtn.setText(desktopMode ? "Desktop" : "Mobile");
+            web.getSettings().setUserAgentString(desktopMode ? DESKTOP_UA : null);
+            web.reload();
+        });
+        Button closeBtn = Ui.pill(a, "\u2715", 0xFFFF3B30, v -> dlg.dismiss());
+
+        nav.addView(backBtn);
+        nav.addView(reloadBtn);
+        nav.addView(urlBox, new LinearLayout.LayoutParams(0, -2, 1f));
+        nav.addView(uaBtn);
+        nav.addView(closeBtn);
+        root.addView(nav);
+
+        // 3. Contextual HubSpot Token Quick-Save Bar (hidden unless on HubSpot)
+        tokenBar = new LinearLayout(a);
+        tokenBar.setOrientation(LinearLayout.HORIZONTAL);
+        tokenBar.setGravity(Gravity.CENTER_VERTICAL);
+        tokenBar.setPadding(Ui.dp(a, 10), Ui.dp(a, 6), Ui.dp(a, 10), Ui.dp(a, 6));
+        tokenBar.setBackgroundColor(0xFFFFF7ED);
+        tokenBar.setVisibility(View.GONE);
+        TextView hLabel = Ui.label(a, "\uD83D\uDD11 HubSpot Setup: got your Private App Token?", 12, 0xFF9A3412);
+        hLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        tokenBar.addView(hLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        tokenBar.addView(Ui.pill(a, "Save Token & Test CRM", 0xFFFF7A59, v -> promptSaveHubSpotToken()));
+        root.addView(tokenBar);
+
+        progress = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setLayoutParams(new LinearLayout.LayoutParams(-1, Ui.dp(a, 3)));
+        root.addView(progress);
+
+        web = new WebView(a);
+        WebSettings ws = web.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setDatabaseEnabled(true);
+        ws.setSupportMultipleWindows(false);
+        ws.setLoadWithOverviewMode(true);
+        ws.setUseWideViewPort(true);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onProgressChanged(WebView view, int newProgress) {
+                progress.setProgress(newProgress);
+                progress.setVisibility(newProgress < 100 ? View.VISIBLE : View.GONE);
+            }
+            @Override public void onReceivedTitle(WebView view, String title) {
+                if (title != null) currentTitle = title;
+            }
+        });
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                return false;
+            }
+            @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                pageLoading = true;
+                currentUrl = url == null ? "" : url;
+                if (urlBox != null) urlBox.setText(currentUrl);
+                updateTokenBarVisibility(currentUrl);
+            }
+            @Override public void onPageFinished(WebView view, String url) {
+                pageLoading = false;
+                currentUrl = url == null ? "" : url;
+                if (urlBox != null) urlBox.setText(currentUrl);
+                updateTokenBarVisibility(currentUrl);
+                CountDownLatch l = loadLatch;
+                if (l != null) l.countDown();
+            }
+        });
+        root.addView(web, new LinearLayout.LayoutParams(-1, 0, 1f));
+        dlg.setContentView(root);
+    }
+
+    private void updateTokenBarVisibility(String url) {
+        if (tokenBar == null) return;
+        boolean hs = url != null && url.toLowerCase(Locale.ROOT).contains("hubspot");
+        tokenBar.setVisibility(hs ? View.VISIBLE : View.GONE);
+    }
+
+    private void promptSaveHubSpotToken() {
+        EditText input = new EditText(a);
+        input.setHint("pat-na1-... (HubSpot Private App Access Token)");
+        input.setText(biz.creds().get(RealBusinessConnectors.K_HUBSPOT_TOKEN));
+        new AlertDialog.Builder(a)
+                .setTitle("Save HubSpot Access Token")
+                .setMessage("Paste your HubSpot Private App token to connect Real CRM live:")
+                .setView(input)
+                .setPositiveButton("Save & Test Live CRM", (d, w) -> {
+                    String tok = input.getText().toString().trim();
+                    if (tok.isEmpty()) return;
+                    biz.creds().put(RealBusinessConnectors.K_HUBSPOT_TOKEN, tok);
+                    Toast.makeText(a, "Testing live HubSpot CRM connection\u2026", Toast.LENGTH_SHORT).show();
+                    new Thread(() -> {
+                        RealBusinessConnectors.Result r = biz.syncHubSpotContacts();
+                        a.runOnUiThread(() -> new AlertDialog.Builder(a)
+                                .setTitle(r.ok ? "\u2705 HubSpot CRM Connected!" : "\u26A0\uFE0F HubSpot Check")
+                                .setMessage(r.formatted())
+                                .setPositiveButton("OK", null)
+                                .show());
+                    }).start();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void setBanner(String msg, int color) {
+        if (bannerText != null) bannerText.setText(msg);
+        if (bannerRow != null) bannerRow.setBackgroundColor(color);
+    }
+
+    private String evalJsSync(String js, int timeoutSec) {
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<String> out = new AtomicReference<>("");
+        a.runOnUiThread(() -> {
+            if (web == null) { latch.countDown(); return; }
+            web.evaluateJavascript(js, val -> {
+                out.set(unquoteJsResult(val));
+                latch.countDown();
+            });
+        });
+        awaitQuiet(latch, timeoutSec);
+        return out.get();
+    }
+
+    static String unquoteJsResult(String val) {
+        if (val == null || "null".equals(val)) return "";
+        if (val.length() >= 2 && val.startsWith("\"") && val.endsWith("\"")) {
+            try { return new JSONObject("{\"v\":" + val + "}").optString("v", ""); }
+            catch (Exception ignored) { return val.substring(1, val.length() - 1); }
+        }
+        return val;
+    }
+
+    private void reportBot(String action) {
+        OrchestratorGuard.LiveOrchestratorState.get().botStarted("Browser Agent", "\uD83C\uDF10 Browser Agent", action, 0, 1);
+    }
+
+    private static void awaitQuiet(CountDownLatch l, int sec) {
+        try { l.await(sec, TimeUnit.SECONDS); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+    }
+
+    private static void sleepQuiet(long ms) {
+        try { Thread.sleep(ms); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+    }
+}

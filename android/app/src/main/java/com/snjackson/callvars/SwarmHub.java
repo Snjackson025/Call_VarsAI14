@@ -49,6 +49,8 @@ final class SwarmHub {
     private final RealBusinessConnectors biz;
     RealBusinessConnectors biz() { return biz; }
     private final RealBusinessUi bizUi;
+    ActionApproval approval;
+    Runnable hubspotSetupLauncher;
 
     private Dialog pageDlg;
     private LinearLayout tabBar;
@@ -140,7 +142,7 @@ final class SwarmHub {
         historyContainer = null;
         switch (activeTab) {
             case 0:
-                bizUi.renderConnections(tabBody);
+                bizUi.renderConnections(tabBody, hubspotSetupLauncher);
                 break;
             case 1:
                 bizUi.renderCrm(tabBody);
@@ -678,22 +680,29 @@ final class SwarmHub {
                 }
                 return sb.toString().trim();
             }
-            case "place_real_call":
-                return recordLive("Real Phone Call", biz.placeRealCall(
-                        args.optString("to", ""), args.optString("message", ""), args.optString("provider", "")));
-            case "send_real_sms":
-                return recordLive("Real SMS", biz.twilioSendSms(
-                        args.optString("to", ""), args.optString("message", "")));
+            case "place_real_call": {
+                String to = args.optString("to", "");
+                if (approval != null && !approval.request("voip_call", "Place Real Phone Call", "Call " + to + " via Vapi/Twilio?", args.optString("message", ""))) return "User denied placing call to " + to + ".";
+                return recordLive("Real Phone Call", biz.placeRealCall(to, args.optString("message", ""), args.optString("provider", "")));
+            }
+            case "send_real_sms": {
+                String to = args.optString("to", "");
+                if (approval != null && !approval.request("sms_send", "Send Real SMS", "Send SMS to " + to + " via Twilio?", args.optString("message", ""))) return "User denied sending SMS to " + to + ".";
+                return recordLive("Real SMS", biz.twilioSendSms(to, args.optString("message", "")));
+            }
             case "list_real_calls":
                 return recordLive("Real Call Logs", biz.listRealCalls(
                         args.optString("provider", ""), "true".equalsIgnoreCase(args.optString("sync_to_crm", "false"))));
-            case "send_real_email":
-                return recordLive("Real Email", biz.sendEmail(
-                        args.optString("to", ""), args.optString("subject", ""), args.optString("body", "")));
-            case "run_real_webhook":
-                return recordLive("Real Webhook", biz.runWebhook(
-                        args.optString("url", ""), args.optString("method", "POST"),
-                        args.optString("body", "{}"), args.optString("auth_header", "")));
+            case "send_real_email": {
+                String to = args.optString("to", ""), subj = args.optString("subject", "");
+                if (approval != null && !approval.request("email_send", "Send Real Email", "Send email to " + to + "?", "Subject: " + subj)) return "User denied sending email to " + to + ".";
+                return recordLive("Real Email", biz.sendEmail(to, subj, args.optString("body", "")));
+            }
+            case "run_real_webhook": {
+                String u = args.optString("url", ""), m = args.optString("method", "POST");
+                if (!"GET".equalsIgnoreCase(m) && approval != null && !approval.request("webhook_write", "Run Live Webhook", "Send " + m + " request to " + (u.isEmpty() ? "saved WEBHOOK_URL" : u) + "?", "")) return "User denied webhook execution.";
+                return recordLive("Real Webhook", biz.runWebhook(u, m, args.optString("body", "{}"), args.optString("auth_header", "")));
+            }
             case "upload_real_file": {
                 String target = args.optString("target", "github").trim().toLowerCase(Locale.ROOT);
                 String content = args.optString("content", "");

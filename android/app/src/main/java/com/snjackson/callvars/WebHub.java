@@ -28,6 +28,7 @@ final class WebHub {
     final WebTools web;
     final InAppBrowser browser;
     final Investigate investigate;
+    AgentBrowser agentBrowser;
 
     WebHub(Activity a, Features.Host host, Offline offline) {
         this.a = a;
@@ -58,10 +59,10 @@ final class WebHub {
                 props(), (String[]) null));
         t.put(fn("browser_click", "Click a link or button in the in-app browser by its number from browser_read. Buying, paying, "
                         + "sending, posting, deleting, subscribing or confirming asks the user on screen first.",
-                props("id", num("The element's number from browser_read")), "id"));
+                props("id", num("The element's number from browser_read / browser_inspect"), "target", str("Optional element number (#1), visible button/link text, or CSS selector")), (String[]) null));
         t.put(fn("browser_type", "Type text into an input in the in-app browser by its number from browser_read. Never for passwords, "
                         + "card numbers or other secrets: those the user types themselves.",
-                props("id", num("The input's number from browser_read"), "text", str("What to type"),
+                props("id", num("The input's number from browser_read / browser_inspect"), "target", str("Optional input number (#2), placeholder/label text, or CSS selector"), "text", str("What to type"),
                         "submit", bool("True to press Enter / submit the form after typing")), "id", "text"));
         t.put(fn("browser_scroll", "Scroll the in-app browser page.", props("direction", str("down, up, top or bottom")), "direction"));
         t.put(fn("browser_back", "Go back to the previous page in the in-app browser.", props(), (String[]) null));
@@ -98,10 +99,24 @@ final class WebHub {
                 if (!online()) return queued("Open this page: " + args.optString("url"));
                 return browser.toolOpen(args.optString("url", ""));
             case "browser_read": return browser.toolRead();
-            case "browser_click": return browser.toolClick(args.optInt("id", -1));
-            case "browser_type": return browser.toolType(args.optInt("id", -1), args.optString("text", ""), args.optBoolean("submit", false));
-            case "browser_scroll": return browser.toolScroll(args.optString("direction", "down"));
-            case "browser_back": return browser.toolBack();
+            case "browser_click": {
+                String tgt = args.optString("target", "").trim();
+                int id = args.optInt("id", -1);
+                if (agentBrowser != null && (agentBrowser.isOpen() || !tgt.isEmpty())) {
+                    return agentBrowser.click(!tgt.isEmpty() ? tgt : String.valueOf(id));
+                }
+                return browser.toolClick(id);
+            }
+            case "browser_type": {
+                String tgt = args.optString("target", "").trim();
+                int id = args.optInt("id", -1);
+                if (agentBrowser != null && (agentBrowser.isOpen() || !tgt.isEmpty())) {
+                    return agentBrowser.type(!tgt.isEmpty() ? tgt : String.valueOf(id), args.optString("text", ""), args.optBoolean("submit", false));
+                }
+                return browser.toolType(id, args.optString("text", ""), args.optBoolean("submit", false));
+            }
+            case "browser_scroll": return (agentBrowser != null && agentBrowser.isOpen()) ? agentBrowser.scroll(args.optString("direction", "down")) : browser.toolScroll(args.optString("direction", "down"));
+            case "browser_back": return (agentBrowser != null && agentBrowser.isOpen()) ? agentBrowser.back() : browser.toolBack();
             case "share_link": {
                 String u;
                 try { u = WebTools.normalize(args.optString("url", "")); } catch (Exception e) { return e.getMessage(); }

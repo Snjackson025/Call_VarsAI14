@@ -198,9 +198,9 @@ final class AiClient {
         antiLoop.startTurn();
         int duplicateToolHits = 0;
         String lastToolResult = "";
-        final long turnDeadlineMs = System.currentTimeMillis() + 45_000L;
+        final long turnDeadlineMs = System.currentTimeMillis() + 90_000L;
         try {
-            for (int round = 0; round < 6; round++) {
+            for (int round = 0; round < 10; round++) {
                 if (round > 0 && System.currentTimeMillis() > turnDeadlineMs) {
                     return lastToolResult.isEmpty() ? "Stopped to avoid a timeout loop. Please ask me the next step." : lastToolResult;
                 }
