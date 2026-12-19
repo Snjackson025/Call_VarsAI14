@@ -307,6 +307,7 @@ final class ConnectionAutoFetch {
     private volatile String activeProvider = "";
     private volatile boolean scanning;
     private final Map<String, String> sessionFound = new LinkedHashMap<>();
+    AutonomousBrowserRunner runner;
 
     ConnectionAutoFetch(Activity a, AgentBrowser browser, RealBusinessConnectors biz, Runnable onSaved) {
         this.a = a;
@@ -330,6 +331,7 @@ final class ConnectionAutoFetch {
         browser.setAutoFetch(spec.id, spec.name, this::scanNow, this::captureClipboard, this::useCurrentPageUrl);
         String snap = browser.open(spec.url);
         scheduleScan(2500);
+        if (runner != null) browser.startAutopilotForProvider(spec.id);
         return "AUTO_FETCH_STARTED: " + spec.name + " dashboard opened in the Browser Agent at [" + spec.name + " keys](" + spec.url + "). "
                 + "Sign in or complete 2FA if asked; CallVars scans the page automatically. Use 'Scan Page Now & Save Keys' or "
                 + "'Capture from Clipboard' on the browser bar after tapping the provider's Copy button.\n\n" + snap;
@@ -399,6 +401,23 @@ final class ConnectionAutoFetch {
                 else applyFound(provider, found, true);
             }).start();
         });
+    }
+
+    /** Synchronous capture used by the Auto-Pilot: saves and live-tests if the provider's keys/URLs are on the page. */
+    boolean captureIfFound(String provider, String text) {
+        ConnectionAutoFetch.ProviderFetchSpec spec = find(provider);
+        if (spec == null) return false;
+        Map<String, String> found = extract(spec.id, text);
+        // Only finish when a real secret/key (not just a default env/host) is present.
+        boolean meaningful = false;
+        for (String k : found.keySet()) {
+            if (!k.endsWith("_env") && !"mail_host".equals(k) && !k.equals(RealBusinessConnectors.K_PLAID_CLIENT_ID)) meaningful = true;
+        }
+        if (!meaningful) return false;
+        int before;
+        synchronized (sessionFound) { before = sessionFound.size(); }
+        applyFound(spec.id, found, false);
+        synchronized (sessionFound) { return sessionFound.size() >= before && !sessionFound.isEmpty(); }
     }
 
     private void applyFound(String provider, Map<String, String> found, boolean manual) {

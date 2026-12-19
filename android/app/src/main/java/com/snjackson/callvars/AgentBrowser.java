@@ -62,6 +62,13 @@ final class AgentBrowser {
     private volatile String autoFetchName = "";
     private Runnable autoFetchScan, autoFetchClip, autoFetchPageUrl;
     private LinearLayout autoFetchBar;
+    private LinearLayout pilotRow, pilotRow2;
+    private Button youDoItBtn;
+    private int textZoom = 115;
+    AutonomousBrowserRunner runner;
+    ConnectionAutoFetch autoFetchRef;
+    interface InfoListener { void onInfo(String text); }
+    private volatile InfoListener infoListener;
 
     void setAutoFetch(String providerId, String providerName, Runnable scan, Runnable clip, Runnable pageUrl) {
         autoFetchPageUrl = pageUrl;
@@ -414,7 +421,8 @@ final class AgentBrowser {
     @SuppressLint("SetJavaScriptEnabled")
     private void ensureDialog() {
         if (dlg != null) return;
-        dlg = new Dialog(a, android.R.style.Theme_Material_Light_NoActionBar);
+        dlg = new Dialog(a, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
+        dlg.setOnShowListener(d -> fitWindow());
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
@@ -429,8 +437,9 @@ final class AgentBrowser {
         bannerText = new TextView(a);
         bannerText.setText("\uD83E\uDD16 Agent Browser ready");
         bannerText.setTextColor(Color.WHITE);
-        bannerText.setTextSize(12);
+        bannerText.setTextSize(16);
         bannerText.setTypeface(Typeface.DEFAULT_BOLD);
+        bannerText.setMaxLines(4);
         bannerRow.addView(bannerText, new LinearLayout.LayoutParams(0, -2, 1f));
 
         pauseResumeBtn = Ui.pill(a, "Pause / Take Over", 0xFF111827, v -> {
@@ -513,6 +522,11 @@ final class AgentBrowser {
         ws.setSupportMultipleWindows(false);
         ws.setLoadWithOverviewMode(true);
         ws.setUseWideViewPort(true);
+        ws.setSupportZoom(true);
+        ws.setBuiltInZoomControls(true);
+        ws.setDisplayZoomControls(false);
+        ws.setTextZoom(textZoom);
+        ws.setDomStorageEnabled(true);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
@@ -537,6 +551,7 @@ final class AgentBrowser {
             }
             @Override public void onPageFinished(WebView view, String url) {
                 pageLoading = false;
+                fitPageIfOverflowing(view);
                 currentUrl = url == null ? "" : url;
                 if (urlBox != null) urlBox.setText(currentUrl);
                 updateTokenBarVisibility(currentUrl);
@@ -554,9 +569,18 @@ final class AgentBrowser {
         autoFetchBar.addView(Ui.pill(a, "\uD83D\uDCCB Capture from Clipboard", 0xFF5856D6, v -> { if (autoFetchClip != null) autoFetchClip.run(); }));
         autoFetchBar.addView(Ui.pill(a, "\uD83D\uDD17 Use Current Page URL", 0xFF2D7FF9, v -> { if (autoFetchPageUrl != null) autoFetchPageUrl.run(); }));
         autoFetchBar.setVisibility(View.GONE);
-        root.addView(autoFetchBar);
+        root.addView(scrollRow(autoFetchBar));
+        pilotRow = bigRow();
+        youDoItBtn = bigBtn("\uD83E\uDD16 YOU DO IT (Auto-Pilot)", 0xFF15803D, v -> toggleAutopilot());
+        pilotRow.addView(youDoItBtn);
+        pilotRow.addView(bigBtn("\uD83D\uDCCB Give Info", 0xFF1D4ED8, v -> showGiveInfoDialog("Type or paste anything CallVars should enter (name, business name, email, code). CallVars types it in and keeps going.")));
+        pilotRow.addView(bigBtn("A\u2212", 0xFF374151, v -> changeZoom(-15)));
+        pilotRow.addView(bigBtn("A+", 0xFF374151, v -> changeZoom(15)));
+        pilotRow.addView(bigBtn(pauseResumeBtn.getText().toString(), 0xFF111827, v -> pauseResumeBtn.performClick()));
+        root.addView(scrollRow(pilotRow));
         dlg.setContentView(root);
         updateAutoFetchBar();
+        fitWindow();
     }
 
     private void updateTokenBarVisibility(String url) {
@@ -654,6 +678,187 @@ final class AgentBrowser {
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    private LinearLayout bigRow() {
+        LinearLayout r = new LinearLayout(a);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(Ui.dp(a, 6), Ui.dp(a, 4), Ui.dp(a, 6), Ui.dp(a, 4));
+        r.setBackgroundColor(0xFF111827);
+        return r;
+    }
+
+    private android.widget.HorizontalScrollView scrollRow(LinearLayout row) {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(a);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setFillViewport(false);
+        hs.addView(row);
+        return hs;
+    }
+
+    private Button bigBtn(String label, int color, View.OnClickListener l) {
+        Button b = Ui.pill(a, label, color, l);
+        b.setTextSize(16);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setMinHeight(Ui.dp(a, 48));
+        b.setMinimumHeight(Ui.dp(a, 48));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Ui.dp(a, 50));
+        lp.setMargins(Ui.dp(a, 4), Ui.dp(a, 2), Ui.dp(a, 4), Ui.dp(a, 2));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void fitWindow() {
+        if (dlg == null || dlg.getWindow() == null) return;
+        android.view.Window w = dlg.getWindow();
+        w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+        w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.WHITE));
+        w.getDecorView().setPadding(0, 0, 0, 0);
+        w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+    }
+
+    private void changeZoom(int delta) {
+        textZoom = Math.max(70, Math.min(250, textZoom + delta));
+        if (web != null) web.getSettings().setTextZoom(textZoom);
+        setBanner("Text size " + textZoom + "%", 0xFF2D7FF9);
+    }
+
+    void setPilotBanner(String msg, int color) {
+        a.runOnUiThread(() -> setBanner(msg, color));
+    }
+
+    void setAutopilotRunning(boolean running) {
+        a.runOnUiThread(() -> {
+            if (youDoItBtn == null) return;
+            youDoItBtn.setText(running ? "\u23F9 Stop Auto-Pilot" : "\uD83E\uDD16 YOU DO IT (Auto-Pilot)");
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(running ? 0xFFDC2626 : 0xFF15803D);
+            g.setCornerRadius(Ui.dp(a, 20));
+            youDoItBtn.setBackground(g);
+        });
+    }
+
+    private void toggleAutopilot() {
+        if (runner == null) return;
+        if (runner.isRunning()) { runner.stop("Stopped by you."); return; }
+        userPaused = false;
+        String provider = "autofetch".equals(captureKind) ? captureId : "";
+        new Thread(() -> runner.start(AutonomousBrowserRunner.goalForProvider(provider), provider, "", "")).start();
+    }
+
+    /** Auto-start autopilot after Auto-Fetch opens a provider dashboard. */
+    void startAutopilotForProvider(String provider) {
+        if (runner == null) return;
+        userPaused = false;
+        new Thread(() -> runner.start(AutonomousBrowserRunner.goalForProvider(provider), provider, "", "")).start();
+    }
+
+    void setInfoListener(InfoListener l) { infoListener = l; }
+
+    void showGiveInfoDialog(String prompt) {
+        a.runOnUiThread(() -> {
+            LinearLayout form = new LinearLayout(a);
+            form.setOrientation(LinearLayout.VERTICAL);
+            form.setPadding(Ui.dp(a, 18), Ui.dp(a, 12), Ui.dp(a, 18), Ui.dp(a, 8));
+            TextView p = new TextView(a);
+            p.setText(prompt);
+            p.setTextSize(17);
+            p.setTextColor(0xFF111111);
+            form.addView(p);
+            EditText in = new EditText(a);
+            in.setTextSize(18);
+            in.setMinLines(2);
+            in.setHint("Type or paste here");
+            form.addView(in);
+            new AlertDialog.Builder(a)
+                    .setTitle("\uD83D\uDCCB Give Info to CallVars")
+                    .setView(form)
+                    .setPositiveButton("Send & Continue", (d, w) -> {
+                        String t = in.getText().toString().trim();
+                        InfoListener l = infoListener;
+                        if (l != null) l.onInfo(t);
+                        else if (runner != null) runner.giveInfo(t);
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        });
+    }
+
+    /** JSON snapshot for the autopilot: url, title, checkpoint flags, numbered visible elements, visible text. */
+    String inspectPageForAutopilot() {
+        if (!isOpen()) return "{}";
+        String js = "(function(){"
+                + "var els=Array.from(document.querySelectorAll('a,button,input,textarea,select,[role=\"button\"],[role=\"link\"],[role=\"menuitem\"],[role=\"tab\"],[contenteditable=\"true\"]'));"
+                + "var list=[];var idx=0;var hasPwd=false,hasCaptcha=false,hasOtp=false;"
+                + "if(document.querySelector('iframe[src*=\"recaptcha\"],iframe[src*=\"hcaptcha\"],iframe[src*=\"turnstile\"],.g-recaptcha,.cf-turnstile'))hasCaptcha=true;"
+                + "for(var i=0;i<els.length&&idx<50;i++){var e=els[i];var r=e.getBoundingClientRect();"
+                + "if(r.width<2&&r.height<2)continue;var st=getComputedStyle(e);if(st.visibility==='hidden'||st.display==='none')continue;"
+                + "e.setAttribute('data-cv-idx',String(idx));var tag=e.tagName.toLowerCase();var type=(e.getAttribute('type')||'').toLowerCase();"
+                + "if(type==='password')hasPwd=true;"
+                + "var label=(e.innerText||(type==='password'?'':e.value)||e.getAttribute('aria-label')||e.getAttribute('placeholder')||e.getAttribute('name')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim().slice(0,80);"
+                + "var low=(label+' '+(e.getAttribute('name')||'')+' '+(e.getAttribute('autocomplete')||'')+' '+(e.id||'')).toLowerCase();"
+                + "if(low.indexOf('otp')>=0||low.indexOf('one-time')>=0||low.indexOf('verification code')>=0)hasOtp=true;"
+                + "list.push({i:idx,tag:tag,type:type,label:label,disabled:!!e.disabled,password:type==='password'});idx++;}"
+                + "var body=(document.body&&document.body.innerText||'').replace(/\\s+/g,' ').trim().slice(0,3500);"
+                + "return JSON.stringify({url:location.href,title:document.title,hasPwd:hasPwd,hasCaptcha:hasCaptcha,hasOtp:hasOtp,elements:list,text:body});})();";
+        return evalJsSync(js, 6);
+    }
+
+    String autopilotClick(int index) {
+        String js = "(function(){var el=document.querySelector('[data-cv-idx=\"" + index + "\"]');"
+                + "if(!el)return JSON.stringify({ok:false,error:'Element " + index + " not found'});"
+                + "el.scrollIntoView({block:'center'});var old=el.style.outline;el.style.outline='4px solid #22c55e';setTimeout(function(){el.style.outline=old;},1200);"
+                + "try{el.focus();}catch(e){}"
+                + "var lbl=(el.innerText||el.value||el.getAttribute('aria-label')||el.tagName).replace(/\\s+/g,' ').trim().slice(0,60);"
+                + "try{el.click();}catch(e){el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));}"
+                + "return JSON.stringify({ok:true,label:lbl});})();";
+        CountDownLatch nav = new CountDownLatch(1);
+        loadLatch = nav;
+        String r = evalJsSync(js, 6);
+        awaitQuiet(nav, 3);
+        sleepQuiet(1800);
+        return r;
+    }
+
+    String autopilotType(int index, String text) {
+        String q = JSONObject.quote(text == null ? "" : text);
+        String js = "(function(){var el=document.querySelector('[data-cv-idx=\"" + index + "\"]');"
+                + "if(!el)return JSON.stringify({ok:false,error:'Field " + index + " not found'});"
+                + "el.scrollIntoView({block:'center'});el.focus();var val=" + q + ";"
+                + "if(el.isContentEditable){el.innerText=val;}"
+                + "else{var proto=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:(el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype);"
+                + "var d=Object.getOwnPropertyDescriptor(proto,'value');if(d&&d.set)d.set.call(el,val);else el.value=val;}"
+                + "el.style.outline='4px solid #22c55e';"
+                + "el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));"
+                + "return JSON.stringify({ok:true});})();";
+        String r = evalJsSync(js, 6);
+        sleepQuiet(700);
+        return r;
+    }
+
+    void autopilotScroll(String dir) {
+        String js = "up".equalsIgnoreCase(dir) ? "window.scrollBy({top:-Math.round(innerHeight*0.7),behavior:'smooth'});'ok'"
+                : "window.scrollBy({top:Math.round(innerHeight*0.7),behavior:'smooth'});'ok'";
+        evalJsSync(js, 4);
+        sleepQuiet(1200);
+    }
+
+    void autopilotNavigate(String url) {
+        CountDownLatch nav = new CountDownLatch(1);
+        loadLatch = nav;
+        a.runOnUiThread(() -> { ensureDialog(); if (!dlg.isShowing()) dlg.show(); web.loadUrl(normalizeUrl(url)); });
+        awaitQuiet(nav, 14);
+        sleepQuiet(1800);
+    }
+
+    /** Responsive fit: if the page is wider than the screen, scale it down to fit. */
+    private void fitPageIfOverflowing(WebView view) {
+        view.evaluateJavascript("(function(){var d=document.documentElement;return (d.scrollWidth>window.innerWidth+4)?1:0;})();", v -> {
+            if (v != null && v.contains("1")) {
+                view.evaluateJavascript("(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head&&document.head.appendChild(m);}m.setAttribute('content','width=device-width, initial-scale=1.0');})();", null);
+            }
+        });
     }
 
     private void setBanner(String msg, int color) {

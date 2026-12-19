@@ -117,6 +117,7 @@ final class Features {
     final LiveStreamWizard streamWizard;
     final ApiHub apiHub;
     final ConnectionAutoFetch autoFetch;
+    final AutonomousBrowserRunner autopilot;
 
     Features(Activity a, Host host) {
         this.a = a;
@@ -164,6 +165,11 @@ final class Features {
         swarm.agentBrowser = agentBrowser;
         autoFetch = new ConnectionAutoFetch(a, agentBrowser, swarm.biz(), () -> swarm.page(0));
         swarm.autoFetch = autoFetch;
+        autopilot = new AutonomousBrowserRunner(a, agentBrowser, autoFetch, new AutonomousBrowserRunner.Llm() {
+            @Override public String complete(String system, String user) throws Exception { return host.ai().complete(system, user); }
+            @Override public boolean configured() { return host.ai().configured(); }
+        });
+        autoFetch.runner = autopilot;
         nav = new AppNavigator(a, this, host);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
@@ -411,6 +417,13 @@ final class Features {
                 "Open the provider's real API-key dashboard in the visible Browser Agent and automatically scan, capture, save (encrypted) and live-test its keys. Providers: plaid, mercury, stripe, hubspot, twilio, vapi, email_api (Resend/SendGrid), github, cloudinary, gmail (Google App Password), salesforce, webhook. Use this instead of asking the user to copy keys by hand.",
                 props("provider", str("Provider to auto-fetch, e.g. plaid, stripe, twilio, vapi, gmail, hubspot, salesforce")),
                 "provider"));
+        t.put(fn("you_do_it_browser",
+                "YOU DO IT: start the autonomous browser Auto-Pilot. CallVars opens the visible browser (or uses the open page), navigates menus, clicks, and fills forms itself using the info the user gave. Use whenever the user says 'you do it', 'do it for me', 'fill it out', 'navigate it yourself', or asks to generate/get API keys.",
+                props("goal", str("What to accomplish on the website"),
+                        "provider", str("Optional connection provider: plaid, mercury, stripe, hubspot, twilio, vapi, email_api, github, cloudinary, gmail, salesforce, webhook"),
+                        "start_url", str("Optional URL to open first; blank keeps the current page"),
+                        "user_info", str("Non-secret info the user gave (name, business name, email). Never passwords.")),
+                "goal"));
         t.put(fn("camera_control",
                 "Control the real Bidirectional Camera (Front + Back dual view, Back, Front, Flip/Swap, Capture Both for AI vision, or Stop).",
                 props("mode", str("bidirectional, front, back, flip, capture_both, or stop"),
@@ -512,6 +525,16 @@ final class Features {
                         a.optBoolean("open_key_page", false), agentBrowser);
             case "auto_fetch_connection_keys":
                 return autoFetch.start(a.optString("provider", ""));
+            case "you_do_it_browser": {
+                final String goal = a.optString("goal", "");
+                final String provider = a.optString("provider", "");
+                final String startUrl = a.optString("start_url", "");
+                final String info = a.optString("user_info", "");
+                new Thread(() -> autopilot.start(goal, provider, startUrl, info)).start();
+                return "YOU_DO_IT_STARTED: Auto-Pilot is driving the browser now"
+                        + (goal.isEmpty() ? "" : " for: " + goal)
+                        + ". It clicks, navigates and fills forms itself, shows big step updates, and pauses only for the user's password, 2FA or CAPTCHA, or to ask for missing info via Give Info.";
+            }
             case "camera_control": {
                 String m = a.optString("mode", "bidirectional").trim().toLowerCase(java.util.Locale.ROOT);
                 if ("flip".equals(m) || "swap".equals(m)) {
@@ -680,6 +703,7 @@ final class Features {
                 + "You are the Swarm Commander and Autonomous Browser Agent: drive websites live with browser_open / browser_inspect / browser_click / browser_type / browser_scroll / browser_back, "
                 + "lead specialist bots with command_swarm(goal), and for any sensitive/external action pop the 1-tap permission card (request_permission) and execute immediately once approved. "
                 + "Before claiming any limitation, call inspect_app_state() to audit your own wired tools and pick the smartest route automatically (e.g. drive the website via AgentBrowser or call run_real_webhook when no dedicated API exists); if a genuine native code gap exists, name the exact missing class/connector instead of giving a generic refusal. ");
+        sb.append(" YOU DO IT RULE: Whenever the user says \"You do it\", \"do it for me\", \"fill it out\", \"navigate it yourself\", or gives you information to enter on a website, call you_do_it_browser immediately with the goal and any non-secret info they gave, instead of telling the user where to click. Never pass passwords to it. ");
         sb.append(" AUTO-FETCH KEYS RULE: When the user asks to set up or connect Plaid, Mercury, Stripe, HubSpot, Twilio, Vapi, Resend, SendGrid, GitHub, Cloudinary, Gmail, Salesforce or a webhook, call auto_fetch_connection_keys(provider) immediately so the Browser Agent opens the real dashboard and captures the keys. Do not ask the user to copy-paste fields by hand; pause only for their sign-in, 2FA or CAPTCHA. ");
         sb.append(" API HUB, LIVE STREAM WIZARD & HYPERLINK RULE: You know all 34 built-in APIs & LLM/Video gateways (discover_apis, setup_api_provider) "
                 + "and can auto-configure all 9 Live Studio platforms (check_livestream_readiness, setup_livestream). "
