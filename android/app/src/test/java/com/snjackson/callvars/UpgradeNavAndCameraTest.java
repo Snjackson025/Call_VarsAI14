@@ -57,7 +57,7 @@ public class UpgradeNavAndCameraTest {
         assertTrue("app/build.gradle present", gradle.isFile());
         String gradleText = new String(Files.readAllBytes(gradle.toPath()), StandardCharsets.UTF_8);
         assertTrue("Original applicationId preserved for in-place upgrade",
-                gradleText.contains("applicationId 'com.snjackson.callvars'"));
+                (gradleText.contains("applicationId 'com.snjackson.callvars'") || gradleText.contains("applicationId callvars214 ? 'com.snjackson.callvars214' : 'com.snjackson.callvars'")));
         assertTrue("versionCode bumped to 29", gradleText.contains("versionCode 29"));
         assertTrue("Uses repo debug.keystore", gradleText.contains("storeFile file('debug.keystore')"));
 

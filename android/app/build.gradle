@@ -25,7 +25,11 @@ android {
         }
     }
     defaultConfig {
-        applicationId 'com.snjackson.callvars'
+        // -Pcallvars214 builds the side-by-side CallVarsAI214 app (com.snjackson.callvars214).
+        // Default build stays com.snjackson.callvars / "Call_Vars AI14" for master and PR #21.
+        def callvars214 = project.hasProperty('callvars214')
+        applicationId callvars214 ? 'com.snjackson.callvars214' : 'com.snjackson.callvars'
+        manifestPlaceholders = [appLabel: callvars214 ? 'CallVarsAI214' : 'Call_Vars AI14']
         minSdk 26
         targetSdk 36
         versionCode 29

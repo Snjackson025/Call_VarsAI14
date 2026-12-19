@@ -98,7 +98,7 @@
 
     <application
         android:name=".CallVarsApp"
-        android:label="Call_Vars AI14"
+        android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
