@@ -169,9 +169,9 @@ final class RealBusinessUi {
                 + "[Get Gmail App Password](https://myaccount.google.com/apppasswords)). Set it in Settings > Accounts.",
                 url -> { try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))); } catch (Exception ignored) { } });
         card.addView(d);
-        card.addView(Ui.buttonRow(a,
+        card.addView(stackedButtons(null,
                 Ui.pill(a, "\uD83E\uDD16 Auto-Fetch Keys", 0xFF5856D6, v -> launchAutoFetch("gmail")),
-                Ui.pill(a, "Test Live Connection", 0xFF34C759, v -> {
+                Ui.pill(a, "\u2705 Test Live Connection", 0xFF34C759, v -> {
                     Toast.makeText(a, "Testing live IMAP connection\u2026", Toast.LENGTH_SHORT).show();
                     io.execute(() -> {
                         String res;
@@ -200,10 +200,10 @@ final class RealBusinessUi {
         d.setPadding(0, Ui.dp(a, 3), 0, Ui.dp(a, 8));
         card.addView(d);
 
-        card.addView(Ui.buttonRow(a,
+        card.addView(stackedButtons(
                 Ui.pill(a, "Configure Keys", 0xFF2D7FF9, v -> openCredsDialog(title, id, fields)),
                 Ui.pill(a, "\uD83E\uDD16 Auto-Fetch Keys", 0xFF5856D6, v -> launchAutoFetch(id)),
-                Ui.pill(a, "Test Live Connection", 0xFF34C759, v -> runLiveAction("Test " + title, () -> biz.testConnection(id)))));
+                Ui.pill(a, "\u2705 Test Live Connection", 0xFF34C759, v -> runLiveAction("Test " + title, () -> biz.testConnection(id)))));
         root.addView(card, cardParams());
     }
 
@@ -550,5 +550,39 @@ final class RealBusinessUi {
         g.setCornerRadius(Ui.dp(a, 10));
         b.setBackground(g);
         return b;
+    }
+
+    /** v4.9.6: Configure + Auto-Fetch share the first row (equal widths); Test Live Connection gets its own full-width row. */
+    private LinearLayout stackedButtons(Button configure, Button autoFetch, Button test) {
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout top = new LinearLayout(a);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        int gap = Ui.dp(a, 8);
+        if (configure != null) {
+            styleBtn(configure);
+            top.addView(configure, new LinearLayout.LayoutParams(0, Ui.dp(a, 48), 1f));
+        }
+        styleBtn(autoFetch);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(0, Ui.dp(a, 48), 1f);
+        if (configure != null) ap.setMargins(gap, 0, 0, 0);
+        top.addView(autoFetch, ap);
+        box.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        test.setText("\u2705 Test Live Connection");
+        styleBtn(test);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 48));
+        tp.setMargins(0, gap, 0, 0);
+        box.addView(test, tp);
+        return box;
+    }
+
+    private void styleBtn(Button b) {
+        b.setTextSize(15);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextColor(0xFFFFFFFF);
+        b.setAllCaps(false);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(Ui.dp(a, 6), 0, Ui.dp(a, 6), 0);
     }
 }
