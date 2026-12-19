@@ -914,6 +914,25 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         EditText mailUser = field(form, "Email address", prefs.getString("mail_user", ""), false);
         EditText mailPass = field(form, "Email app password (Gmail: Google Account > Security > App passwords)", Secrets.get(this, Secrets.MAIL_PASS), true);
         EditText mailHost = field(form, "Email provider domain", prefs.getString("mail_host", "gmail.com"), false);
+        // v4.9.1: live IMAP test with the values currently typed (saved or not) + Gmail App Password link.
+        TextView mailTestResult = note(form, "Tap Test Email Connection to see the exact live IMAP result.");
+        TextView mailAppPwLink = note(form, "");
+        ChatLinks.applyClickableLinks(mailAppPwLink, "[Get Gmail App Password](https://myaccount.google.com/apppasswords)",
+                link -> { if (features != null) features.web.openBrowser(link); });
+        Button mailTest = pill("\uD83D\uDCE7 Test Email Connection", 0xFF2D7FF9);
+        mailTest.setOnClickListener(v -> {
+            mailTestResult.setText("Testing live IMAP connection\u2026");
+            final String tu = mailUser.getText().toString().trim();
+            final String tp = mailPass.getText().toString();
+            final String th = mailHost.getText().toString().trim();
+            new Thread(() -> {
+                String r;
+                try { r = tools.testEmailConnection(tu, tp, th); } catch (Exception e) { r = "EMAIL_CONNECTION_FAILED: " + e; }
+                final String res = r;
+                runOnUiThread(() -> mailTestResult.setText(res));
+            }).start();
+        });
+        form.addView(Ui.buttonRow(this, mailTest));
         // 4.4.3: propose_self_change only works on a repo the user chose (their own fork); empty = off.
         EditText selfRepo = field(form, "Repo for her proposed code changes (owner/name of your fork; empty = off)", SelfChange.repo(this), false);
 
@@ -971,7 +990,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             Secrets.put(this, Secrets.OPENAI_KEY, key.getText().toString());
             Secrets.put(this, Secrets.GEMINI_KEY, gem.getText().toString());
             Secrets.put(this, Secrets.GITHUB_TOKEN, gh.getText().toString());
-            Secrets.put(this, Secrets.MAIL_PASS, mailPass.getText().toString());
+            Secrets.put(this, Secrets.MAIL_PASS, Tools.cleanMailPassword(mailPass.getText().toString()));
             saveFeatures.run();
             saveSpeedModels.run();
             loadSettings();

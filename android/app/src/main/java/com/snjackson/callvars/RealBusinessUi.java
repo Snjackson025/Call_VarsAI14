@@ -109,6 +109,8 @@ final class RealBusinessUi {
                         {RealBusinessConnectors.K_SENDGRID_FROM, "SendGrid From Email", "0"}
                 });
 
+        addMailCard(root);
+
         addConnCard(root, "Live Webhook / Flow (Zapier, Make, n8n, Slack)", "webhook", biz.isWebhookConnected(),
                 "Trigger real multi-step HTTP/Webhook automations.",
                 new String[][]{
@@ -133,6 +135,42 @@ final class RealBusinessUi {
                         {RealBusinessConnectors.K_UPLOAD_URL, "Upload Endpoint URL (https://...)", "0"},
                         {RealBusinessConnectors.K_UPLOAD_AUTH, "Optional Auth Header", "1"}
                 });
+    }
+
+    /** v4.9.1: Gmail / IMAP email card with live test that reports the exact server result. */
+    private void addMailCard(LinearLayout root) {
+        android.content.SharedPreferences prefs = a.getSharedPreferences("callvars", android.content.Context.MODE_PRIVATE);
+        String user = prefs.getString("mail_user", "").trim();
+        String pass = Tools.cleanMailPassword(Secrets.get(a, Secrets.MAIL_PASS));
+        boolean configured = !user.isEmpty() && !pass.isEmpty();
+        LinearLayout card = cardBox();
+        LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tv = Ui.label(a, "Gmail / IMAP Email (read & send)", 14, 0xFF111111);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(badge(configured ? "SAVED" : "NOT CONNECTED", configured ? 0xFF2D7FF9 : 0xFFF59E0B));
+        card.addView(row);
+        TextView d = Ui.label(a, "", 12, 0xFF555555);
+        d.setPadding(0, Ui.dp(a, 3), 0, Ui.dp(a, 8));
+        ChatLinks.applyClickableLinks(d, "Reads your inbox over IMAP with an app password (Gmail needs a 16-letter Google App Password: "
+                + "[Get Gmail App Password](https://myaccount.google.com/apppasswords)). Set it in Settings > Accounts.",
+                url -> { try { a.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))); } catch (Exception ignored) { } });
+        card.addView(d);
+        card.addView(Ui.buttonRow(a,
+                Ui.pill(a, "Test Live Connection", 0xFF34C759, v -> {
+                    Toast.makeText(a, "Testing live IMAP connection\u2026", Toast.LENGTH_SHORT).show();
+                    io.execute(() -> {
+                        String res;
+                        try { res = Tools.testSavedEmail(a); } catch (Exception e) { res = "EMAIL_CONNECTION_FAILED: " + e; }
+                        final String fr = res;
+                        a.runOnUiThread(() -> new AlertDialog.Builder(a)
+                                .setTitle(fr.startsWith("CONNECTED") ? "\u2705 Gmail / IMAP Email" : "\u26A0\uFE0F Gmail / IMAP Email")
+                                .setMessage(fr).setPositiveButton("OK", null).show());
+                    });
+                })));
+        root.addView(card, cardParams());
     }
 
     private void addConnCard(LinearLayout root, String title, String id, boolean connected, String desc, String[][] fields) {

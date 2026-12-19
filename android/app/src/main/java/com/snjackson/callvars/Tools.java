@@ -446,33 +446,128 @@ final class Tools {
 
     // ---------- Email (IMAP/SMTP, e.g. Gmail with an app password) ----------
 
+    /** Provider domain after cleanup: trims, strips scheme/path/port and a leading imap./smtp. (and mail. only before gmail). */
+    static String mailDomain(String rawHost, String emailAddress) {
+        String h = rawHost == null ? "" : rawHost.trim().toLowerCase(Locale.ROOT);
+        h = h.replaceFirst("^https?://", "");
+        int slash = h.indexOf('/');
+        if (slash >= 0) h = h.substring(0, slash);
+        int colon = h.indexOf(':');
+        if (colon > 0) h = h.substring(0, colon);
+        h = h.replaceAll("\\s+", "");
+        if (h.startsWith("imap.")) h = h.substring(5);
+        else if (h.startsWith("smtp.")) h = h.substring(5);
+        if (h.startsWith("mail.") && (h.endsWith("gmail.com") || h.endsWith("googlemail.com"))) h = h.substring(5);
+        if (h.isEmpty() || !h.contains(".")) {
+            String e = emailAddress == null ? "" : emailAddress.trim().toLowerCase(Locale.ROOT);
+            int at = e.lastIndexOf('@');
+            h = at >= 0 && at + 1 < e.length() ? e.substring(at + 1) : "gmail.com";
+        }
+        return h;
+    }
+
+    /** Real IMAP or SMTP server host for the saved provider domain / email address. */
+    static String normalizeMailHost(String rawHost, String emailAddress, boolean smtp) {
+        String d = mailDomain(rawHost, emailAddress);
+        if (d.equals("gmail.com") || d.equals("googlemail.com")) return smtp ? "smtp.gmail.com" : "imap.gmail.com";
+        if (d.equals("outlook.com") || d.equals("hotmail.com") || d.equals("live.com") || d.equals("msn.com")
+                || d.equals("office365.com") || d.equals("outlook.office365.com")) {
+            return smtp ? "smtp.office365.com" : "outlook.office365.com";
+        }
+        if (d.equals("yahoo.com") || d.equals("mail.yahoo.com") || d.endsWith(".yahoo.com")) {
+            return smtp ? "smtp.mail.yahoo.com" : "imap.mail.yahoo.com";
+        }
+        if (d.equals("icloud.com") || d.equals("me.com") || d.equals("mac.com") || d.equals("mail.me.com")) {
+            return smtp ? "smtp.mail.me.com" : "imap.mail.me.com";
+        }
+        if (smtp && d.startsWith("smtp.")) return d;
+        if (!smtp && d.startsWith("imap.")) return d;
+        return (smtp ? "smtp." : "imap.") + d;
+    }
+
+    /** Strips every kind of whitespace (spaces, non-breaking spaces, tabs, newlines) from an app password. */
+    static String cleanMailPassword(String raw) {
+        return raw == null ? "" : raw.replaceAll("[\\s\\u00A0\\u2007\\u202F]+", "");
+    }
+
     private Session mailSession(boolean smtp) {
-        String host = prefs.getString("mail_host", "gmail.com");
+        return mailSession(smtp, null, null);
+    }
+
+    private Session mailSession(boolean smtp, String userOverride, String hostOverride) {
+        String user = userOverride != null && !userOverride.trim().isEmpty() ? userOverride.trim() : mailUser();
+        String rawHost = hostOverride != null ? hostOverride : prefs.getString("mail_host", "gmail.com");
+        String host = normalizeMailHost(rawHost, user, smtp);
         Properties p = new Properties();
         if (smtp) {
-            p.put("mail.smtp.host", "smtp." + host);
+            p.put("mail.transport.protocol", "smtp");
+            p.put("mail.smtp.host", host);
             p.put("mail.smtp.port", "587");
             p.put("mail.smtp.auth", "true");
             p.put("mail.smtp.starttls.enable", "true");
+            p.put("mail.smtp.starttls.required", "true");
+            p.put("mail.smtp.ssl.protocols", "TLSv1.2 TLSv1.3");
+            p.put("mail.smtp.connectiontimeout", "15000");
+            p.put("mail.smtp.timeout", "20000");
+            p.put("mail.smtp.writetimeout", "15000");
         } else {
-            p.put("mail.imaps.host", "imap." + host);
+            p.put("mail.store.protocol", "imaps");
+            p.put("mail.imaps.host", host);
             p.put("mail.imaps.port", "993");
+            p.put("mail.imaps.ssl.enable", "true");
+            p.put("mail.imaps.ssl.protocols", "TLSv1.2 TLSv1.3");
+            p.put("mail.imaps.connectiontimeout", "15000");
+            p.put("mail.imaps.timeout", "20000");
+            p.put("mail.imaps.writetimeout", "15000");
         }
-        p.put("mail.imaps.timeout", "20000");
-        p.put("mail.smtp.timeout", "20000");
         return Session.getInstance(p);
     }
 
     private String mailUser() { return prefs.getString("mail_user", "").trim(); }
-    private String mailPass() { return Secrets.get(ctx, Secrets.MAIL_PASS).replace(" ", ""); }
+    private String mailPass() { return cleanMailPassword(Secrets.get(ctx, Secrets.MAIL_PASS)); }
 
-    private String listEmails(int count, boolean unread, String search) throws Exception {
+    /** Turns any mail exception into the exact server message plus the precise fix. Never hides the real reason. */
+    static String mailError(Throwable e, String host, String user, boolean smtp) {
+        StringBuilder chain = new StringBuilder();
+        Throwable t = e;
+        boolean auth = false, unknownHost = false;
+        for (int depth = 0; t != null && depth < 6; depth++, t = t.getCause()) {
+            String m = t.getMessage();
+            if (chain.length() > 0) chain.append(" <- ");
+            chain.append(t.getClass().getSimpleName()).append(m == null || m.trim().isEmpty() ? "" : ": " + m.trim());
+            if (t instanceof javax.mail.AuthenticationFailedException) auth = true;
+            if (t instanceof java.net.UnknownHostException) unknownHost = true;
+        }
+        String low = chain.toString().toLowerCase(Locale.ROOT);
+        if (low.contains("authenticationfailed") || low.contains("invalid credentials") || low.contains("username and password not accepted")
+                || low.contains("authentication failed") || low.contains("login failed")) auth = true;
+        String domain = user != null && user.contains("@") ? user.substring(user.lastIndexOf('@') + 1).toLowerCase(Locale.ROOT) : "";
+        boolean gmail = host.contains("gmail") || domain.equals("gmail.com") || domain.equals("googlemail.com");
+        StringBuilder sb = new StringBuilder("EMAIL_CONNECTION_FAILED (").append(smtp ? "SMTP " : "IMAP ").append(host).append("): ")
+                .append(chain.length() == 0 ? "unknown error" : chain);
+        if (auth && gmail) {
+            sb.append("\nFix: Gmail rejects the normal Gmail password. Use a 16-letter Google App Password ")
+              .append("(https://myaccount.google.com/apppasswords, needs 2-Step Verification), and make sure IMAP is enabled ")
+              .append("in Gmail > Settings > Forwarding and POP/IMAP. Then re-save Settings > Accounts.");
+        } else if (auth) {
+            sb.append("\nFix: the mail server rejected the username/password. Use an app password for this provider and check the email address.");
+        } else if (unknownHost) {
+            sb.append("\nFix: the server name ").append(host).append(" could not be resolved. Check the Email provider domain and internet connection.");
+        } else if (low.contains("timeout") || low.contains("timed out")) {
+            sb.append("\nFix: ").append(host).append(" did not answer in time. Check the internet connection / network and try again.");
+        }
+        return sb.toString();
+    }
+
+    private String listEmails(int count, boolean unread, String search) {
         if (mailUser().isEmpty() || mailPass().isEmpty())
-            return "Email isn't set up. Tell the user to add their email address and an app password in Settings.";
+            return "Email isn't set up. Add the email address and an app password in Settings > Accounts, then tap Test Email Connection.";
         count = Math.max(1, Math.min(15, count));
-        Store store = mailSession(false).getStore("imaps");
-        store.connect("imap." + prefs.getString("mail_host", "gmail.com"), mailUser(), mailPass());
+        String host = normalizeMailHost(prefs.getString("mail_host", "gmail.com"), mailUser(), false);
+        Store store = null;
         try {
+            store = mailSession(false).getStore("imaps");
+            store.connect(host, 993, mailUser(), mailPass());
             Folder inbox = store.getFolder("INBOX");
             inbox.open(Folder.READ_ONLY);
             Message[] msgs;
@@ -488,6 +583,8 @@ final class Tools {
                 msgs = total == 0 ? new Message[0] : inbox.getMessages(Math.max(1, total - count + 1), total);
             }
             StringBuilder sb = new StringBuilder();
+            sb.append("CONNECTED to ").append(host).append(":993 — INBOX has ").append(inbox.getMessageCount())
+              .append(" messages (").append(inbox.getUnreadMessageCount()).append(" unread).\n");
             SimpleDateFormat f = new SimpleDateFormat("EEE MMM d, h:mm a", Locale.US);
             int shown = 0;
             for (int i = msgs.length - 1; i >= 0 && shown < count; i--, shown++) {
@@ -503,9 +600,42 @@ final class Tools {
                 }
             }
             inbox.close(false);
-            return shown == 0 ? "No matching emails." : sb.toString();
+            return shown == 0 ? sb.append("No matching emails.").toString() : sb.toString().trim();
+        } catch (Exception e) {
+            return mailError(e, host, mailUser(), false);
         } finally {
-            store.close();
+            if (store != null) try { store.close(); } catch (Exception ignored) { }
+        }
+    }
+
+    /** Convenience for screens that don't hold a Tools instance. */
+    static String testSavedEmail(Context c) {
+        return new Tools(c, c.getSharedPreferences("callvars", Context.MODE_PRIVATE), null).testEmailConnection(null, null, null);
+    }
+
+    /** Live IMAP login test using the typed (unsaved) Settings values when given; saved values otherwise. */
+    String testEmailConnection(String userOverride, String passOverride, String hostOverride) {
+        String user = userOverride != null && !userOverride.trim().isEmpty() ? userOverride.trim() : mailUser();
+        String pass = passOverride != null && !cleanMailPassword(passOverride).isEmpty() ? cleanMailPassword(passOverride) : mailPass();
+        if (user.isEmpty() || pass.isEmpty()) return "EMAIL_NOT_SET_UP: enter the email address and the app password first.";
+        String rawHost = hostOverride != null ? hostOverride : prefs.getString("mail_host", "gmail.com");
+        String host = normalizeMailHost(rawHost, user, false);
+        Store store = null;
+        long t0 = System.currentTimeMillis();
+        try {
+            store = mailSession(false, user, rawHost).getStore("imaps");
+            store.connect(host, 993, user, pass);
+            Folder inbox = store.getFolder("INBOX");
+            inbox.open(Folder.READ_ONLY);
+            int total = inbox.getMessageCount();
+            int unread = inbox.getUnreadMessageCount();
+            inbox.close(false);
+            return "CONNECTED to " + host + ":993 — INBOX has " + total + " messages (" + unread + " unread), "
+                    + (System.currentTimeMillis() - t0) + " ms.";
+        } catch (Exception e) {
+            return mailError(e, host, user, false);
+        } finally {
+            if (store != null) try { store.close(); } catch (Exception ignored) { }
         }
     }
 
@@ -530,14 +660,25 @@ final class Tools {
         if (!approved(a, "email")) return "Not sent. Read the email back to the user and get a yes first.";
         if (mailUser().isEmpty() || mailPass().isEmpty())
             return "Email isn't set up. Tell the user to add their email address and an app password in Settings.";
-        Session s = mailSession(true);
-        MimeMessage m = new MimeMessage(s);
-        m.setFrom(new InternetAddress(mailUser()));
-        m.setRecipients(Message.RecipientType.TO, InternetAddress.parse(a.getString("to")));
-        m.setSubject(a.getString("subject"));
-        m.setText(a.getString("body"));
-        Transport.send(m, mailUser(), mailPass());
-        return "Sent.";
+        String host = normalizeMailHost(prefs.getString("mail_host", "gmail.com"), mailUser(), true);
+        try {
+            Session s = mailSession(true);
+            MimeMessage m = new MimeMessage(s);
+            m.setFrom(new InternetAddress(mailUser()));
+            m.setRecipients(Message.RecipientType.TO, InternetAddress.parse(a.getString("to")));
+            m.setSubject(a.getString("subject"));
+            m.setText(a.getString("body"));
+            Transport tr = s.getTransport("smtp");
+            try {
+                tr.connect(host, 587, mailUser(), mailPass());
+                tr.sendMessage(m, m.getAllRecipients());
+            } finally {
+                tr.close();
+            }
+            return "Sent via " + host + ":587.";
+        } catch (Exception e) {
+            return mailError(e, host, mailUser(), true);
+        }
     }
 
     // ---------- GitHub (personal access token) ----------
