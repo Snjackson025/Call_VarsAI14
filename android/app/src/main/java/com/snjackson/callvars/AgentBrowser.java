@@ -598,6 +598,9 @@ final class AgentBrowser {
         pilotRow = bigRow();
         youDoItBtn = bigBtn("\uD83E\uDD16 YOU DO IT (Auto-Pilot)", 0xFF15803D, v -> toggleAutopilot());
         pilotRow.addView(youDoItBtn);
+        pilotRow.addView(bigBtn("\uD83D\uDD0A What's Next?", 0xFF7C3AED, v -> {
+            if (runner != null) runner.calculateWhatsNext(autoFetchProviderId(), "user asked what's next");
+        }));
         pilotRow.addView(bigBtn("\uD83D\uDCCB Give Info", 0xFF1D4ED8, v -> showGiveInfoDialog("Type or paste anything CallVars should enter (name, business name, email, code). CallVars types it in and keeps going.")));
         pilotRow.addView(bigBtn("A\u2212", 0xFF374151, v -> changeZoom(-15)));
         pilotRow.addView(bigBtn("A+", 0xFF374151, v -> changeZoom(15)));

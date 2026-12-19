@@ -2286,6 +2286,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         });
     }
 
+    @Override public void postChatMessage(String who, String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        caption(who == null || who.isEmpty() ? "CallVars" : who, text);
+    }
+
     @Override public void announce(String text, boolean urgent) { if (live != null) live.announce(text, urgent); }
 
     @Override

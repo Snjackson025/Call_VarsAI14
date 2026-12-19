@@ -274,8 +274,14 @@ final class ConnectionAutoFetch {
         }
         if (spec.id.equals("plaid")) {
             String low = text.toLowerCase(Locale.ROOT);
-            if (low.contains("sandbox.plaid.com")) out.put(RealBusinessConnectors.K_PLAID_ENV, "sandbox");
-            else if (low.contains("production.plaid.com")) out.put(RealBusinessConnectors.K_PLAID_ENV, "production");
+            boolean labeledSandbox = Pattern.compile("(?i)sandbox\\s+secret[\\s\\S]{0,80}?(?<![0-9a-fA-F])[0-9a-f]{30}(?![0-9a-fA-F])").matcher(text).find();
+            boolean labeledProd = Pattern.compile("(?i)production\\s+secret[\\s\\S]{0,80}?(?<![0-9a-fA-F])[0-9a-f]{30}(?![0-9a-fA-F])").matcher(text).find();
+            boolean prodNoAccess = Pattern.compile("(?i)production\\s+secret[\\s\\S]{0,60}?you don.?t have access").matcher(text).find();
+            // v4.9.5: a visible Sandbox secret (or Production "You don't have access") wins over host names mentioned on the page.
+            if (labeledSandbox && !labeledProd) out.put(RealBusinessConnectors.K_PLAID_ENV, "sandbox");
+            else if (prodNoAccess && !labeledProd) out.put(RealBusinessConnectors.K_PLAID_ENV, "sandbox");
+            else if (labeledProd) out.put(RealBusinessConnectors.K_PLAID_ENV, "production");
+            else if (low.contains("sandbox.plaid.com") && !low.contains("production.plaid.com")) out.put(RealBusinessConnectors.K_PLAID_ENV, "sandbox");
         }
         return out;
     }
@@ -448,6 +454,29 @@ final class ConnectionAutoFetch {
             }).start();
         });
     }
+
+    /** v4.9.5: which of this provider's fields are saved vs missing. Never includes secret values. */
+    String[][] getProviderProgress(String providerId) {
+        ProviderFetchSpec spec = find(providerId);
+        java.util.List<String> saved = new ArrayList<>(), missing = new ArrayList<>();
+        if (spec != null) {
+            SharedPreferences prefs = a.getSharedPreferences("callvars", Context.MODE_PRIVATE);
+            for (String k : spec.targetKeys) {
+                String v;
+                if ("mail_pass".equals(k)) v = Secrets.get(a, Secrets.MAIL_PASS);
+                else if ("mail_host".equals(k)) v = prefs.getString("mail_host", "");
+                else v = biz.creds().get(k);
+                if (k.equals(RealBusinessConnectors.K_PLAID_ENV) || "mail_host".equals(k)) {
+                    if (v != null && !v.trim().isEmpty()) saved.add(label(k) + " = " + v.trim());
+                    continue;
+                }
+                if (v != null && !v.trim().isEmpty()) saved.add(label(k)); else missing.add(label(k));
+            }
+        }
+        return new String[][]{saved.toArray(new String[0]), missing.toArray(new String[0])};
+    }
+
+    String savedPlaidEnv() { return biz.creds().get(RealBusinessConnectors.K_PLAID_ENV); }
 
     /** Synchronous capture used by the Auto-Pilot: saves and live-tests if the provider's keys/URLs are on the page. */
     boolean captureIfFound(String provider, String text) {

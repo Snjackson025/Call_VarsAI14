@@ -37,6 +37,10 @@ final class AutonomousBrowserRunner {
     private volatile boolean waitingForInfo;
     private volatile String pendingInfo = "";
     private final Object infoLock = new Object();
+    private volatile String lastProvider = "";
+    /** v4.9.5: posts a CallVars message into the main chat transcript. */
+    interface ChatPoster { void post(String text); }
+    ChatPoster chatPoster;
 
     AutonomousBrowserRunner(Activity a, AgentBrowser browser, ConnectionAutoFetch autoFetch, Llm llm) {
         this.a = a;
@@ -155,6 +159,113 @@ final class AutonomousBrowserRunner {
         return -1;
     }
 
+
+    static String join(String[] xs) {
+        if (xs == null || xs.length == 0) return "";
+        StringBuilder sb = new StringBuilder();
+        for (String x : xs) { if (sb.length() > 0) sb.append(", "); sb.append(x); }
+        return sb.toString();
+    }
+
+    static boolean has(String[] xs, String needle) {
+        if (xs == null) return false;
+        for (String x : xs) if (x != null && x.toLowerCase(Locale.ROOT).contains(needle.toLowerCase(Locale.ROOT))) return true;
+        return false;
+    }
+
+    /** Plain-English next step computed from saved vs missing fields, without an AI call. */
+    static String buildDeterministicWhatsNext(String providerId, String url, String pageText, String[] saved, String[] missing,
+                                              String stopReason, String plaidEnv) {
+        ConnectionAutoFetch.ProviderFetchSpec spec = ConnectionAutoFetch.find(providerId);
+        String name = spec == null ? "this website" : spec.name;
+        String reason = stopReason == null ? "" : stopReason.toLowerCase(Locale.ROOT);
+        String page = ((url == null ? "" : url) + " " + (pageText == null ? "" : pageText)).toLowerCase(Locale.ROOT);
+        StringBuilder sb = new StringBuilder("What's next: ");
+        if (reason.contains("password") || reason.contains("2fa") || reason.contains("verification") || reason.contains("captcha")
+                || reason.contains("login") || reason.contains("sign")) {
+            sb.append("You're on the ").append(name).append(" sign-in step. Enter your password, verification code, or confirm the security check yourself on this page. ");
+            sb.append("As soon as the dashboard loads, I'll keep going and save the keys. You can also tap YOU DO IT.");
+            return sb.toString();
+        }
+        String id = spec == null ? "" : spec.id;
+        if ("plaid".equals(id)) {
+            boolean cid = has(saved, "client id"), sec = has(saved, "plaid secret");
+            String env = plaidEnv == null ? "" : plaidEnv.toLowerCase(Locale.ROOT);
+            if (cid && sec) {
+                sb.append("I saved your Plaid Client ID and ").append("sandbox".equals(env) ? "Sandbox secret" : "secret").append(". ");
+                if ("sandbox".equals(env)) sb.append("You're ready to tap Save Encrypted and Test Live Connection in Sandbox mode, or tap Request Access on Plaid when you want Production banking.");
+                else sb.append("You're ready to tap Save Encrypted and Test Live Connection.");
+                sb.append(" A Plaid Access Token is only needed later, after you link a bank account.");
+                return sb.toString();
+            }
+            if (cid || sec) {
+                sb.append("I saved your Plaid ").append(cid ? "Client ID" : "secret").append(", but the ").append(cid ? "secret" : "Client ID").append(" is still missing. ");
+                sb.append("Open Developers, then Keys on Plaid, and tap Scan Page Now and Save Keys.");
+                return sb.toString();
+            }
+            sb.append("No Plaid keys are saved yet. Go to dashboard.plaid.com, open Developers, then Keys, and tap YOU DO IT. I'll read the Client ID and secret and save them.");
+            return sb.toString();
+        }
+        if ("gmail".equals(id)) {
+            if (has(saved, "mail pass")) {
+                sb.append("Your Gmail app password is saved. Open Settings, then Accounts, and tap Test Email Connection to confirm it works.");
+            } else {
+                sb.append("Your Gmail app password isn't saved yet. On the Google App Passwords page, type CallVarsAI as the app name, tap Create, and I'll save the 16-letter password. If Google asks you to sign in, do that yourself first.");
+            }
+            return sb.toString();
+        }
+        if ((missing == null || missing.length == 0) && saved != null && saved.length > 0) {
+            sb.append("Everything for ").append(name).append(" is saved: ").append(join(saved)).append(". Close the browser and tap Test Live Connection to confirm it works.");
+            return sb.toString();
+        }
+        if (saved != null && saved.length > 0) sb.append("I already saved ").append(join(saved)).append(" for ").append(name).append(". ");
+        else sb.append("Nothing is saved yet for ").append(name).append(". ");
+        if (missing != null && missing.length > 0) sb.append("Still needed: ").append(join(missing)).append(". ");
+        if (page.contains("create") || page.contains("generate")) sb.append("The page has a create or generate button. Tap YOU DO IT and I'll press it and save the key.");
+        else sb.append("Tap YOU DO IT and I'll navigate to the keys page and save what's missing, or tap Scan Page Now and Save Keys if the key is visible.");
+        return sb.toString();
+    }
+
+    /** Calculates what's next, then speaks it (male voice), posts it to chat, and shows it in the browser banner. */
+    void calculateWhatsNext(String provider, String stopReason) {
+        new Thread(() -> {
+            try {
+                String prov = provider == null ? "" : provider;
+                prov = ConnectionAutoFetch.detectProviderFromUrl(browser.currentUrl(), prov);
+                JSONObject page;
+                try { page = new JSONObject(browser.isOpen() ? browser.inspectPageForAutopilot() : "{}"); } catch (Exception e) { page = new JSONObject(); }
+                String url = page.optString("url", browser.currentUrl());
+                String text = page.optString("text", "");
+                String[][] prog = autoFetch.getProviderProgress(prov);
+                String fallback = buildDeterministicWhatsNext(prov, url, text, prog[0], prog[1], stopReason, autoFetch.savedPlaidEnv());
+                String briefing = fallback;
+                if (llm != null && llm.configured()) {
+                    try {
+                        String sys = "You explain to a user with low vision, in plain spoken English, what to do next on a website. "
+                                + "Reply with 2 or 3 short sentences, no markdown, no lists, no jargon, and never include secret key values. "
+                                + "Say where we are and what is already saved, what is still needed, and the single exact next step.";
+                        String user = "PROVIDER: " + prov + "\nSTOP REASON: " + stopReason + "\nURL: " + url
+                                + "\nALREADY SAVED: " + join(prog[0]) + "\nSTILL MISSING: " + join(prog[1])
+                                + "\nPAGE TEXT: " + text.substring(0, Math.min(text.length(), 1500))
+                                + "\nRULE-BASED ANSWER: " + fallback;
+                        String r = llm.complete(sys, user);
+                        if (r != null && r.trim().length() > 20) briefing = r.replaceAll("[*#]", "").replace("_", " ").trim();
+                    } catch (Exception ignored) { }
+                }
+                deliver(briefing);
+            } catch (Exception e) {
+                deliver("What's next: I couldn't read the page. Tap YOU DO IT and I'll try again.");
+            }
+        }).start();
+    }
+
+    private void deliver(String briefing) {
+        browser.setPilotBanner("\uD83D\uDD0A " + briefing, 0xFF1D4ED8);
+        speak(briefing);
+        ChatPoster p = chatPoster;
+        if (p != null) try { p.post(briefing); } catch (Exception ignored) { }
+    }
+
     // ---------- Run loop ----------
 
     String start(String goal, String provider, String startUrl, String userInfo) {
@@ -169,6 +280,7 @@ final class AutonomousBrowserRunner {
                     provider == null ? "" : provider, userInfo == null ? "" : userInfo);
         } catch (Exception e) {
             browser.setPilotBanner("Auto-Pilot error: " + e.getMessage(), 0xFFDC2626);
+            calculateWhatsNext(provider, "error");
             return "AUTOPILOT_ERROR: " + e.getMessage();
         } finally {
             running = false;
@@ -185,6 +297,7 @@ final class AutonomousBrowserRunner {
         }
         ConnectionAutoFetch.ProviderFetchSpec spec = provider.isEmpty() ? null : ConnectionAutoFetch.find(provider);
         String startProvider = provider;
+        lastProvider = provider;
         for (int step = 1; step <= MAX_STEPS && !stopRequested; step++) {
             JSONObject page;
             try { page = new JSONObject(browser.inspectPageForAutopilot()); } catch (Exception e) { page = new JSONObject(); }
@@ -206,7 +319,7 @@ final class AutonomousBrowserRunner {
             if (spec != null && autoFetch.captureIfFound(spec.id, browser.currentUrl() + "\n" + browser.pageTextForCapture())) {
                 String done = "\u2705 Done! Saved & verified " + spec.name + " keys/URLs.";
                 browser.setPilotBanner(done, 0xFF34C759);
-                speak(done);
+                calculateWhatsNext(spec.id, "finished capturing keys");
                 return done;
             }
 
@@ -215,7 +328,7 @@ final class AutonomousBrowserRunner {
             if (!"NONE".equals(cp)) {
                 String msg = "Paused: Please enter your password or 2FA code, then tap YOU DO IT \u2014 I'll finish generating the keys! (" + cp + ")";
                 browser.setPilotBanner(msg, 0xFFF59E0B);
-                speak("Paused. Please enter your password or verification code on the page. I'll continue automatically when the dashboard loads.");
+                calculateWhatsNext(spec == null ? lastProvider : spec.id, "paused for " + cp);
                 boolean cleared = false;
                 for (int w = 0; w < 150 && !stopRequested; w++) {
                     Thread.sleep(2000);
@@ -281,7 +394,7 @@ final class AutonomousBrowserRunner {
                     boolean saved = spec != null && autoFetch.captureIfFound(spec.id, browser.currentUrl() + "\n" + browser.pageTextForCapture());
                     String msg = saved ? "\u2705 Done! Saved & verified " + spec.name + "." : "\u2705 Auto-Pilot finished: " + reason;
                     browser.setPilotBanner(msg, 0xFF34C759);
-                    speak(msg);
+                    calculateWhatsNext(spec == null ? lastProvider : spec.id, "finished");
                     return msg;
                 }
                 default:
@@ -290,6 +403,7 @@ final class AutonomousBrowserRunner {
         }
         String end = stopRequested ? "Auto-Pilot stopped." : "Auto-Pilot reached its step limit. Tap Scan Page Now & Save Keys if the key is visible, or tap YOU DO IT to continue.";
         browser.setPilotBanner(end, 0xFFF59E0B);
+        if (!stopRequested) calculateWhatsNext(lastProvider, "step limit reached");
         return end;
     }
 

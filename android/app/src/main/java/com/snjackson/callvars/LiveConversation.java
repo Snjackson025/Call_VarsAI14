@@ -333,7 +333,7 @@ final class LiveConversation {
         aiVoice = "";
         if (!ttsReady) { pendingVoice = voiceName; return; }
         tts.setSpeechRate(rate);
-        if (voiceName == null || voiceName.isEmpty()) return;
+        if (voiceName == null || voiceName.isEmpty()) { MaleVoice.apply(tts); return; } // v4.9.5: default phone voice is male
         int dot = voiceName.indexOf(" · ");
         if (dot >= 0) voiceName = voiceName.substring(dot + 3);
         try {

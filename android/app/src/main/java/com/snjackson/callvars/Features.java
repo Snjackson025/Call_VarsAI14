@@ -49,6 +49,8 @@ final class Features {
         boolean talkNow();
         /** 3.9: stop her talking now. */
         void hush();
+        /** v4.9.5: post a CallVars text message into the main chat transcript (saved in History). */
+        void postChatMessage(String who, String text);
         /** 4.0 History: put a past conversation back on screen and in her memory. */
         void resumeConversation(long id, String title, java.util.List<String[]> lines);
         /** 3.9: attach pictures (data: URLs) and ask her about them; she answers out loud. */
@@ -170,6 +172,7 @@ final class Features {
             @Override public boolean configured() { return host.ai().configured(); }
         });
         autoFetch.runner = autopilot;
+        autopilot.chatPoster = text -> host.postChatMessage(a.getSharedPreferences("callvars", Activity.MODE_PRIVATE).getString("name", "CallVars"), text);
         nav = new AppNavigator(a, this, host);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }

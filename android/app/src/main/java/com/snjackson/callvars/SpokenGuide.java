@@ -59,9 +59,9 @@ final class SpokenGuide {
         if (shared == null) {
             shared = new TextToSpeech(a.getApplicationContext(), s -> {
                 sharedReady = s == TextToSpeech.SUCCESS;
-                if (sharedReady) { shared.setSpeechRate(rate()); shared.speak(text, TextToSpeech.QUEUE_FLUSH, null, "say"); }
+                if (sharedReady) { MaleVoice.apply(shared); shared.setSpeechRate(rate()); shared.speak(text, TextToSpeech.QUEUE_FLUSH, null, "say"); }
             });
-        } else if (sharedReady) { shared.setSpeechRate(rate()); shared.speak(text, TextToSpeech.QUEUE_FLUSH, null, "say"); }
+        } else if (sharedReady) { MaleVoice.apply(shared); shared.setSpeechRate(rate()); shared.speak(text, TextToSpeech.QUEUE_FLUSH, null, "say"); }
     }
 
     static void hush() { if (shared != null && sharedReady) shared.stop(); }
