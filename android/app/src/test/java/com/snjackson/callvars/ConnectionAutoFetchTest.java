@@ -93,6 +93,44 @@ public class ConnectionAutoFetchTest {
         assertEquals(uuid, ConnectionAutoFetch.extract("vapi", "Private Key " + uuid).get(RealBusinessConnectors.K_VAPI_KEY));
     }
 
+    @Test public void extractsSalesforceMyDomainUrls() {
+        assertEquals("https://acme-dev-ed.develop.my.salesforce.com",
+                ConnectionAutoFetch.extractUrls("Lightning https://acme-dev-ed.develop.my.salesforce.com/lightning/setup/home").get(ConnectionAutoFetch.SF_DOMAIN));
+        assertEquals("https://acme.my.salesforce.com",
+                ConnectionAutoFetch.extract("salesforce", "https://acme.my.salesforce.com/").get(ConnectionAutoFetch.SF_DOMAIN));
+        assertFalse(ConnectionAutoFetch.extractUrls("https://login.salesforce.com/").containsKey(ConnectionAutoFetch.SF_DOMAIN));
+    }
+
+    @Test public void extractsWebhookUrls() {
+        assertEquals("https://hooks.zapier.com/hooks/catch/123/abc/",
+                ConnectionAutoFetch.extractUrls("POST to https://hooks.zapier.com/hooks/catch/123/abc/").get(RealBusinessConnectors.K_WEBHOOK_URL));
+        assertEquals("https://hooks.slack.com/services/T000/B000/XXXX",
+                ConnectionAutoFetch.extract("webhook", "https://hooks.slack.com/services/T000/B000/XXXX").get(RealBusinessConnectors.K_WEBHOOK_URL));
+        assertEquals("https://discord.com/api/webhooks/1/abc",
+                ConnectionAutoFetch.extractUrls("https://discord.com/api/webhooks/1/abc").get(RealBusinessConnectors.K_WEBHOOK_URL));
+        assertEquals("https://example.com/my-webhook/endpoint",
+                ConnectionAutoFetch.extractUrls("https://example.com/my-webhook/endpoint").get(RealBusinessConnectors.K_WEBHOOK_URL));
+    }
+
+    @Test public void extractsRtmpsStreamUrls() {
+        Map<String, String> m = ConnectionAutoFetch.extractUrls("Server URL: rtmps://live.example-kick.test:443/app/");
+        assertEquals("rtmps://live.example-kick.test:443/app/", m.get("live_url_kick"));
+        assertEquals("rtmp://a.rtmp.youtube.com/live2", ConnectionAutoFetch.extractUrls("rtmp://a.rtmp.youtube.com/live2").get("live_url_youtube"));
+        assertEquals("custom", ConnectionAutoFetch.streamPlatformFor("rtmp://live.restream.io/live"));
+    }
+
+    @Test public void extractsCloudinaryGithubAndApiBaseUrls() {
+        Map<String, String> c = ConnectionAutoFetch.extractUrls("CLOUDINARY_URL=cloudinary://123456789012345:SAMPLESECRET@samplecloud");
+        assertEquals("cloudinary://123456789012345:SAMPLESECRET@samplecloud", c.get(ConnectionAutoFetch.CLOUDINARY_URL));
+        assertEquals("samplecloud", c.get(RealBusinessConnectors.K_CLOUDINARY_CLOUD));
+        assertEquals("https://github.com/example-owner/example-repo",
+                ConnectionAutoFetch.extract("github", "https://github.com/example-owner/example-repo/releases").get(ConnectionAutoFetch.GITHUB_REPO_URL));
+        assertFalse(ConnectionAutoFetch.extractUrls("https://github.com/settings/tokens").containsKey(ConnectionAutoFetch.GITHUB_REPO_URL));
+        assertEquals("https://openrouter.ai/api/v1",
+                ConnectionAutoFetch.extractUrls("base URL https://openrouter.ai/api/v1").get(ConnectionAutoFetch.API_BASE_URL));
+        assertEquals("sandbox", ConnectionAutoFetch.extract("plaid", "host sandbox.plaid.com").get(RealBusinessConnectors.K_PLAID_ENV));
+    }
+
     @Test public void maskNeverShowsFullKey() {
         String v = "sk_test_SAMPLEONLY0000000001";
         String masked = ConnectionAutoFetch.mask(v);

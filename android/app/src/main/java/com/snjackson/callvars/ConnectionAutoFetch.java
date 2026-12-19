@@ -38,6 +38,9 @@ final class ConnectionAutoFetch {
     static final String SF_DOMAIN = "biz_salesforce_domain_url";
     static final String SF_CONSUMER_KEY = "biz_salesforce_consumer_key";
     static final String SF_CONSUMER_SECRET = "biz_salesforce_consumer_secret";
+    static final String GITHUB_REPO_URL = "biz_github_repo_url";
+    static final String API_BASE_URL = "api_custom_base_url";
+    static final String CLOUDINARY_URL = "biz_cloudinary_url";
 
     static final List<ProviderFetchSpec> SPECS = Collections.unmodifiableList(Arrays.asList(
             new ProviderFetchSpec("plaid", "Plaid Banking", "https://dashboard.plaid.com/developers/keys",
@@ -202,7 +205,7 @@ final class ConnectionAutoFetch {
                 break;
             }
             case "salesforce": {
-                String domain = first(text, "(https://[A-Za-z0-9.-]+\\.(?:my\\.)?salesforce\\.com)", 1);
+                String domain = first(text, "(https://[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.my\\.salesforce\\.com)", 1);
                 if (domain != null) out.put(SF_DOMAIN, domain);
                 String ck = first(text, "(?i)consumer[ _-]?key[^A-Za-z0-9]{0,40}([A-Za-z0-9._]{40,})", 1);
                 if (ck != null) out.put(SF_CONSUMER_KEY, ck);
@@ -211,14 +214,77 @@ final class ConnectionAutoFetch {
                 break;
             }
             case "webhook": {
-                String hook = first(text, "(https://(?:hooks\\.zapier\\.com|hook\\.[a-z0-9.]*make\\.com|[A-Za-z0-9.-]*n8n[A-Za-z0-9.-]*)/[^\\s\"'<>]+)", 1);
+                String hook = firstWebhook(text);
                 if (hook != null) out.put(RealBusinessConnectors.K_WEBHOOK_URL, hook);
                 break;
             }
             default:
                 break;
         }
+        // v4.9.2: also auto-detect URLs (Salesforce My Domain, webhooks, API base URLs, RTMP(S), GitHub repos, Cloudinary).
+        for (Map.Entry<String, String> e : extractUrls(text).entrySet()) {
+            if (!out.containsKey(e.getKey())) out.put(e.getKey(), e.getValue());
+            else if (spec.id.equals("salesforce") && e.getKey().equals(SF_DOMAIN)) out.put(e.getKey(), e.getValue());
+        }
+        if (spec.id.equals("plaid")) {
+            String low = text.toLowerCase(Locale.ROOT);
+            if (low.contains("sandbox.plaid.com")) out.put(RealBusinessConnectors.K_PLAID_ENV, "sandbox");
+            else if (low.contains("production.plaid.com")) out.put(RealBusinessConnectors.K_PLAID_ENV, "production");
+        }
         return out;
+    }
+
+    static String firstWebhook(String text) {
+        String hook = first(text, "(https://(?:hooks\\.zapier\\.com|hook\\.[a-z0-9.-]*make\\.com|[A-Za-z0-9.-]*n8n[A-Za-z0-9.-]*|hooks\\.slack\\.com|(?:discord|discordapp)\\.com/api/webhooks)/[^\\s\"'<>)]+)", 1);
+        if (hook == null) hook = first(text, "(?i)(https://[^\\s\"'<>)]*webhook[^\\s\"'<>)]*)", 1);
+        return hook;
+    }
+
+    /** Detects provider URLs in page text, the current page URL, or clipboard text. */
+    static Map<String, String> extractUrls(String text) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (text == null || text.isEmpty()) return out;
+        String sf = first(text, "(https://[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.my\\.salesforce\\.com)", 1);
+        if (sf == null) sf = first(text, "(https://[A-Za-z0-9-]+\\.(?:lightning\\.force|salesforce)\\.com)", 1);
+        if (sf != null && !sf.contains("//login.salesforce.com") && !sf.contains("//www.salesforce.com") && !sf.contains("//help.salesforce.com")) out.put(SF_DOMAIN, sf);
+        String hook = firstWebhook(text);
+        if (hook != null) out.put(RealBusinessConnectors.K_WEBHOOK_URL, hook);
+        String rtmp = first(text, "\\b(rtmps?://[^\\s\"'<>]+)", 1);
+        if (rtmp != null) {
+            while (rtmp.endsWith(".") || rtmp.endsWith(",") || rtmp.endsWith(")")) rtmp = rtmp.substring(0, rtmp.length() - 1);
+            out.put("live_url_" + streamPlatformFor(rtmp), rtmp);
+        }
+        String gh = first(text, "(https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)", 1);
+        if (gh != null) {
+            String owner = gh.substring("https://github.com/".length()).split("/")[0].toLowerCase(Locale.ROOT);
+            if (!Arrays.asList("settings", "orgs", "login", "features", "marketplace", "apps", "notifications").contains(owner)) {
+                if (gh.endsWith(".git")) gh = gh.substring(0, gh.length() - 4);
+                out.put(GITHUB_REPO_URL, gh);
+            }
+        }
+        String cl = first(text, "(cloudinary://[^\\s:@/]+:[^\\s@/]+@[A-Za-z0-9_-]+)", 1);
+        if (cl != null) {
+            out.put(CLOUDINARY_URL, cl);
+            out.put(RealBusinessConnectors.K_CLOUDINARY_CLOUD, cl.substring(cl.lastIndexOf('@') + 1));
+        }
+        String base = first(text, "(https://(?:openrouter\\.ai/api/v1|api\\.openai\\.com/v1|api\\.groq\\.com/openai/v1|api\\.x\\.ai/v1|api\\.deepseek\\.com(?:/v1)?|generativelanguage\\.googleapis\\.com/v1beta/openai|[A-Za-z0-9.-]+/v1))(?![A-Za-z0-9])", 1);
+        if (base != null && !base.contains("github.com")) out.put(API_BASE_URL, base);
+        return out;
+    }
+
+    static String streamPlatformFor(String rtmp) {
+        String h = rtmp.toLowerCase(Locale.ROOT);
+        if (h.contains("youtube")) return "youtube";
+        if (h.contains("twitch")) return "twitch";
+        if (h.contains("tiktok")) return "tiktok";
+        if (h.contains("kick")) return "kick";
+        if (h.contains("facebook")) return "facebook";
+        if (h.contains("instagram")) return "instagram";
+        return "custom";
+    }
+
+    static boolean isUrlKey(String k) {
+        return k.endsWith("_url") || k.startsWith("live_url_") || k.equals(SF_DOMAIN);
     }
 
     static String mask(String v) {
@@ -261,7 +327,7 @@ final class ConnectionAutoFetch {
         }
         synchronized (sessionFound) { sessionFound.clear(); }
         activeProvider = spec.id;
-        browser.setAutoFetch(spec.id, spec.name, this::scanNow, this::captureClipboard);
+        browser.setAutoFetch(spec.id, spec.name, this::scanNow, this::captureClipboard, this::useCurrentPageUrl);
         String snap = browser.open(spec.url);
         scheduleScan(2500);
         return "AUTO_FETCH_STARTED: " + spec.name + " dashboard opened in the Browser Agent at [" + spec.name + " keys](" + spec.url + "). "
@@ -286,13 +352,26 @@ final class ConnectionAutoFetch {
         scanning = true;
         new Thread(() -> {
             try {
-                String text = browser.pageTextForCapture();
+                String text = browser.currentUrl() + "\n" + browser.pageTextForCapture();
                 Map<String, String> found = extract(provider, text);
                 if (!found.isEmpty()) applyFound(provider, found, manual);
                 else if (manual) toast("No " + find(provider).name + " key found on this page yet. Sign in, reveal/copy the key, then scan again.");
             } finally {
                 scanning = false;
             }
+        }).start();
+    }
+
+    /** 1-Tap "Use Current Page URL": captures URLs from the active browser address (plus page text). */
+    void useCurrentPageUrl() {
+        final String provider = activeProvider;
+        if (provider.isEmpty()) return;
+        new Thread(() -> {
+            String cur = browser.currentUrl();
+            Map<String, String> found = extract(provider, cur == null ? "" : cur);
+            if (found.isEmpty()) found = extract(provider, (cur == null ? "" : cur) + "\n" + browser.pageTextForCapture());
+            if (found.isEmpty()) toast("No matching URL or key on the current page" + (cur == null || cur.isEmpty() ? "" : " (" + cur + ")") + ". Open the provider dashboard, webhook, or My Domain page first.");
+            else applyFound(provider, found, true);
         }).start();
     }
 
@@ -337,11 +416,11 @@ final class ConnectionAutoFetch {
                     biz.creds().put(k, v);
                 }
                 sessionFound.put(k, v);
-                newly.add(label(k) + " " + ("mail_host".equals(k) || k.endsWith("_env") ? "= " + v : mask(v)));
+                newly.add(label(k) + " " + ("mail_host".equals(k) || k.endsWith("_env") || (isUrlKey(k) && !CLOUDINARY_URL.equals(k)) ? "= " + v : mask(v)));
             }
         }
         if (newly.isEmpty()) {
-            if (manual) toast("Keys already captured and saved.");
+            if (manual) toast("Keys and URLs already captured and saved.");
             return;
         }
         String test = liveTest(provider);

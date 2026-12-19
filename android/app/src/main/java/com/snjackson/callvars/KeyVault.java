@@ -616,6 +616,9 @@ final class KeyVault {
             {"SALESFORCE_DOMAIN_URL", "s:biz_salesforce_domain_url"},
             {"SALESFORCE_CONSUMER_KEY", "s:biz_salesforce_consumer_key"},
             {"SALESFORCE_CONSUMER_SECRET", "s:biz_salesforce_consumer_secret"},
+            {"GITHUB_REPO_URL", "s:biz_github_repo_url"},
+            {"CLOUDINARY_URL", "s:biz_cloudinary_url"},
+            {"CUSTOM_API_BASE_URL", "s:api_custom_base_url"},
     };
     private static final String[] STREAM_IDS = {"tiktok", "instagram", "facebook", "x", "youtube", "twitch", "kick", "tagged", "custom"};
 

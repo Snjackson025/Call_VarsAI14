@@ -60,10 +60,11 @@ final class AgentBrowser {
     private Button tokenBarBtn;
     private volatile String captureKind = "hubspot"; // hubspot | stream | apikey | autofetch
     private volatile String autoFetchName = "";
-    private Runnable autoFetchScan, autoFetchClip;
+    private Runnable autoFetchScan, autoFetchClip, autoFetchPageUrl;
     private LinearLayout autoFetchBar;
 
-    void setAutoFetch(String providerId, String providerName, Runnable scan, Runnable clip) {
+    void setAutoFetch(String providerId, String providerName, Runnable scan, Runnable clip, Runnable pageUrl) {
+        autoFetchPageUrl = pageUrl;
         captureKind = "autofetch";
         captureId = providerId == null ? "" : providerId;
         autoFetchName = providerName == null ? "provider" : providerName;
@@ -551,6 +552,7 @@ final class AgentBrowser {
         autoFetchBar.setBackgroundColor(0xFF111827);
         autoFetchBar.addView(Ui.pill(a, "\uD83E\uDD16 Scan Page Now & Save Keys", 0xFF34C759, v -> { if (autoFetchScan != null) autoFetchScan.run(); }));
         autoFetchBar.addView(Ui.pill(a, "\uD83D\uDCCB Capture from Clipboard", 0xFF5856D6, v -> { if (autoFetchClip != null) autoFetchClip.run(); }));
+        autoFetchBar.addView(Ui.pill(a, "\uD83D\uDD17 Use Current Page URL", 0xFF2D7FF9, v -> { if (autoFetchPageUrl != null) autoFetchPageUrl.run(); }));
         autoFetchBar.setVisibility(View.GONE);
         root.addView(autoFetchBar);
         dlg.setContentView(root);
