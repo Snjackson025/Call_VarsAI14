@@ -114,6 +114,8 @@ final class Features {
     final ActionApproval approval;
     final AgentBrowser agentBrowser;
     final SwarmCommander commander;
+    final LiveStreamWizard streamWizard;
+    final ApiHub apiHub;
 
     Features(Activity a, Host host) {
         this.a = a;
@@ -154,6 +156,11 @@ final class Features {
         swarm.approval = approval;
         commander = new SwarmCommander(agentBrowser, swarm.biz(), approval);
         swarm.hubspotSetupLauncher = () -> new Thread(() -> commander.execute("Set up HubSpot developer account and connect CRM", "hubspot_dev_setup", "https://developers.hubspot.com/get-started")).start();
+        streamWizard = new LiveStreamWizard(a, prefs, agentBrowser);
+        liveStudio.streamWizardLauncher = streamWizard::showWizardDialog;
+        apiHub = new ApiHub(a, host, swarm.biz());
+        swarm.apiHub = apiHub;
+        swarm.agentBrowser = agentBrowser;
         nav = new AppNavigator(a, this, host);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
@@ -374,6 +381,29 @@ final class Features {
                         "action", str("Short title of the action"),
                         "details", str("Exact details of what you will do once approved")),
                 "action"));
+        t.put(fn("check_livestream_readiness",
+                "Run preflight readiness checks for one or all 9 Live Studio platforms (TikTok, Instagram, Facebook, X, YouTube, Twitch, Kick, Tagged, Custom/Restream), auto-filling default RTMP server URLs and checking permissions & stream keys.",
+                props("platform", str("Optional platform name (e.g. tiktok, youtube, twitch, facebook, instagram, x, kick, custom) or empty for all 9")),
+                (String[]) null));
+        t.put(fn("setup_livestream",
+                "Auto-configure a Live Studio platform (sets orientation, default RTMP URL, saves RTMP URL & Stream Key encrypted, enables it) and optionally opens the platform's official producer page in Agent Browser with a 1-tap Save Stream Key bar.",
+                props("platform", str("Platform: tiktok, instagram, facebook, x, youtube, twitch, kick, tagged, or custom"),
+                        "server_url", str("Optional RTMP/RTMPS server URL"),
+                        "stream_key", str("Optional stream key"),
+                        "open_setup_page", bool("true to open the official producer page in Agent Browser if stream key is missing")),
+                "platform"));
+        t.put(fn("discover_apis",
+                "Recommend matching APIs from the built-in 34-provider API Hub (OpenRouter, LiteLLM, OpenAI, Anthropic, Gemini, xAI, Groq, Together, Fireworks, DeepSeek, Mistral, Perplexity, HuggingFace, Replicate, Fal.ai, Runway, Luma, HeyGen, ElevenLabs, RapidAPI, API Mart, Cloudinary, Stripe, Plaid, Mercury, HubSpot, Twilio, Vapi, Resend, SendGrid, GitHub, Zapier, Make, n8n) with live connection status and clickable [Get API Key](url) hyperlinks.",
+                props("need", str("What the user wants to build or integrate, e.g. 'ai video', 'llm gateway', 'dev prompting lite', 'api mart', 'checking', or empty for all")),
+                (String[]) null));
+        t.put(fn("setup_api_provider",
+                "Save an API key/base URL for any of the 34 API Hub providers, optionally activate an OpenAI-compatible provider as the live LLM gateway, test it live, OR open its official key-generator URL in Agent Browser with a 1-tap Save API Key bar.",
+                props("provider_id", str("Provider ID, e.g. openrouter, litellm, apimart, fal, runway, luma, heygen, elevenlabs, rapidapi, xai, groq, stripe, hubspot"),
+                        "api_key", str("Optional API key to save encrypted"),
+                        "base_url", str("Optional custom base URL for LiteLLM / API Mart"),
+                        "set_active_llm", bool("true to switch CallVars' active LLM gateway to this provider immediately"),
+                        "open_key_page", bool("true to open the provider's official Get API Key URL in Agent Browser")),
+                "provider_id"));
         t.put(fn("camera_control",
                 "Control the real Bidirectional Camera (Front + Back dual view, Back, Front, Flip/Swap, Capture Both for AI vision, or Stop).",
                 props("mode", str("bidirectional, front, back, flip, capture_both, or stop"),
@@ -462,6 +492,17 @@ final class Features {
                         a.optString("details", ""));
                 return ok ? "PERMISSION_GRANTED: Proceed and execute immediately." : "PERMISSION_DENIED: User declined this action.";
             }
+            case "check_livestream_readiness":
+                return streamWizard.checkReadiness(a.optString("platform", ""));
+            case "setup_livestream":
+                return streamWizard.setupStream(a.optString("platform", ""), a.optString("server_url", ""),
+                        a.optString("stream_key", ""), a.optBoolean("open_setup_page", true));
+            case "discover_apis":
+                return apiHub.discoverFormatted(a.optString("need", ""));
+            case "setup_api_provider":
+                return apiHub.setupProvider(a.optString("provider_id", ""), a.optString("api_key", ""),
+                        a.optString("base_url", ""), a.optBoolean("set_active_llm", false),
+                        a.optBoolean("open_key_page", false), agentBrowser);
             case "camera_control": {
                 String m = a.optString("mode", "bidirectional").trim().toLowerCase(java.util.Locale.ROOT);
                 if ("flip".equals(m) || "swap".equals(m)) {
@@ -630,6 +671,9 @@ final class Features {
                 + "You are the Swarm Commander and Autonomous Browser Agent: drive websites live with browser_open / browser_inspect / browser_click / browser_type / browser_scroll / browser_back, "
                 + "lead specialist bots with command_swarm(goal), and for any sensitive/external action pop the 1-tap permission card (request_permission) and execute immediately once approved. "
                 + "Before claiming any limitation, call inspect_app_state() to audit your own wired tools and pick the smartest route automatically (e.g. drive the website via AgentBrowser or call run_real_webhook when no dedicated API exists); if a genuine native code gap exists, name the exact missing class/connector instead of giving a generic refusal. ");
+        sb.append(" API HUB, LIVE STREAM WIZARD & HYPERLINK RULE: You know all 34 built-in APIs & LLM/Video gateways (discover_apis, setup_api_provider) "
+                + "and can auto-configure all 9 Live Studio platforms (check_livestream_readiness, setup_livestream). "
+                + "Whenever sharing ANY URL or setup link, ALWAYS format it as a clickable Markdown hyperlink [Clear Label](https://...) so the user can tap it directly into the Agent Browser. ");
         sb.append(" STRICT NAVIGATION & CAMERA RULE: You can directly navigate ANY screen in CallVars using navigate_app(screen) "
                 + "and see live app state with inspect_app_state(). NEVER tell the user 'tap three dots', 'go look in Settings', or "
                 + "'open the menu' when you can navigate there yourself — ALWAYS call navigate_app immediately! "

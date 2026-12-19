@@ -4,6 +4,8 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -54,6 +56,12 @@ final class AgentBrowser {
     private TextView bannerText;
     private LinearLayout bannerRow;
     private LinearLayout tokenBar;
+    private TextView tokenBarLabel;
+    private Button tokenBarBtn;
+    private volatile String captureKind = "hubspot"; // hubspot | stream | apikey
+    private volatile String captureId = "";
+    private volatile String captureName = "";
+    private volatile String captureExtra = "";
     private Button pauseResumeBtn;
     private Button uaBtn;
 
@@ -73,6 +81,20 @@ final class AgentBrowser {
     boolean isOpen() { return dlg != null && dlg.isShowing(); }
     boolean isUserPaused() { return userPaused; }
     String currentUrl() { return currentUrl; }
+
+    void setStreamCaptureContext(String platformId, String platformName, String defaultUrl) {
+        captureKind = "stream";
+        captureId = platformId == null ? "" : platformId;
+        captureName = platformName == null ? "Live Stream" : platformName;
+        captureExtra = defaultUrl == null ? "" : defaultUrl;
+    }
+
+    void setApiKeyCaptureContext(String providerId, String providerName, String storeKey) {
+        captureKind = "apikey";
+        captureId = providerId == null ? "" : providerId;
+        captureName = providerName == null ? "API Key" : providerName;
+        captureExtra = storeKey == null ? "" : storeKey;
+    }
 
     // ---------- Pure JVM-testable helpers & JS builders ----------
 
@@ -411,12 +433,18 @@ final class AgentBrowser {
             web.getSettings().setUserAgentString(desktopMode ? DESKTOP_UA : null);
             web.reload();
         });
-        Button closeBtn = Ui.pill(a, "\u2715", 0xFFFF3B30, v -> dlg.dismiss());
+        Button extBtn = Ui.pill(a, "🌐", 0xFF2D7FF9, v -> {
+            if (currentUrl != null && !currentUrl.isEmpty()) {
+                try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))); } catch (Exception ignored) { }
+            }
+        });
+        Button closeBtn = Ui.pill(a, "✕", 0xFFFF3B30, v -> dlg.dismiss());
 
         nav.addView(backBtn);
         nav.addView(reloadBtn);
         nav.addView(urlBox, new LinearLayout.LayoutParams(0, -2, 1f));
         nav.addView(uaBtn);
+        nav.addView(extBtn);
         nav.addView(closeBtn);
         root.addView(nav);
 
@@ -427,10 +455,11 @@ final class AgentBrowser {
         tokenBar.setPadding(Ui.dp(a, 10), Ui.dp(a, 6), Ui.dp(a, 10), Ui.dp(a, 6));
         tokenBar.setBackgroundColor(0xFFFFF7ED);
         tokenBar.setVisibility(View.GONE);
-        TextView hLabel = Ui.label(a, "\uD83D\uDD11 HubSpot Setup: got your Private App Token?", 12, 0xFF9A3412);
-        hLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        tokenBar.addView(hLabel, new LinearLayout.LayoutParams(0, -2, 1f));
-        tokenBar.addView(Ui.pill(a, "Save Token & Test CRM", 0xFFFF7A59, v -> promptSaveHubSpotToken()));
+        tokenBarLabel = Ui.label(a, "🔑 HubSpot Setup: got your Private App Token?", 12, 0xFF9A3412);
+        tokenBarLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        tokenBar.addView(tokenBarLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        tokenBarBtn = Ui.pill(a, "Save Token & Test CRM", 0xFFFF7A59, v -> handleTokenBarClick());
+        tokenBar.addView(tokenBarBtn);
         root.addView(tokenBar);
 
         progress = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
@@ -484,7 +513,72 @@ final class AgentBrowser {
     private void updateTokenBarVisibility(String url) {
         if (tokenBar == null) return;
         boolean hs = url != null && url.toLowerCase(Locale.ROOT).contains("hubspot");
-        tokenBar.setVisibility(hs ? View.VISIBLE : View.GONE);
+        if (hs) {
+            captureKind = "hubspot";
+            if (tokenBarLabel != null) tokenBarLabel.setText("🔑 HubSpot Setup: got your Private App Token?");
+            if (tokenBarBtn != null) tokenBarBtn.setText("Save Token & Test CRM");
+            tokenBar.setVisibility(View.VISIBLE);
+        } else if ("stream".equals(captureKind) && !captureId.isEmpty()) {
+            if (tokenBarLabel != null) tokenBarLabel.setText("📡 " + captureName + ": ready to save Stream URL & Key?");
+            if (tokenBarBtn != null) tokenBarBtn.setText("Save Stream Key");
+            tokenBar.setVisibility(View.VISIBLE);
+        } else if ("apikey".equals(captureKind) && !captureId.isEmpty()) {
+            if (tokenBarLabel != null) tokenBarLabel.setText("🔑 " + captureName + ": copied your API key?");
+            if (tokenBarBtn != null) tokenBarBtn.setText("Save API Key");
+            tokenBar.setVisibility(View.VISIBLE);
+        } else {
+            tokenBar.setVisibility(View.GONE);
+        }
+    }
+
+    private void handleTokenBarClick() {
+        if ("stream".equals(captureKind) && !captureId.isEmpty()) {
+            LinearLayout form = new LinearLayout(a);
+            form.setOrientation(LinearLayout.VERTICAL);
+            form.setPadding(Ui.dp(a, 18), Ui.dp(a, 12), Ui.dp(a, 18), Ui.dp(a, 8));
+            EditText urlEd = Ui.field(form, "RTMP(S) Server URL", captureExtra, false);
+            EditText keyEd = Ui.field(form, "Stream Key", "", true);
+            new AlertDialog.Builder(a)
+                    .setTitle("Save " + captureName + " Stream Key")
+                    .setView(form)
+                    .setPositiveButton("Save & Enable", (d, w) -> {
+                        StudioDestinations sd = new StudioDestinations(a, a.getSharedPreferences("callvars", Activity.MODE_PRIVATE));
+                        StudioDestinations.Preset p = StudioDestinations.preset(captureId);
+                        if (p != null) {
+                            StudioDestinations.Dest dest = sd.load(p);
+                            String u = urlEd.getText().toString().trim();
+                            if (!u.isEmpty()) dest.url = u;
+                            dest.key = keyEd.getText().toString().trim();
+                            dest.enabled = true;
+                            sd.save(dest);
+                            Toast.makeText(a, "✅ Saved & enabled " + captureName + " stream!", Toast.LENGTH_LONG).show();
+                        }
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+        if ("apikey".equals(captureKind) && !captureExtra.isEmpty()) {
+            EditText keyEd = new EditText(a);
+            keyEd.setHint("Paste " + captureName + " API key");
+            new AlertDialog.Builder(a)
+                    .setTitle("Save " + captureName + " API Key")
+                    .setView(keyEd)
+                    .setPositiveButton("Save Encrypted", (d, w) -> {
+                        String k = keyEd.getText().toString().trim();
+                        if (k.isEmpty()) return;
+                        if (Secrets.OPENAI_KEY.equals(captureExtra) || Secrets.GEMINI_KEY.equals(captureExtra)) {
+                            Secrets.put(a, captureExtra, k);
+                        } else {
+                            biz.creds().put(captureExtra, k);
+                        }
+                        Toast.makeText(a, "✅ Saved encrypted key for " + captureName + "!", Toast.LENGTH_LONG).show();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+        promptSaveHubSpotToken();
     }
 
     private void promptSaveHubSpotToken() {

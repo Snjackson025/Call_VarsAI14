@@ -70,6 +70,7 @@ final class LiveStudio implements LiveChat.Listener {
     private final ScreenShare screenShare;
     private final java.util.function.Consumer<String> opener;
     final StudioDestinations dests;
+    Runnable streamWizardLauncher;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private final StudioVideo video = new StudioVideo();

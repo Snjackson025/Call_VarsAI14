@@ -629,7 +629,7 @@ final class KeyVault {
         String low = n.toLowerCase(Locale.ROOT);
         if (low.startsWith(INTERNAL) || low.isEmpty() || !low.matches("[a-z0-9_.]+")) return null;
         if (SecureStore.get(c).contains(low) || low.startsWith("live_") || low.startsWith("store_") || low.startsWith("cam_")
-                || low.startsWith("ssh_") || low.equals("replicate_token") || low.equals("hf_token") || low.startsWith("wyze_") || low.startsWith("biz_"))
+                || low.startsWith("ssh_") || low.equals("replicate_token") || low.equals("hf_token") || low.startsWith("wyze_") || low.startsWith("biz_") || low.startsWith("api_"))
             return new String[]{low, "s"};
         if (plain(c).contains(low) || isSecretName(low)) return new String[]{low, "p"};
         return null;

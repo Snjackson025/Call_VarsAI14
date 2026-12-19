@@ -42,7 +42,10 @@ final class WebHub {
     }
 
     /** Opens a link in the in-app browser (main thread safe). */
-    void openBrowser(String url) { a.runOnUiThread(() -> browser.open(url)); }
+    void openBrowser(String url) {
+        if (agentBrowser != null) { new Thread(() -> agentBrowser.open(url)).start(); return; }
+        a.runOnUiThread(() -> browser.open(url));
+    }
 
     // ---------- AI tools (simple schemas so they work on OpenAI and Gemini alike) ----------
 

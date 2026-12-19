@@ -51,6 +51,8 @@ final class SwarmHub {
     private final RealBusinessUi bizUi;
     ActionApproval approval;
     Runnable hubspotSetupLauncher;
+    ApiHub apiHub;
+    AgentBrowser agentBrowser;
 
     private Dialog pageDlg;
     private LinearLayout tabBar;
@@ -120,7 +122,7 @@ final class SwarmHub {
     private void renderTabBar() {
         if (tabBar == null) return;
         tabBar.removeAllViews();
-        String[] labels = {"🔌 Connections", "👥 Real CRM", "📞 Dialer & AI", "⚡ Flows & Files", "🤖 Swarm"};
+        String[] labels = {"🔌 Connections", "🔑 API Hub (34+)", "👥 Real CRM", "📞 Dialer & AI", "⚡ Flows & Files", "🤖 Swarm"};
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
             boolean sel = (idx == activeTab);
@@ -145,12 +147,15 @@ final class SwarmHub {
                 bizUi.renderConnections(tabBody, hubspotSetupLauncher);
                 break;
             case 1:
-                bizUi.renderCrm(tabBody);
+                if (apiHub != null) apiHub.renderApiHubTab(tabBody, agentBrowser, this::refreshUi);
                 break;
             case 2:
-                bizUi.renderDialer(tabBody);
+                bizUi.renderCrm(tabBody);
                 break;
             case 3:
+                bizUi.renderDialer(tabBody);
+                break;
+            case 4:
                 bizUi.renderFlowsAndTransfers(tabBody, selectedRun);
                 break;
             default:
@@ -278,7 +283,7 @@ final class SwarmHub {
 
     private void refreshUi() {
         if (pageDlg == null || !pageDlg.isShowing()) return;
-        if (activeTab != 4) {
+        if (activeTab != 5) {
             renderTabBar();
             renderTabBody();
             return;
@@ -794,16 +799,20 @@ final class SwarmHub {
     String intercept(String heard) {
         if (heard == null) return null;
         String h = heard.toLowerCase(Locale.ROOT).trim();
-        if (h.matches(".*\\b(open|show)\\b.*\\b(crm|customers|contacts)\\b.*")) {
+        if (h.matches(".*\\b(open|show)\\b.*\\b(api hub|apis|api keys|llm gateway|openrouter|litellm)\\b.*")) {
             page(1);
+            return "Opening the 34-Provider API Hub & LLM Gateway.";
+        }
+        if (h.matches(".*\\b(open|show)\\b.*\\b(crm|customers|contacts)\\b.*")) {
+            page(2);
             return "Opening your Real CRM.";
         }
         if (h.matches(".*\\b(open|show)\\b.*\\b(dialer|answering|call log|calls)\\b.*")) {
-            page(2);
+            page(3);
             return "Opening the Real Dialer and AI Answering Service.";
         }
         if (h.matches(".*\\b(open|show)\\b.*\\b(download|downloads|upload|uploads|webhook|flow|flows)\\b.*")) {
-            page(3);
+            page(4);
             return "Opening Live Flows, Uploads, and Real Downloads.";
         }
         if (h.matches(".*\\b(open|show)\\b.*\\b(connections|connectors|bank|checking|plaid|mercury|stripe)\\b.*")) {
@@ -811,13 +820,13 @@ final class SwarmHub {
             return "Opening Real Business Connections.";
         }
         if (h.matches(".*\\b(open|show)\\b.*\\b(orchestrator|agent swarm|business swarm|business automation|swarm)\\b.*")) {
-            page(4);
+            page(5);
             return "Opening the Business Agent Swarm Orchestrator.";
         }
         if (h.matches(".*\\b(run|start|launch|execute|automate)\\b.*\\b(swarm|orchestrator|business automation|lead pipeline|weekly ops|invoice|campaign)\\b.*")) {
             SwarmModels.WorkflowTemplate tpl = SwarmModels.findTemplate(h);
             SwarmModels.SwarmRun r = launch(tpl != null ? tpl.id : SwarmModels.TEMPLATE_CUSTOM, heard);
-            page(4);
+            page(5);
             return "Started the Business Agent Swarm for " + r.title + ". Watch live progress in the Orchestrator.";
         }
         return null;

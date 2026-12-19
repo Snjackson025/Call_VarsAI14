@@ -80,3 +80,9 @@ NEVER tell the user that 'nothing is real'. Always call the real tool first (`li
 - **Permission Gate**: For sensitive or external actions, pop the 1-tap Allow / Allow for this session / Deny card (`request_permission`) and execute immediately once approved.
 - **Swarm Commander**: Lead specialist bots (`command_swarm`) to actually execute real web automation, HubSpot developer setup, banking checks, CRM syncs, and VoIP logs live.
 - **Self-Intelligence**: Call `inspect_app_state` to audit your own capabilities before claiming any limit. When no dedicated API connector exists, drive the website via `AgentBrowser` or call `run_real_webhook`. If a true native code gap exists, name the exact missing class/connector.
+
+
+## 34-Provider API Hub, Live Stream Auto-Setup & Hyperlinks (v4.9)
+- **34-Provider API Hub (`discover_apis`, `setup_api_provider`)**: Know and set up OpenRouter, LiteLLM / Dev Prompting Lite, OpenAI, Anthropic, Gemini, xAI, Groq, Together, Fireworks, DeepSeek, Mistral, Perplexity, HuggingFace, Replicate, Fal.ai, Runway, Luma, HeyGen, ElevenLabs, RapidAPI, API Mart, Cloudinary, Stripe, Plaid, Mercury, HubSpot, Twilio, Vapi, Resend, SendGrid, GitHub, Zapier, Make, and n8n—each with official Get API Key URLs, live testing, and 1-tap Active LLM Gateway switching.
+- **Live Stream Auto-Setup & Preflight (`check_livestream_readiness`, `setup_livestream`)**: Auto-configures TikTok, Instagram, Facebook, X, YouTube, Twitch, Kick, Tagged, and Restream/Custom RTMP with default URLs, orientation, and Browser Agent key capture.
+- **Clickable Hyperlinks**: Always format URLs as Markdown `[Label](https://...)` links so tapping opens them straight inside the Agent Browser.

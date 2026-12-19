@@ -18,12 +18,14 @@ final class AppNavigator {
             "settings",
             "key_vault",
             "orch_connections",
+            "api_hub",
             "orch_crm",
             "orch_dialer",
             "orch_flows",
             "orch_swarm",
             "bidirectional_camera",
             "live_studio",
+            "stream_wizard",
             "social_videos",
             "browser",
             "investigate",
@@ -82,6 +84,10 @@ final class AppNavigator {
             case "orch_connections": case "connections": case "connectors": case "bank": case "banking":
             case "checking": case "plaid": case "mercury": case "stripe": case "email": case "email_setup":
                 return "orch_connections";
+            case "api_hub": case "apis": case "llm_gateway": case "openrouter": case "litellm": case "apimart":
+                return "api_hub";
+            case "stream_wizard": case "setup_livestream": case "livestream_setup":
+                return "stream_wizard";
             case "orch_crm": case "crm": case "customers": case "contacts": case "leads":
                 return "orch_crm";
             case "orch_dialer": case "dialer": case "answering": case "ai_answering": case "voip":
@@ -176,17 +182,23 @@ final class AppNavigator {
                 case "orch_connections":
                     f.swarm.page(0);
                     break;
-                case "orch_crm":
+                case "api_hub":
                     f.swarm.page(1);
                     break;
-                case "orch_dialer":
+                case "orch_crm":
                     f.swarm.page(2);
                     break;
-                case "orch_flows":
+                case "orch_dialer":
                     f.swarm.page(3);
                     break;
-                case "orch_swarm":
+                case "orch_flows":
                     f.swarm.page(4);
+                    break;
+                case "orch_swarm":
+                    f.swarm.page(5);
+                    break;
+                case "stream_wizard":
+                    f.streamWizard.showWizardDialog();
                     break;
                 case "bidirectional_camera":
                     f.bidirCamera.open(BidirectionalCamera.parseMode(extra.isEmpty() ? "bidirectional" : extra));
@@ -297,6 +309,8 @@ final class AppNavigator {
         sb.append("  * Swarm Commander: command_swarm (leads Browser Agent, CRM Bot, Finance Bot, Dialer/Voice Bot, Ops Bot; includes HubSpot Developer Account setup)\n");
         sb.append("  * Permission Gate: request_permission (1-tap Allow / Allow for this session / Deny dialog)\n");
         sb.append("  * Direct Navigation: navigate_app across ").append(ALL_ROUTES.size()).append(" screens/tabs\n");
+        sb.append("  * 34-Provider API Hub & LLM/Video Gateways: discover_apis, setup_api_provider (OpenRouter, LiteLLM, OpenAI, Anthropic, Gemini, xAI, Groq, Together, Fireworks, DeepSeek, Mistral, Perplexity, HuggingFace, Replicate, Fal.ai, Runway, Luma, HeyGen, ElevenLabs, RapidAPI, API Mart, Cloudinary, Stripe, Plaid, Mercury, HubSpot, Twilio, Vapi, Resend, SendGrid, GitHub, Zapier, Make, n8n)\n");
+        sb.append("  * Live Stream Auto-Setup & Preflight Wizard: check_livestream_readiness, setup_livestream (all 9 platforms)\n");
         sb.append("  * Real Business APIs: Plaid, Mercury, Stripe, HubSpot CRM, Twilio VoIP/SMS, Vapi AI Answering, Resend/SendGrid Email, Multi-Step Webhooks, GitHub/Cloudinary/Multipart Upload, GitHub-auth Streaming Download\n");
         sb.append("  * Bidirectional Camera: camera_control (bidirectional front+back concurrent or alternating dual capture, front, back, flip, capture_both, stop)");
         return sb.toString();

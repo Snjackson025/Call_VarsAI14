@@ -48,6 +48,13 @@ final class ChatLinks {
     /** Where a tapped link goes. */
     interface Opener { void open(String url); }
 
+    /** Renders both Markdown [Label](https://...) and bare https:// URLs as tappable links in any TextView. */
+    static void applyClickableLinks(TextView tv, String text, Opener onOpenUrl) {
+        if (tv == null) return;
+        if (text == null || !hasLinks(text)) { tv.setText(text == null ? "" : text); return; }
+        bind(tv, text, false, onOpenUrl);
+    }
+
     static final Pattern MD_LINK = Pattern.compile("\\[([^\\]\\n]{1,200})\\]\\((https?://[^)\\s]+)\\)");
     static final Pattern URL = Pattern.compile("(?i)\\b(https?://[^\\s<>\"'()\\[\\]]+[^\\s<>\"'()\\[\\].,;:!?])");
     private static final Pattern YT = Pattern.compile("(?i)(?:youtube\\.com/(?:watch\\?(?:.*&)?v=|shorts/|embed/|live/)|youtu\\.be/)([A-Za-z0-9_-]{11})");
