@@ -360,11 +360,26 @@ final class Tools {
             place = p.optString("name") + ", " + p.optString("admin1", p.optString("country", ""));
         } else {
             Location l = lastLocation();
-            if (l == null) return "The phone's location isn't available. Ask the user which city.";
+            if (l == null) {
+                // v4.9.18: no GPS fix: use the approximate location of the internet connection instead of dodging the question.
+                try {
+                    JSONObject ip = new JSONObject(get("https://ipwho.is/", null));
+                    if (ip.optBoolean("success")) {
+                        lat = ip.getDouble("latitude"); lon = ip.getDouble("longitude");
+                        place = ip.optString("city") + ", " + ip.optString("region") + " (approximate, from the internet connection)";
+                        return forecast(lat, lon, place);
+                    }
+                } catch (Exception ignored) { }
+                return "The phone's location isn't available. Ask the user which city.";
+            }
             lat = l.getLatitude();
             lon = l.getLongitude();
             place = "the user's location";
         }
+        return forecast(lat, lon, place);
+    }
+
+    private String forecast(double lat, double lon, String place) throws Exception {
         boolean metric = !Locale.getDefault().getCountry().equals("US");
         String url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
                 + "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m"

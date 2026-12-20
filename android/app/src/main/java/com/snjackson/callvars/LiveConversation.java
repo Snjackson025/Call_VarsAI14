@@ -206,6 +206,33 @@ final class LiveConversation {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
     }
 
+    /**
+     * v4.9.18: in MODE_IN_COMMUNICATION, Samsung phones send voice audio to the earpiece unless the built-in speaker is
+     * chosen explicitly. setSpeakerphoneOn alone is ignored on Android 12+. Leaves wired/Bluetooth headsets alone.
+     */
+    @SuppressWarnings("deprecation")
+    static void routeToLoudspeaker(AudioManager am) {
+        try {
+            if (am.isWiredHeadsetOn()) return;
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                android.media.AudioDeviceInfo cur = am.getCommunicationDevice();
+                if (cur != null && (cur.getType() == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                        || cur.getType() == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET
+                        || cur.getType() == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET
+                        || cur.getType() == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                        || cur.getType() == android.media.AudioDeviceInfo.TYPE_USB_HEADSET)) return;
+                for (android.media.AudioDeviceInfo d : am.getAvailableCommunicationDevices()) {
+                    if (d.getType() == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) { am.setCommunicationDevice(d); break; }
+                }
+            }
+            am.setSpeakerphoneOn(true);
+        } catch (Exception ignored) { }
+    }
+
+    private void routeSpeaker() {
+        try { routeToLoudspeaker((AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE)); } catch (Exception ignored) { }
+    }
+
     boolean inCall() { return running; }
 
     void setVolume(float v, boolean useBackchannels) { volume = Math.max(0f, Math.min(1f, v)); backchannels = useBackchannels; }
@@ -343,7 +370,7 @@ final class LiveConversation {
         // v4.9.16: the user wants one male voice; a saved female phone voice falls back to the male voice.
         if (MaleVoice.isFemale(voiceName) || voiceName.toLowerCase(java.util.Locale.ROOT).contains("female")) { MaleVoice.apply(tts); return; }
         try {
-            for (Voice v : tts.getVoices()) if (v.getName().equals(voiceName)) { tts.setVoice(v); break; }
+            for (Voice v : tts.getVoices()) if (v.getName().equals(voiceName)) { if (MaleVoice.usable(v)) tts.setVoice(v); else MaleVoice.apply(tts); break; } // v4.9.18
         } catch (Exception ignored) {
         }
     }
@@ -414,7 +441,7 @@ final class LiveConversation {
         AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
         am.setMode(AudioManager.MODE_IN_COMMUNICATION);
         if (!BluetoothAudio.applyPreferred(ctx, ctx.getSharedPreferences("callvars", Context.MODE_PRIVATE)))
-            am.setSpeakerphoneOn(!am.isWiredHeadsetOn());
+            routeToLoudspeaker(am);
         // 4.2.2: a call that starts with the call volume turned way down sounds like she's whispering.
         try {
             int max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
@@ -526,6 +553,7 @@ final class LiveConversation {
 
     private void say(String said, int attempt) {
         if (destroyed) return;
+        if (running) routeSpeaker();
         String text = ChatLinks.speakable(said);   // 4.3.1: links stay in chat; never read URLs aloud
         if (text == null || text.isEmpty()) return;
         if (!ttsReady) {
@@ -1054,6 +1082,7 @@ final class LiveConversation {
         }
         if (gen != generation.get()) { carryOver = (carryOver + " " + heard).trim(); return; }
         if (!carryOver.isEmpty()) { heard = carryOver + " " + heard; carryOver = ""; }
+        heard = HearGate.stripEdgeHallucinations(heard);   // v4.9.18: after carry-over, so "good what is the weather" + "Thanks for watching!" is cleaned
         long clipMs = pcm.length * 1000L / TurnTaker.SAMPLE_RATE;
         if (!heard.isEmpty() && HearGate.dropHallucination(heard, clipMs, db, noiseFloor)) {
             MicDoctor.log("Dropped a silence hallucination: " + heard);
@@ -1092,7 +1121,8 @@ final class LiveConversation {
     /** Thinks about what was heard and says the answer, unless they kept talking. */
     private void answer(String heard, int gen) {
         String said = heard;
-        main.post(() -> ui.caption("You", said));
+        // v4.9.18: a turn that a newer turn already replaced must not post its own "You" bubble (that doubled the chat).
+        if (gen == generation.get()) main.post(() -> { if (gen == generation.get()) ui.caption("You", said); });
         // 4.4.1: "Hey Call_Vars, can you hear me?" gets an instant answer on the phone, no network needed.
         if (WakeWord.asksCanYouHear(heard)) {
             MicDoctor.log("Answered 'can you hear me' locally");
@@ -1419,7 +1449,7 @@ final class LiveConversation {
                     if (destroyed) return;
                     ArrayList<String> r = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (r == null || r.isEmpty()) { listenOnce(); return; }
-                    String raw = r.get(0);
+                    String raw = HearGate.stripEdgeHallucinations(r.get(0));
                     if (HearGate.isHallucinationPhrase(raw) && !HearGate.norm(raw).matches("bye|goodbye")) {
                         MicDoctor.log("Phone recognizer: dropped a likely ghost phrase: " + raw);
                         scheduleListenAfterEcho();

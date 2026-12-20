@@ -51,16 +51,33 @@ final class MaleVoice {
         return n.equals("nova") || n.equals("shimmer") || n.equals("coral") || n.equals("sage") || n.equals("alloy");
     }
 
+    static boolean usable(Voice v) {
+        try {
+            if (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) return false;
+            return !v.isNetworkConnectionRequired();
+        } catch (Exception e) { return true; }
+    }
+
     /** Applies a male voice to the engine; lowers pitch when no labeled male voice exists so it never sounds female. */
     static void apply(TextToSpeech tts) {
         if (tts == null) return;
         try {
             List<String> names = new ArrayList<>();
             java.util.Set<Voice> voices = tts.getVoices();
-            if (voices != null) for (Voice v : voices) if (v.getLocale() != null && "en".equals(v.getLocale().getLanguage())) names.add(v.getName());
+            // v4.9.18: skip voices that aren't installed (or need the network): they report success and move the mouth but play nothing.
+            if (voices != null) for (Voice v : voices) if (v.getLocale() != null && "en".equals(v.getLocale().getLanguage()) && usable(v)) names.add(v.getName());
             String pick = pickMaleVoiceName(names);
+            boolean set = false;
             if (pick != null && voices != null) {
-                for (Voice v : voices) if (pick.equals(v.getName())) { tts.setVoice(v); break; }
+                for (Voice v : voices) if (pick.equals(v.getName())) { set = tts.setVoice(v) == TextToSpeech.SUCCESS; break; }
+            }
+            if (!set && voices != null) {
+                // Fall back to any installed English male voice, else the engine default.
+                for (Voice v : voices) if (usable(v) && v.getLocale() != null && "en".equals(v.getLocale().getLanguage()) && isMale(v.getName())) {
+                    if (tts.setVoice(v) == TextToSpeech.SUCCESS) { set = true; break; }
+                }
+            }
+            if (pick != null && set) {
                 tts.setPitch(MALE_PITCH);
             } else {
                 tts.setPitch(MALE_PITCH);

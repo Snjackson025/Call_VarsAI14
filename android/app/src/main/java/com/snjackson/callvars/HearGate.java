@@ -50,6 +50,39 @@ final class HearGate {
         return !loudAndClear;
     }
 
+    static final String[] EDGE_JUNK = {"thanks for watching everyone", "thank you for watching", "thanks for watching",
+            "please subscribe", "like and subscribe", "bye bye", "bye-bye", "subtitles by the amara.org community",
+            "subtitles by", "amara.org", "amara.org community", "transcribed by", "mbc 뉴스"};
+
+    /** v4.9.18: removes Whisper's trailing/leading junk phrases from a transcript that also has real words. */
+    static String stripEdgeHallucinations(String text) {
+        if (text == null) return "";
+        String whole = " " + norm(text) + " ";
+        for (String j : EDGE_JUNK) if (norm(j).equals(norm(text))) return text.trim();
+        String s = text.trim().replaceAll("[\\s,.!?]+$", "");
+        boolean changed = true;
+        while (changed && !s.isEmpty()) {
+            changed = false;
+            String low = s.toLowerCase(Locale.ROOT);
+            for (String j : EDGE_JUNK) {
+                if (low.endsWith(j) && low.length() > j.length()) {
+                    String rest = s.substring(0, s.length() - j.length()).replaceAll("[\\s,.!?]+$", "").trim();
+                    if (!norm(rest).isEmpty()) { s = rest; changed = true; break; }
+                }
+                if (low.startsWith(j) && low.length() > j.length()) {
+                    String rest = s.substring(j.length()).replaceAll("^[\\s,.!?]+", "").trim();
+                    if (!norm(rest).isEmpty()) { s = rest; changed = true; break; }
+                }
+            }
+            if (!changed && low.contains("subtitles by")) {
+                int k = low.indexOf("subtitles by");
+                String rest = s.substring(0, k).trim();
+                if (!norm(rest).isEmpty()) { s = rest; changed = true; }
+            }
+        }
+        return s;
+    }
+
     static final class Dedup {
         private String last = "";
         private long lastAt = 0;
@@ -58,7 +91,21 @@ final class HearGate {
         synchronized boolean isRepeat(String text, long now) {
             String n = norm(text);
             boolean repeat = !n.isEmpty() && n.equals(last) && now - lastAt <= DEDUP_MS;
-            if (!n.isEmpty()) { last = n; lastAt = now; }
+            // v4.9.18: near-duplicate within 5 s: one transcript starts with, or contains most of, the other.
+            if (!repeat && !n.isEmpty() && !last.isEmpty() && now - lastAt <= 5000) {
+                String a = n, b = last;
+                if (a.startsWith(b) || b.startsWith(a)) repeat = true;
+                else {
+                    java.util.Set<String> wa = new java.util.HashSet<>(java.util.Arrays.asList(a.split(" ")));
+                    java.util.Set<String> wb = new java.util.HashSet<>(java.util.Arrays.asList(b.split(" ")));
+                    java.util.Set<String> small = wa.size() <= wb.size() ? wa : wb, big = small == wa ? wb : wa;
+                    int hit = 0;
+                    for (String w : small) if (big.contains(w)) hit++;
+                    repeat = !small.isEmpty() && hit >= 0.7 * small.size() && small.size() >= 3;
+                }
+            }
+            if (!n.isEmpty() && !repeat) { last = n; lastAt = now; }
+            else if (repeat) lastAt = now;
             return repeat;
         }
     }
