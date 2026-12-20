@@ -57,6 +57,7 @@ final class RealBusinessUi {
     void renderConnections(LinearLayout root, Runnable onHubSpotDevSetup) {
         Ui.note(root, "Every connection below makes REAL live HTTPS requests using your encrypted keys in SecureStore (zero fake/play mode). "
                 + "Tap Configure to save keys, then Test Live to verify real HTTP status and live data.");
+        root.addView(KeyInventoryUi.big(a, "\uD83D\uDD11 My Keys & Health", 0xFF0F766E, v -> KeyInventoryUi.show(a)));
 
         addConnCard(root, "Plaid Banking (Checking & Transactions)", "plaid", biz.isPlaidConnected(),
                 "Real checking/savings balances and transaction sync via Plaid API.",

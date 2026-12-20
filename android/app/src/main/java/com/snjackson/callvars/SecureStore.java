@@ -119,23 +119,26 @@ final class SecureStore {
             Editor e = p.edit();
             return new Editor() {
                 boolean secretTouched;
-                @Override public Editor putString(String k, String v) { mark(k); e.putString(k, v); return this; }
+                final java.util.Set<String> written = new java.util.HashSet<>();
+                @Override public Editor putString(String k, String v) { mark(k); written.add(k); e.putString(k, v); return this; }
                 @Override public Editor putStringSet(String k, Set<String> v) { mark(k); e.putStringSet(k, v); return this; }
                 @Override public Editor putInt(String k, int v) { e.putInt(k, v); return this; }
                 @Override public Editor putLong(String k, long v) { e.putLong(k, v); return this; }
                 @Override public Editor putFloat(String k, float v) { e.putFloat(k, v); return this; }
                 @Override public Editor putBoolean(String k, boolean v) { e.putBoolean(k, v); return this; }
-                @Override public Editor remove(String k) { mark(k); e.remove(k); return this; }
+                @Override public Editor remove(String k) { mark(k); written.add(k); e.remove(k); return this; }
                 @Override public Editor clear() { secretTouched = true; e.clear(); return this; }
                 @Override public boolean commit() {
                     boolean ok;
                     try { ok = e.commit(); } catch (Exception ex) { MicDoctor.log("Secure storage: a save failed"); ok = false; }
                     if (secretTouched) KeyVault.changed(app);
+                    if (ok && !written.isEmpty()) KeyInventory.onSecureWrite(app, written);
                     return ok;
                 }
                 @Override public void apply() {
                     try { e.apply(); } catch (Exception ex) { MicDoctor.log("Secure storage: a save failed"); }
                     if (secretTouched) KeyVault.changed(app);
+                    if (!written.isEmpty()) KeyInventory.onSecureWrite(app, written);
                 }
                 private void mark(String k) { if (k != null && !k.startsWith(KeyVault.INTERNAL)) secretTouched = true; }
             };

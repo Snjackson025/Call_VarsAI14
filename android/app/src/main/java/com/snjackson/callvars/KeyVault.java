@@ -426,6 +426,7 @@ final class KeyVault {
         form.addView(Ui.buttonRow(a,
                 Ui.pill(a, "Import keys (file / paste)", 0xFF2D7FF9, v -> importMenu(a, afterRestore)),
                 Ui.pill(a, "Show saved keys", 0xFF8E8E93, v -> showKeys(a))));
+        form.addView(KeyInventoryUi.big(a, "\uD83D\uDD11 My Keys & Health", 0xFF0F766E, v -> KeyInventoryUi.show(a)));
     }
 
     static void showKeys(Activity a) {

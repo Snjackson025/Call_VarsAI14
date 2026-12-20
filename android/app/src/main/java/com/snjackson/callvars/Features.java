@@ -363,6 +363,16 @@ final class Features {
     // ---------- AI tools ----------
 
     void schema(JSONArray t) throws Exception {
+        t.put(Tools.fn("take_stock_of_keys", "Take stock of every key CallVars has: an ordered, masked list (last 4 characters only) of AI, business, email, payment, live stream and store keys, "
+                + "what each provides, whether it is working, broken, due for renewal, untested or not set. Use for \"take stock of your keys\", \"list my keys\", \"what keys do I have\", \"which keys need renewal\". "
+                + "Never say a full key.",
+                Tools.props("filter", Tools.str("all, saved, broken (needs attention) or missing"),
+                        "run_live_check", Tools.bool("True to run real live checks on every saved key first"),
+                        "save_to_workspace", Tools.bool("True to save the list as key_inventory.txt in Workspace")), (String[]) null));
+        t.put(Tools.fn("check_key_for_task", "Say which saved keys already cover a task, whether any are broken or due for renewal, or which missing key the user needs (with its setup link). "
+                + "Use for \"do I need a key for...\".",
+                Tools.props("task_or_capability", Tools.str("The task, like send sms, upload video, take payments, stream to youtube, sync crm, generate images")), "task_or_capability"));
+        t.put(Tools.fn("open_key_inventory", "Open the My Keys & Health screen, the ordered list of every key with its health.", Tools.props(), (String[]) null));
         t.put(fn("navigate_app",
                 "Directly open ANY screen, tab, or tool inside CallVars on the user's phone (e.g. orch_connections, orch_crm, orch_dialer, orch_flows, orch_swarm, bidirectional_camera, live_studio, social_videos, key_vault, settings, browser, investigate, store, history, studio, fixit, machines, offline, tracker, cameras, wyze, glasses, home). ALWAYS call this instead of telling the user where to tap.",
                 props("screen", str("Target screen or tab name"),
@@ -497,6 +507,22 @@ final class Features {
     /** Runs one of the 3.6 tools; null when the name isn't ours. */
     String run(String name, JSONObject a) throws Exception {
         switch (name) {
+            case "open_key_inventory":
+                Features.this.a.runOnUiThread(() -> KeyInventoryUi.show(Features.this.a));
+                return "Opened My Keys & Health.";
+            case "take_stock_of_keys": {
+                boolean live = a.optBoolean("run_live_check", false);
+                if (live) for (KeyInventory.Entry en : KeyInventory.catalog()) if (KeyInventory.configured(Features.this.a, en)) KeyInventory.check(Features.this.a, en);
+                String filter = a.optString("filter", "all");
+                String text = KeyInventory.exportText(KeyInventory.rows(Features.this.a), filter);
+                if (a.optBoolean("save_to_workspace", false)) {
+                    try { KeyInventory.saveExport(Features.this.a, host.tools().workspace(), text); text += "\nSaved as key_inventory.txt in Workspace."; }
+                    catch (Exception ex) { text += "\nCould not save the file."; }
+                }
+                return text;
+            }
+            case "check_key_for_task":
+                return KeyInventory.checkTask(Features.this.a, a.optString("task_or_capability", ""));
             case "navigate_app":
                 return nav.navigate(a.optString("screen", "home"), a.optString("arg", ""));
             case "inspect_app_state":
@@ -698,6 +724,8 @@ final class Features {
                 + "When the user says help or asks how something works, use app_help. ");
         sb.append("Running commands on their machines, generating paid media, opening or sending to other apps, and proposing code "
                 + "changes always need the user's yes first; for SSH, paid media and code changes they also tap to approve on screen. ");
+        sb.append("You track your own keys: for \"take stock of your keys\", \"list my keys\", \"what keys do I have\" or \"which keys need renewal\" call take_stock_of_keys; "
+                + "for \"do I need a key for\" call check_key_for_task; open My Keys & Health with navigate_app key_inventory. Never say or show a full key, only its last 4 characters. ");
         sb.append(screen.promptNote());
         sb.append(listening.promptNote());
         sb.append(cameras.promptNote());

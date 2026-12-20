@@ -373,6 +373,7 @@ final class ApiHub {
 
     void renderApiHubTab(LinearLayout root, AgentBrowser browser, Runnable onRefresh) {
         Ui.note(root, "34 Real APIs & Hassle-Free LLM/Video Gateways. Tap any 'Get API Key' link to open the official key generator in the Agent Browser with a 1-tap Save Key bar, or tap 'Use as LLM' on any OpenAI-compatible gateway.");
+        root.addView(KeyInventoryUi.big(a, "\uD83D\uDD11 My Keys & Health", 0xFF0F766E, v -> KeyInventoryUi.show(a)));
 
         String lastCat = "";
         for (ApiProvider p : CATALOG) {

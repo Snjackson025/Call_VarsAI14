@@ -17,6 +17,7 @@ final class AppNavigator {
             "home",
             "settings",
             "key_vault",
+            "key_inventory",
             "orch_connections",
             "api_hub",
             "orch_crm",
@@ -79,6 +80,8 @@ final class AppNavigator {
                 return "home";
             case "settings": case "prefs": case "preferences": case "config":
                 return "settings";
+            case "key_inventory": case "my_keys": case "keys_health": case "key_health": case "my_keys_health":
+                return "key_inventory";
             case "key_vault": case "keys": case "vault": case "api_keys": case "secrets": case "credentials":
                 return "key_vault";
             case "orch_connections": case "connections": case "connectors": case "bank": case "banking":
@@ -175,6 +178,9 @@ final class AppNavigator {
                     break;
                 case "settings":
                     host.openSettings();
+                    break;
+                case "key_inventory":
+                    KeyInventoryUi.show(a);
                     break;
                 case "key_vault":
                     KeyVault.showKeys(a);

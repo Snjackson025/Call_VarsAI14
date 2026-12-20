@@ -49,6 +49,7 @@ final class Brain {
         }
         sb.append("\nWhen you learn something lasting about the user (a preference, a person in their life, a goal, a "
                 + "project detail), save it with the remember tool. If they ask you to forget something, use forget.");
+        try { sb.append(KeyInventory.digest(app)); } catch (Throwable ignored) { }
         return sb.toString();
     }
 
