@@ -704,12 +704,21 @@ final class LiveStudio implements LiveChat.Listener {
     private void maybeSoloSegment() {
         if (!soloMode || answering || host.herSpeaking() || mixer.herQueued()) return;
         long now = System.currentTimeMillis();
-        if (now - lastAnswerAt < 40000 || now - lastSegmentAt < 45000) return;
+        if (now - lastAnswerAt < 12000 || now - lastSegmentAt < 15000) return;
         segment(false);
     }
 
+    private int soloLineIndex = 0;
+    TextView soloCaption;
+
+    void speakSolo(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        lastSaid = text;
+        if (soloCaption != null) soloCaption.setText("CallVars Speaking: " + text);
+        host.announce(text, true);
+    }
+
     private void segment(boolean opening) {
-        if (!host.ai().onlineConfigured()) return;
         lastSegmentAt = System.currentTimeMillis();
         answering = true;
         long mins = (System.currentTimeMillis() - liveSince) / 60000;
@@ -722,9 +731,16 @@ final class LiveStudio implements LiveChat.Listener {
                         + "info, never ask viewers for money.";
                 String user = opening ? "Open the show: greet viewers, say what today's stream is about, and invite questions in the chat."
                         : "It's " + mins + " minutes in and chat is quiet. Say the next short segment from the run of show, then invite questions.";
-                String t = ChatLinks.speakable(host.ai().complete(sys, user)).trim();
-                if (!t.isEmpty() && soloMode) { lastSaid = t; a.runOnUiThread(() -> host.announce(t, false)); }
-            } catch (Exception ignored) {
+                String t = "";
+                if (host.ai().onlineConfigured()) {
+                    try { t = ChatLinks.speakable(host.ai().complete(sys, user)).trim(); } catch (Exception ignored) { }
+                }
+                final String line = opening ? (t.length() >= 8 ? t : SoloHost.opening(prefs.getString("live_solo_topic", "")))
+                        : SoloHost.choose(t, soloLineIndex++, lastSaid);
+                if (SoloHost.shouldContinue(soloMode, false)) a.runOnUiThread(() -> { if (soloMode) speakSolo(line); });
+            } catch (Exception e) {
+                final String line = opening ? SoloHost.opening(prefs.getString("live_solo_topic", "")) : SoloHost.choose("", soloLineIndex++, lastSaid);
+                a.runOnUiThread(() -> { if (soloMode) speakSolo(line); });
             } finally {
                 answering = false;
                 lastSegmentAt = System.currentTimeMillis();
@@ -874,16 +890,6 @@ final class LiveStudio implements LiveChat.Listener {
         statsView.setPadding(Ui.dp(a, 14), 0, Ui.dp(a, 14), Ui.dp(a, 4));
         root.addView(statsView);
 
-        TextView guide = Ui.label(a, "To stream from CallVars, open your platform's Desktop Live Producer (tap Auto-Fetch below) to get your RTMP Server URL & Stream Key, then tap Go Live here in CallVars. Don't start a separate camera live in the other app first. Going live inside the TikTok, Instagram or Facebook phone app does not give CallVars an RTMP URL.", 15, Color.WHITE);
-        guide.setPadding(Ui.dp(a, 14), Ui.dp(a, 6), Ui.dp(a, 14), Ui.dp(a, 6));
-        root.addView(guide);
-        liveServerView = Ui.label(a, "", 16, 0xFFFFFFFF);
-        liveServerView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        liveServerView.setPadding(Ui.dp(a, 14), Ui.dp(a, 4), Ui.dp(a, 14), Ui.dp(a, 8));
-        liveServerView.setBackgroundColor(0xFF1F2937);
-        root.addView(liveServerView);
-        refreshServerSummary();
-
         LinearLayout form = new LinearLayout(a);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setBackgroundColor(0xFFF4F5F7);
@@ -891,6 +897,7 @@ final class LiveStudio implements LiveChat.Listener {
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
         sv.addView(form);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        buildLiveTop(form);
         buildControls(form);
 
         d.setContentView(Ui.safe(root));
@@ -1112,20 +1119,110 @@ final class LiveStudio implements LiveChat.Listener {
         parent.addView(b, lp);
     }
 
+    private android.widget.ScrollView studioScroll;
+    private TextView howText;
+
+    private Button liveBtn(String label, int color, View.OnClickListener l) {
+        Button b = Ui.pill(a, label, color, l);
+        b.setAllCaps(false);
+        b.setTextSize(16);
+        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        return b;
+    }
+
+    private void addLiveBtn(LinearLayout parent, Button b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 52));
+        lp.setMargins(0, Ui.dp(a, 6), 0, 0);
+        parent.addView(b, lp);
+    }
+
+    private void buildLiveTop(LinearLayout form) {
+        addLiveBtn(form, liveBtn("Live Links & Status", 0xFF1D4ED8, v -> showLinksStatus()));
+        addLiveBtn(form, liveBtn("Solo Live / AI Host", 0xFF7C3AED, v -> {
+            if (isLive()) { toast(soloMode ? "Solo Live is running." : "You're live with her. End the stream to start Solo Live."); return; }
+            confirmGoLive(true);
+        }));
+        soloCaption = Ui.label(a, "CallVars Speaking: (nothing yet)", 16, 0xFF111111);
+        soloCaption.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 4));
+        form.addView(soloCaption);
+        addLiveBtn(form, liveBtn("Speak Now", 0xFF15803D, v -> {
+            if (!soloMode) { toast("Start Solo Live first, then CallVars talks."); return; }
+            segment(false);
+        }));
+
+        TextView how = Ui.label(a, "How RTMP Live works (tap to read)", 15, 0xFF1D4ED8);
+        how.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 4));
+        form.addView(how);
+        howText = Ui.label(a, "Open your platform's Desktop Live Producer (Auto-Fetch) to get your RTMP Server URL and Stream Key, then tap Go Live here in CallVars. Don't start a separate camera live in the other app first. Going live inside the TikTok, Instagram or Facebook phone app does not give CallVars an RTMP URL.", 14, 0xFF333333);
+        howText.setVisibility(View.GONE);
+        form.addView(howText);
+        how.setOnClickListener(v -> howText.setVisibility(howText.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+
+        liveServerView = Ui.label(a, "", 16, 0xFF111111);
+        liveServerView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        liveServerView.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
+        liveServerView.setBackgroundColor(0xFFE5E7EB);
+        form.addView(liveServerView, new LinearLayout.LayoutParams(-1, -2));
+        refreshServerSummary();
+    }
+
+    static String statusBadge(StudioDestinations.Dest d) {
+        boolean hasUrl = d.url != null && LiveIngest.parse(d.url).valid;
+        boolean hasKey = d.key != null && !d.key.trim().isEmpty();
+        if (d.enabled && d.ready()) return "READY";
+        if (!hasUrl) return "NEEDS URL";
+        if (!hasKey) return "NEEDS KEY";
+        return "OFF";
+    }
+
+    private void showLinksStatus() {
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 14), Ui.dp(a, 8));
+        for (StudioDestinations.Dest d : dests.all()) {
+            String badge = statusBadge(d);
+            String mark = "READY".equals(badge) ? "READY" : badge;
+            TextView t = Ui.label(a, d.preset.name + "   " + mark
+                    + (char) 10 + (d.url == null || d.url.trim().isEmpty() ? "(no server URL yet)" : d.url)
+                    + (char) 10 + "Key: " + d.maskedKey() + (d.enabled ? "   switched ON" : "   switched off"), 16, 0xFF111111);
+            t.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
+            t.setTextIsSelectable(true);
+            box.addView(t);
+        }
+        addLiveBtn(box, liveBtn("Test All ON Connections", 0xFF15803D, v -> testAllOn(box)));
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.addView(box);
+        new AlertDialog.Builder(a).setTitle("Live Links & Status").setView(sv).setPositiveButton("Close", null).show();
+    }
+
+    private void testAllOn(LinearLayout box) {
+        toast("Testing every ON destination...");
+        new Thread(() -> {
+            StringBuilder sb = new StringBuilder();
+            for (StudioDestinations.Dest d : dests.all()) {
+                if (!d.enabled || !d.ready()) continue;
+                LiveIngest.Probe p = LiveIngest.probe(LiveIngest.publishUrl(d.url), d.key, 8000);
+                sb.append(d.preset.name).append(p.ok ? ": CONFIRMED CONNECTED" : ": NOT CONNECTED").append((char) 10)
+                  .append(p.message).append((char) 10).append((char) 10);
+            }
+            String msg = sb.length() == 0 ? "No destination is switched ON with a server URL and stream key." : sb.toString().trim();
+            a.runOnUiThread(() -> new AlertDialog.Builder(a).setTitle("Connection test").setMessage(msg).setPositiveButton("OK", null).show());
+        }).start();
+    }
+
     void refreshServerSummary() {
         if (liveServerView == null) return;
-        StringBuilder sb = new StringBuilder("Server URLs CallVars will stream to:");
-        sb.append((char) 10);
+        StringBuilder sb = new StringBuilder("ON now:");
         int n = 0;
         for (StudioDestinations.Dest d : dests.all()) {
-            if (!d.ready() && !d.enabled) continue;
+            if (!(d.enabled && d.ready())) continue;
             n++;
-            String u = d.url == null || d.url.trim().isEmpty() ? "(no server URL yet)" : LiveIngest.publishUrl(d.url);
-            sb.append(d.enabled && d.ready() ? "ON  " : "off ").append(d.preset.name).append((char) 10).append(u)
-              .append((char) 10).append("Key: ").append(d.maskedKey()).append((char) 10);
+            sb.append((char) 10).append("READY  ").append(d.preset.name).append("  ").append(LiveIngest.publishUrl(d.url))
+              .append("  Key: ").append(d.maskedKey());
         }
-        if (n == 0) sb.append("None set up yet. Use the RTMP Bridge or Auto-Fetch a platform below.");
-        liveServerView.setText(sb.toString().trim());
+        if (n == 0) sb.append(" none. Open Live Links & Status to see every platform.");
+        else sb.append((char) 10).append("Tap Live Links & Status to see every platform.");
+        liveServerView.setText(sb.toString());
     }
 
     private void renderDests() {
@@ -1269,3 +1366,4 @@ final class LiveStudio implements LiveChat.Listener {
 
     boolean onResult(int request, int result, Intent data) { return false; }
 }
+

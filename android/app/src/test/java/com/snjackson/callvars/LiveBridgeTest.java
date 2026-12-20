@@ -42,7 +42,7 @@ public class LiveBridgeTest {
         assertTrue(b.contains("Save & Test Live Ingest"));
         assertTrue(b.contains("livecenter.tiktok.com/producer"));
         String s = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/main/java/com/snjackson/callvars/LiveStudio.java")));
-        assertTrue(s.contains("Server URLs CallVars will stream to"));
+        assertTrue(s.contains("Live Links & Status"));
         assertTrue(s.contains("RTMP Bridge (Restream"));
         assertTrue(s.contains("publishTarget"));
     }
