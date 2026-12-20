@@ -713,6 +713,39 @@ final class AiClient {
         }
     }
 
+    /** v4.9.19: studio voiceover with tts-1-hd, onyx (male). Returns mp3 bytes. */
+    byte[] speechHd(String text, String voice) throws Exception {
+        String k = key;
+        String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/audio/speech") : chatUrl;
+        if (gemini()) {
+            if (openaiKey == null || openaiKey.trim().isEmpty()) throw new Exception("HD voiceovers need a saved OpenAI key.");
+            url = "https://api.openai.com/v1/audio/speech";
+            k = openaiKey;
+        } else if (!naturalVoices()) throw new Exception("No online OpenAI-compatible voice available.");
+        else if (!url.contains("openai.com")) throw new Exception("This AI provider has no OpenAI tts-1-hd voice.");
+        JSONObject body = new JSONObject().put("model", "tts-1-hd").put("voice", voice == null || voice.isEmpty() ? "onyx" : voice)
+                .put("input", text).put("response_format", "mp3");
+        HttpURLConnection c = Net.open(url);
+        try {
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(90000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("Authorization", "Bearer " + (k == null ? "" : k.trim()));
+            try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+            int code = c.getResponseCode();
+            if (code >= 400) throw new Exception("Voice HTTP " + code);
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                return out.toByteArray();
+            }
+        } finally { c.disconnect(); }
+    }
+
     /** Natural AI speech (OpenAI-compatible /audio/speech). Returns mp3 bytes. */
     byte[] speech(String text, String voice) throws Exception {
         if (!naturalVoices()) throw new Exception("Natural AI voices need OpenAI and internet; using the phone voice.");

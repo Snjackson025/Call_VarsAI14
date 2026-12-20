@@ -50,6 +50,7 @@ final class CreativeStudio {
     private final Features.Host host;
     private final StudioGen gen;
     private final AppLinks links;
+    CreateGallery create;   // v4.9.19
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private SpokenGuide guide;
     private JSONObject project;
@@ -64,6 +65,7 @@ final class CreativeStudio {
         this.host = host;
         this.gen = new StudioGen(a, media, host.prefs());
         this.links = links;
+        create = new CreateGallery(a, this, host);
     }
 
     private void toast(String s) { a.runOnUiThread(() -> android.widget.Toast.makeText(a, s, android.widget.Toast.LENGTH_LONG).show()); }
@@ -73,6 +75,10 @@ final class CreativeStudio {
     // =========================================================================== Home
 
     void page() {
+        create.show();   // v4.9.19: Creative Studio opens on the visual CREATE gallery
+    }
+
+    void classicPage() {
         Dialog[] d = new Dialog[1];
         LinearLayout form = Ui.page(a, "Creative Studio", d);
         Ui.note(form, HONEST);
@@ -429,6 +435,7 @@ final class CreativeStudio {
     }
 
     boolean onResult(int req, int res, Intent data) {
+        if (create.onResult(req, res, data)) return true;
         if (req != REQ_PICK) return false;
         java.util.function.Consumer<Uri> s = pickSink;
         pickSink = null;
@@ -864,8 +871,13 @@ final class CreativeStudio {
     // =========================================================================== AI tools
 
     void schema(JSONArray t) throws Exception {
-        t.put(Tools.fn("studio_open", "Open Creative Studio (home, library, dimension lab, or the current movie project).",
-                Tools.props("page", Tools.str("home, library, dimensions or project")), (String[]) null));
+        t.put(Tools.fn("studio_open", "Creative Studio CREATE gallery: visual templates, animation styles (Chinese donghua, yin/yang ink, Black comics/Afrofuturism, anime, 3D stylized, "
+                        + "cyberpunk and more), AI characters, Watch & Remake, studio voiceovers. When the user describes a video or character by chat or voice, or shares a video link to watch/remake, "
+                        + "pass their words as request and it carries it out (plans shots, draws each scene with text-to-image in the matching style, adds a voiceover, renders the MP4). "
+                        + "Styles: " + AnimationStyles.catalogForPrompt(),
+                Tools.props("page", Tools.str("create, library, dimensions, project, classic, characters or watch"),
+                        "request", Tools.str("The user's video/character/remake request in their own words, when they want it made"),
+                        "style", Tools.str("Animation style if named"), "link", Tools.str("Video link to watch")), (String[]) null));
         t.put(Tools.fn("studio_new_movie", "Start a movie project in Creative Studio from a premise (it writes the script and shot list when the AI key is set). "
                         + "Cloud generation still asks the user with an estimated cost.", Tools.props("premise", Tools.str("What the movie or ad is about"),
                         "aspect", Tools.str("9:16, 16:9 or 1:1"), "template", Tools.str("Template name, optional")), "premise"));
@@ -879,7 +891,9 @@ final class CreativeStudio {
         switch (name) {
             case "studio_open": {
                 String p = in.optString("page", "home");
-                a.runOnUiThread(() -> { if (p.contains("lib")) library(); else if (p.contains("dim")) dimensionLab(); else if (p.contains("proj") && project != null) projectPage(); else page(); });
+                String req = in.optString("request", "").trim();
+                if (!req.isEmpty()) return create.fromChat(req, in.optString("style", ""));
+                a.runOnUiThread(() -> { if (p.contains("lib")) library(); else if (p.contains("dim")) dimensionLab(); else if (p.contains("proj") && project != null) projectPage(); else if (p.contains("classic")) classicPage(); else if (p.contains("char")) create.show("AI Characters"); else if (p.contains("watch")) create.openWatch(in.optString("link", null), null); else create.show(); });
                 return "Opened.";
             }
             case "studio_new_movie": {
@@ -928,7 +942,8 @@ final class CreativeStudio {
     String promptNote() {
         return " Creative Studio makes ads, promos, intros, trailers and short movies (script, shot list, generated shots, assembled cut). "
                 + "Its 3D, 4D (3D + time with real physics) and 5D-7D (projections of higher-dimensional shapes, a visualization, not a video format) renders are free on the phone; "
-                + "cloud shots use the user's Replicate credits and always ask with an estimated cost. ";
+                + "cloud shots use the user's Replicate credits and always ask with an estimated cost." + "The CREATE gallery shows visual templates. When the user describes a video or AI character, or wants a shared video/link watched and remade similarly, use studio_open with request set to their words; it knows the animation styles ("
+                + AnimationStyles.catalogForPrompt() + ") and studio voiceovers. ";
     }
 
     void release() { if (guide != null) guide.finish(); if (running != null) running.cancel(); bg.shutdownNow(); }

@@ -63,7 +63,7 @@ final class ToolRouter {
                 "customer", "lead", "contact", "balance", "webhook", "upload", "download"))
             out.addAll(Arrays.asList(BUSINESS));
         if (has(all, "video", "song", "music", "image", "picture", "movie", "studio", "create", "edit", "media", "cloudinary", "draw",
-                "photo", "post"))
+                "photo", "post", "animation", "animate", "donghua", "character", "template", "voiceover", "voice over", "remake", "watch this"))
             out.addAll(Arrays.asList(MEDIA));
         if (has(all, "browser", "website", "web site", "click", "fill", "auto pilot", "autopilot", "you do it", "log in", "login", "sign in", "investigate"))
             out.addAll(Arrays.asList(BROWSER));

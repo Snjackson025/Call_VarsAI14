@@ -255,6 +255,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         LinearLayout.LayoutParams orchPanelLp = new LinearLayout.LayoutParams(-1, -2);
         orchPanelLp.setMargins(0, 0, 0, dp(8));
         bottom.addView(orchPanel, orchPanelLp);
+        final LinearLayout orchPanelRef = orchPanel;
 
         // 4.4.1: mic level meter + Mic test button, and a "Heard: ..." line.
         micRow = new LinearLayout(this);
@@ -336,6 +337,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         controls.addView(round("Set", 0x55FFFFFF, v -> settings()));
         bottom.addView(controls);
         root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        // v4.9.19: drag the call controls and the orchestrator anywhere; positions are remembered.
+        root.setClipChildren(false);
+        bottom.setClipChildren(false);
+        PanelDrag.attach(this, orchPanelRef, "drag_orch", "Orch", prefs);
+        PanelDrag.attach(this, bottom, "drag_call", "Call", prefs);
 
         // Code panel, shown when the AI writes code.
         codePanel = new FrameLayout(this);
@@ -439,7 +445,15 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             String ty = i.getType() == null ? "" : i.getType();
             if (ty.startsWith("text/") && i.getParcelableExtra(Intent.EXTRA_STREAM) == null) {
                 String link = SocialVideos.firstLink(i.getCharSequenceExtra(Intent.EXTRA_TEXT));
-                if (link != null) { getWindow().getDecorView().post(() -> features.social.page(link)); return; }
+                if (link != null) {
+                    // v4.9.19: shared links can be watched and remade in Creative Studio.
+                    final String fl = link;
+                    getWindow().getDecorView().post(() -> new android.app.AlertDialog.Builder(this).setTitle("Shared link")
+                            .setItems(new String[]{"\uD83D\uDC41 Watch & remake in Creative Studio", "Social videos"}, (dd, w) -> {
+                                if (w == 0) features.studio.create.openWatch(fl, null); else features.social.page(fl);
+                            }).show());
+                    return;
+                }
             }
             incomingShare(i, Intent.ACTION_SEND_MULTIPLE.equals(act));
             return;
@@ -1405,6 +1419,40 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     /** 3.9: photos and videos shared from another app (Share > Call_Vars), up to six at a time. */
     @SuppressWarnings("deprecation")
     private void incomingShare(Intent i, boolean multiple) {
+        java.util.LinkedHashSet<Uri> uris = new java.util.LinkedHashSet<>();
+        try {
+            if (multiple) {
+                ArrayList<Uri> many = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (many != null) for (Uri u : many) if (u != null) uris.add(u);
+            } else {
+                Uri one = i.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (one != null) uris.add(one);
+            }
+        } catch (Exception ignored) { }
+        if (i.getClipData() != null)
+            for (int k = 0; k < i.getClipData().getItemCount(); k++) {
+                Uri u = i.getClipData().getItemAt(k).getUri();
+                if (u != null) uris.add(u);
+            }
+        if (uris.isEmpty()) { status("Nothing to look at in that share"); return; }
+        // v4.9.19: a shared video can be watched and remade.
+        if (!multiple && features != null) {
+            Uri first = uris.iterator().next();
+            String mt = getContentResolver().getType(first);
+            if (mt == null) mt = i.getType() == null ? "" : i.getType();
+            if (mt.startsWith("video")) {
+                final Uri fu = first;
+                new android.app.AlertDialog.Builder(this).setTitle("Shared video")
+                        .setItems(new String[]{"\uD83D\uDC41 Watch & remake in Creative Studio", "Show it to CallVars"}, (dd, w) -> {
+                            if (w == 0) features.studio.create.openWatch(null, fu); else incomingShareContinue(i, multiple);
+                        }).show();
+                return;
+            }
+        }
+        incomingShareContinue(i, multiple);
+    }
+
+    private void incomingShareContinue(Intent i, boolean multiple) {
         java.util.LinkedHashSet<Uri> uris = new java.util.LinkedHashSet<>();
         try {
             if (multiple) {
