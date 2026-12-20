@@ -30,7 +30,17 @@ final class StudioDestinations {
             String k = key == null ? "" : key.trim();
             if (u.isEmpty()) return "";
             if (k.isEmpty()) return u;
-            return u.endsWith("/") ? u + k : u + "/" + k;
+            return join(u, k);
+        }
+
+        /** Server URL + stream key with exactly one slash between them, and no slash in front of the key. */
+        static String join(String url, String key) {
+            String u = url == null ? "" : url.trim();
+            String k = key == null ? "" : key.trim();
+            while (k.startsWith("/")) k = k.substring(1);
+            while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+            if (u.isEmpty()) return "";
+            return k.isEmpty() ? u : u + "/" + k;
         }
         boolean ready() {
             String u = url == null ? "" : url.trim().toLowerCase(java.util.Locale.ROOT);

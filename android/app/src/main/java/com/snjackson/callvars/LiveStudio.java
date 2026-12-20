@@ -187,7 +187,7 @@ final class LiveStudio implements LiveChat.Listener {
     private ConnectChecker checker(int i) {
         return new ConnectChecker() {
             @Override public void onConnectionStarted(String url) { setDest(i, "connecting"); }
-            @Override public void onConnectionSuccess() { setDest(i, "LIVE"); }
+            @Override public void onConnectionSuccess() { setDest(i, "connected, waiting for video"); }
             @Override public void onConnectionFailed(String reason) {
                 StreamBaseClient c = client(i);
                 if (live && c != null && c.reTry(5000, reason)) { setDest(i, "retrying: " + reason); return; }
@@ -208,6 +208,18 @@ final class LiveStudio implements LiveChat.Listener {
     }
 
     private String destName(int i) { return i < liveDests.size() ? liveDests.get(i).preset.name : "Destination " + (i + 1); }
+
+    /**
+     * v4.9.13: "LIVE" only when this destination has actually received encoded video frames.
+     * An RTMP connection alone is not a broadcast, and the connection test never publishes anything.
+     */
+    static String broadcastLabel(String state, long sentVideoFrames, long sinceStartMs) {
+        String st = state == null ? "" : state;
+        if (!st.startsWith("connected")) return st;
+        if (sentVideoFrames > 0) return "BROADCASTING LIVE";
+        if (sinceStartMs > 10000) return "CONNECTED BUT NO VIDEO SENT (the platform will not show a stream)";
+        return "connected, waiting for video";
+    }
 
     private void setDest(int i, String s) {
         synchronized (destState) { while (destState.size() <= i) destState.add(""); destState.set(i, s); }
@@ -249,7 +261,7 @@ final class LiveStudio implements LiveChat.Listener {
         String base = LiveIngest.publishUrl(d.url == null ? "" : d.url.trim());
         String k = d.key == null ? "" : d.key.trim();
         if (base.isEmpty() || k.isEmpty()) return d.target();
-        return base.endsWith("/") ? base + k : base + "/" + k;
+        return StudioDestinations.Dest.join(base, k);
     }
 
     private void goLive(boolean solo) {
@@ -410,9 +422,15 @@ final class LiveStudio implements LiveChat.Listener {
                 for (int i = 0; i < liveDests.size(); i++) {
                     StreamBaseClient c = client(i);
                     long dropped = c == null ? 0 : c.getDroppedVideoFrames();
+                    long sentV = c == null ? 0 : c.getSentVideoFrames();
+                    long sentA = c == null ? 0 : c.getSentAudioFrames();
+                    long bytes = c == null ? 0 : c.getBytesSend();
                     if (c != null && c.hasCongestion()) congested = true;
-                    s.append("\n").append(destName(i)).append(": ").append(i < destState.size() ? destState.get(i) : "")
-                            .append(" \u00B7 ").append(bitrates[i] / 1000).append(" kbps \u00B7 dropped ").append(dropped);
+                    String st = i < destState.size() ? destState.get(i) : "";
+                    s.append("\n").append(destName(i)).append(": ").append(broadcastLabel(st, sentV, now - liveSince))
+                            .append(" \u00B7 ").append(bitrates[i] / 1000).append(" kbps \u00B7 video frames sent ").append(sentV)
+                            .append(" \u00B7 audio frames sent ").append(sentA).append(" \u00B7 ").append(bytes / 1024).append(" KB sent")
+                            .append(" \u00B7 dropped ").append(dropped);
                 }
             }
             s.append(String.format(Locale.US, "\nYou %s %s \u00B7 Her %s %s", mixer.himMuted ? "(muted)" : "", bar(mixer.himLevel),
@@ -1202,10 +1220,13 @@ final class LiveStudio implements LiveChat.Listener {
             for (StudioDestinations.Dest d : dests.all()) {
                 if (!d.enabled || !d.ready()) continue;
                 LiveIngest.Probe p = LiveIngest.probe(LiveIngest.publishUrl(d.url), d.key, 8000);
-                sb.append(d.preset.name).append(p.ok ? ": CONFIRMED CONNECTED" : ": NOT CONNECTED").append((char) 10)
+                sb.append(d.preset.name).append(p.ok ? ": SERVER REACHABLE (not broadcasting)" : ": NOT REACHABLE").append((char) 10)
                   .append(p.message).append((char) 10).append((char) 10);
             }
-            String msg = sb.length() == 0 ? "No destination is switched ON with a server URL and stream key." : sb.toString().trim();
+            String msg = sb.length() == 0 ? "No destination is switched ON with a server URL and stream key." : sb.toString().trim()
+                        + "\n\nThis test only checks that each server answers. It does not send your stream key or any video. "
+                        + "To actually go live, tap Go Live (or Solo Live). Then the stats under the preview show BROADCASTING LIVE with the video frames sent to each platform. "
+                        + "On Facebook, Instagram and YouTube the incoming video waits in Preview in that platform's Live Producer until you press Go Live there (or turn on Auto-start).";
             a.runOnUiThread(() -> new AlertDialog.Builder(a).setTitle("Connection test").setMessage(msg).setPositiveButton("OK", null).show());
         }).start();
     }
