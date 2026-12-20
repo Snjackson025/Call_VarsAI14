@@ -62,6 +62,7 @@ final class LiveStudio implements LiveChat.Listener {
             {"1080p30", "1080p 30fps (fast Wi-Fi)", "1920", "1080", "4500"},
             {"720p30", "720p 30fps (default)", "1280", "720", "2500"},
             {"480p30", "480p 30fps (weak data)", "848", "480", "1000"},
+            {"1080p60", "1080p 60fps (strong Wi-Fi)", "1920", "1080", "6000", "60"},
     };
 
     private final Activity a;
@@ -161,7 +162,8 @@ final class LiveStudio implements LiveChat.Listener {
             int w = portrait() ? lh : lw, h = portrait() ? lw : lh;
             targetKbps = Integer.parseInt(q[4]);
             currentKbps = targetKbps;
-            boolean v = stream.prepareVideo(w, h, targetKbps * 1000, 30, 2, 0);
+            int fps = q.length > 5 ? Integer.parseInt(q[5]) : 30;
+            boolean v = stream.prepareVideo(w, h, targetKbps * 1000, fps, 2, 0);
             boolean au = stream.prepareAudio(44100, true, 128 * 1000);
             prepared = v && au;
             if (!prepared) status("This phone's encoder refused " + q[1] + ". Try 480p.");
@@ -954,7 +956,9 @@ final class LiveStudio implements LiveChat.Listener {
             prefs.edit().putString("live_orient", portrait() ? "landscape" : "portrait").apply();
             if (dlg != null) { dlg.dismiss(); main.postDelayed(this::page, 300); }
         });
-        form.addView(Ui.buttonRow(a, qb, ob));
+        qb.setTextSize(16); ob.setTextSize(16);
+        addWide(form, qb);
+        addWide(form, ob);
         Switch back = sw(form, "Use the back camera for you", prefs.getBoolean("live_back_camera", false));
         back.setOnCheckedChangeListener((b, on) -> { prefs.edit().putBoolean("live_back_camera", on).apply(); camera.stop(); main.postDelayed(this::startCamera, 400); });
         Switch mir = sw(form, "Mirror my camera (text looks backwards to viewers)", prefs.getBoolean("live_mirror", false));
@@ -1077,16 +1081,37 @@ final class LiveStudio implements LiveChat.Listener {
         }).show();
     }
 
+    private Button wide(String label, int color, View.OnClickListener click) {
+        Button b = Ui.pill(a, label, color, click);
+        b.setTextSize(16);
+        b.setAllCaps(false);
+        return b;
+    }
+
+    private void addWide(LinearLayout parent, Button b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 52));
+        lp.setMargins(0, Ui.dp(a, 6), 0, 0);
+        parent.addView(b, lp);
+    }
+
     private void renderDests() {
         LinearLayout box = destBox;
         if (box == null) return;
         box.removeAllViews();
+        addWide(box, wide("Open Live Stream Setup Wizard", 0xFF2D7FF9, v -> { if (streamWizardLauncher != null) streamWizardLauncher.run(); }));
+        addWide(box, wide("Reset All Live Defaults", 0xFF6B7280, v -> {
+            StudioDestinations.resetDefaults(a, prefs);
+            toast("Live server URLs, quality and orientation reset to official defaults. Stream keys, API keys, email, CRM and payment links were kept.");
+            renderDests();
+            if (!isLive()) prepare();
+        }));
         for (StudioDestinations.Dest d : dests.all()) {
-            LinearLayout row = new LinearLayout(a);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4));
+            LinearLayout card = new LinearLayout(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
             Switch on = new Switch(a);
             on.setChecked(d.enabled);
+            on.setTextSize(16);
             on.setText(d.preset.name + (d.ready() ? "  (key " + d.maskedKey() + ")" : "  (not set up)"));
             on.setTextColor(0xFF222222);
             on.setOnCheckedChangeListener((b, c) -> {
@@ -1096,10 +1121,32 @@ final class LiveStudio implements LiveChat.Listener {
                 dests.save(d);
                 if (!isLive()) prepare();
             });
-            row.addView(on, new LinearLayout.LayoutParams(0, -2, 1f));
-            row.addView(Ui.pill(a, "Set up", 0xFF8E8E93, v -> editDest(d)));
-            box.addView(row);
+            card.addView(on, new LinearLayout.LayoutParams(-1, -2));
+            String server = d.url == null || d.url.trim().isEmpty() ? "(paste the server URL from " + d.preset.name + ")" : d.url;
+            Ui.note(card, "Server: " + server);
+            addWide(card, wide("Configure RTMP + Stream Key", 0xFF8E8E93, v -> editDest(d)));
+            addWide(card, wide("Test Live Ingest", 0xFF15803D, v -> testIngest(d)));
+            addWide(card, wide("Reset to Official Defaults", 0xFF6B7280, v -> {
+                StudioDestinations.resetOne(a, d.preset);
+                toast(d.preset.name + " server reset to the official default. Stream key kept.");
+                renderDests();
+            }));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+            cp.setMargins(0, Ui.dp(a, 8), 0, 0);
+            box.addView(card, cp);
         }
+    }
+
+    private void testIngest(StudioDestinations.Dest d) {
+        final String url = d.url;
+        final String key = d.key;
+        toast("Testing " + d.preset.name + " ingest...");
+        new Thread(() -> {
+            LiveIngest.Probe p = LiveIngest.probe(url, key, 8000);
+            String msg = (p.ok ? "OK: " : "FAILED: ") + p.message + "\nServer: " + (url == null || url.isEmpty() ? "(none)" : url)
+                    + "\nStream key: " + LiveIngest.maskKey(key);
+            a.runOnUiThread(() -> new AlertDialog.Builder(a).setTitle(d.preset.name + " ingest preflight").setMessage(msg).setPositiveButton("OK", null).show());
+        }).start();
     }
 
     private void editDest(StudioDestinations.Dest d) {
@@ -1109,14 +1156,21 @@ final class LiveStudio implements LiveChat.Listener {
         Ui.note(f, d.preset.help);
         TextView n = Ui.note(f, d.preset.note);
         n.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
-        EditText url = Ui.field(f, "Server URL (rtmp:// or rtmps://)", d.url, false);
+        if (d.preset.defaultUrl != null && !d.preset.defaultUrl.isEmpty()) Ui.note(f, "Official default: " + d.preset.defaultUrl);
+        String shown = d.url == null || d.url.isEmpty() ? d.preset.defaultUrl : d.url;
+        EditText url = Ui.field(f, "Server URL (rtmp:// or rtmps://)", shown, false);
         EditText key = Ui.field(f, "Stream key", d.key, true);
-        f.addView(Ui.buttonRow(a, Ui.pill(a, "Where to get my key", 0xFF2D7FF9, v -> opener.accept(d.preset.link))));
-        new AlertDialog.Builder(a).setTitle(d.preset.name).setView(f)
+        addWide(f, wide("Where to get my key", 0xFF2D7FF9, v -> opener.accept(d.preset.link)));
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.addView(f);
+        new AlertDialog.Builder(a).setTitle(d.preset.name).setView(sv)
                 .setPositiveButton("Save", (x, w) -> {
-                    d.url = url.getText().toString().trim();
-                    d.key = key.getText().toString().trim();
-                    if (!d.url.isEmpty() && !d.url.toLowerCase(Locale.ROOT).matches("^rtmps?://.+")) { toast("The server URL must start with rtmp:// or rtmps://"); return; }
+                    String u = url.getText().toString().trim();
+                    String k = key.getText().toString().trim();
+                    u = LiveIngest.stripTrailingKey(u, k.isEmpty() ? d.key : k);
+                    if (!u.isEmpty() && !LiveIngest.parse(u).valid) { toast("The server URL must start with rtmp:// or rtmps:// and include a host."); return; }
+                    d.url = u;
+                    if (!k.isEmpty()) d.key = k;
                     if (d.ready() && dests.active().size() < StudioDestinations.MAX_AT_ONCE) d.enabled = true;
                     dests.save(d);
                     renderDests();

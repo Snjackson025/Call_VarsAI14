@@ -95,13 +95,8 @@ final class LiveStreamWizard {
     }
 
     static String defaultRtmpUrl(String platformId) {
-        switch (platformId == null ? "" : platformId) {
-            case "facebook": return "rtmps://live-api-s.facebook.com:443/rtmp/";
-            case "youtube": return "rtmp://a.rtmp.youtube.com/live2";
-            case "twitch": return "rtmp://live.twitch.tv/app";
-            case "custom": return "rtmp://live.restream.io/live";
-            default: return "";
-        }
+        StudioDestinations.Preset p = StudioDestinations.preset(platformId == null ? "" : platformId);
+        return p == null || p.defaultUrl == null ? "" : p.defaultUrl;
     }
 
     static boolean isValidRtmpUrl(String url) {
@@ -189,7 +184,7 @@ final class LiveStreamWizard {
         d.enabled = true;
         dests.save(d);
 
-        prefs.edit().putBoolean("live_portrait", isVerticalPlatform(p.id)).apply();
+        prefs.edit().putString("live_orient", isVerticalPlatform(p.id) ? "portrait" : "landscape").apply();
 
         CheckReport report = evaluateReadiness(p.id, p.name, d.url, d.key, d.enabled, hasCameraPerm(), hasMicPerm(), p.link);
         if (!report.ready && openSetupPage && browser != null && p.link != null && !p.link.isEmpty()) {
@@ -209,6 +204,10 @@ final class LiveStreamWizard {
 
             boolean cam = hasCameraPerm();
             boolean mic = hasMicPerm();
+            stack(root, Ui.pill(a, "Reset All Live Defaults", 0xFF6B7280, v -> {
+                StudioDestinations.resetDefaults(a, prefs);
+                Toast.makeText(a, "Live server URLs, quality and orientation reset. Stream keys, API keys, email, CRM and payment links kept.", Toast.LENGTH_LONG).show();
+            }));
             Ui.note(root, "Preflight: Camera=" + (cam ? "OK" : "Grant needed") + " | Mic=" + (mic ? "OK" : "Grant needed")
                     + ". Tap 'Get Key in Browser' to open the official producer page with a 1-tap Save Stream Key bar.");
 
@@ -249,9 +248,16 @@ final class LiveStreamWizard {
                 info.setPadding(0, Ui.dp(a, 3), 0, Ui.dp(a, 6));
                 card.addView(info);
 
-                card.addView(Ui.buttonRow(a,
-                        Ui.pill(a, "\uD83C\uDF10 Get Key in Browser", 0xFF2D7FF9, v -> new Thread(() -> setupStream(p.id, d.url, null, true)).start()),
-                        Ui.pill(a, "Enter URL & Key", 0xFF34C759, v -> openManualStreamDialog(p))));
+                stack(card, Ui.pill(a, "Auto-Fetch Stream Key / URL", 0xFF2D7FF9, v -> new Thread(() -> {
+                    String res = setupStream(p.id, d.url, null, true);
+                    a.runOnUiThread(() -> Toast.makeText(a, res, Toast.LENGTH_LONG).show());
+                }).start()));
+                stack(card, Ui.pill(a, "Configure RTMP + Stream Key", 0xFF34C759, v -> openManualStreamDialog(p)));
+                stack(card, Ui.pill(a, "Test Live Ingest", 0xFF15803D, v -> testIngest(p)));
+                stack(card, Ui.pill(a, "Reset to Official Defaults", 0xFF6B7280, v -> {
+                    StudioDestinations.resetOne(a, p);
+                    Toast.makeText(a, p.name + " server reset to official default. Stream key kept.", Toast.LENGTH_LONG).show();
+                }));
 
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                 lp.setMargins(0, 0, 0, Ui.dp(a, 8));
@@ -268,6 +274,27 @@ final class LiveStreamWizard {
         });
     }
 
+    private void stack(LinearLayout parent, android.widget.Button b) {
+        b.setTextSize(16);
+        b.setAllCaps(false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 52));
+        lp.setMargins(0, Ui.dp(a, 6), 0, 0);
+        parent.addView(b, lp);
+    }
+
+    void testIngest(StudioDestinations.Preset p) {
+        StudioDestinations.Dest d = dests.load(p);
+        String url = d.url == null || d.url.trim().isEmpty() ? defaultRtmpUrl(p.id) : d.url;
+        Toast.makeText(a, "Testing " + p.name + " ingest...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            LiveIngest.Probe probe = LiveIngest.probe(url, d.key, 8000);
+            String msg = (probe.ok ? "OK " : "FAILED ") + p.name + ": " + probe.message
+                    + "\nServer: " + (url == null || url.isEmpty() ? "(none)" : url)
+                    + "\nStream key: " + LiveIngest.maskKey(d.key);
+            a.runOnUiThread(() -> new AlertDialog.Builder(a).setTitle("Live Ingest Preflight").setMessage(msg).setPositiveButton("OK", null).show());
+        }).start();
+    }
+
     void openManualStreamDialog(StudioDestinations.Preset p) {
         StudioDestinations.Dest d = dests.load(p);
         LinearLayout form = new LinearLayout(a);
@@ -276,9 +303,13 @@ final class LiveStreamWizard {
         String defUrl = (d.url == null || d.url.isEmpty()) ? defaultRtmpUrl(p.id) : d.url;
         EditText urlEd = Ui.field(form, "RTMP(S) Server URL", defUrl, false);
         EditText keyEd = Ui.field(form, "Stream Key", d.key, true);
+        if (p.defaultUrl != null && !p.defaultUrl.isEmpty()) Ui.note(form, "Official default: " + p.defaultUrl);
+        else Ui.note(form, p.name + " gives a server URL for each stream. Paste the exact Server URL shown in its producer.");
+        ScrollView formScroll = new ScrollView(a);
+        formScroll.addView(form);
         new AlertDialog.Builder(a)
                 .setTitle("Configure " + p.name)
-                .setView(form)
+                .setView(formScroll)
                 .setPositiveButton("Save & Enable", (dlg, w) -> {
                     String res = setupStream(p.id, urlEd.getText().toString(), keyEd.getText().toString(), false);
                     Toast.makeText(a, res.contains("READY") ? p.name + " is READY to Go Live!" : "Saved " + p.name, Toast.LENGTH_LONG).show();

@@ -387,6 +387,9 @@ final class ConnectionAutoFetch {
         if (h.contains("kick")) return "kick";
         if (h.contains("facebook")) return "facebook";
         if (h.contains("instagram")) return "instagram";
+        if (h.contains("live-video.net")) return "kick";
+        if (h.contains("pscp.tv") || h.contains("twitter") || h.contains("x.com")) return "x";
+        if (h.contains("fbcdn") || h.contains("facebook")) return "facebook";
         return "custom";
     }
 
