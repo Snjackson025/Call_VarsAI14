@@ -36,8 +36,18 @@ final class Brain {
         load();
     }
 
+    /** v4.9.16: the long app guide is only added when the user asks for help or what the app can do. */
+    volatile boolean fullKnowledge = false;
+
+    static String shortKnowledge(String k) {
+        if (k == null) return "";
+        int cut = k.indexOf("How the app works");
+        String s = cut > 0 ? k.substring(0, cut) : k;
+        return s.length() > 1200 ? s.substring(0, 1200) : s;
+    }
+
     synchronized String promptSection() {
-        StringBuilder sb = new StringBuilder("\n\nWhat you know (use it naturally, never recite it):\n").append(knowledge);
+        StringBuilder sb = new StringBuilder("\n\nWhat you know (use it naturally, never recite it):\n").append(fullKnowledge ? knowledge : shortKnowledge(knowledge));
         String userName = app.getSharedPreferences("callvars", Context.MODE_PRIVATE).getString("user_name", "").trim();
         sb.append(userName.isEmpty()
                 ? "\nThe user's name: not set. Don't assume a name; if it matters, ask once and save it with remember.\n"

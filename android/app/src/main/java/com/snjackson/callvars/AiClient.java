@@ -220,7 +220,17 @@ final class AiClient {
                 for (int i = from; i < history.size(); i++) messages.put(history.get(i));
                 String useModel = ResponseSpeed.chatModel(this);
                 JSONObject body = new JSONObject().put("model", useModel).put("messages", messages);
-                if (tools != null) body.put("tools", gemini() ? Provider.geminiSafe(tools.schema()) : tools.schema());
+                if (tools != null) {
+                    JSONArray all = tools.schema();
+                    String ctxText = "";
+                    for (int k = Math.max(0, history.size() - 6); k < history.size(); k++) {
+                        JSONObject hm = history.get(k);
+                        if (hm != null && "user".equals(hm.optString("role")) && hm.opt("content") instanceof String) ctxText += " " + hm.optString("content");
+                    }
+                    if (brain != null) brain.fullKnowledge = ToolRouter.asksCapabilities(fullText);
+                    JSONArray picked = ToolRouter.selectToolsForMessage(fullText, ctxText, all, !typedTurn);
+                    body.put("tools", gemini() ? Provider.geminiSafe(picked) : picked);
+                }
                 JSONObject message;
                 try {
                     message = turn(body, onText);
@@ -707,7 +717,7 @@ final class AiClient {
     byte[] speech(String text, String voice) throws Exception {
         if (!naturalVoices()) throw new Exception("Natural AI voices need OpenAI and internet; using the phone voice.");
         String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/audio/speech") : chatUrl;
-        JSONObject body = new JSONObject().put("model", "gpt-4o-mini-tts").put("voice", voice)
+        JSONObject body = new JSONObject().put("model", "gpt-4o-mini-tts").put("voice", voice == null || voice.trim().isEmpty() || MaleVoice.isFemaleAiVoice(voice) ? "onyx" : voice)
                 .put("input", text).put("response_format", "mp3")
                 .put("instructions", "Speak casually and warmly, like a friend on a video call.");
         HttpURLConnection c = Net.open(url);

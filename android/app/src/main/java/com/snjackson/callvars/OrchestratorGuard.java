@@ -105,8 +105,11 @@ final class OrchestratorGuard {
 
             for (Utterance u : recentSpoken) {
                 if (u.normalized.equals(norm)) return null;
-                if (norm.length() >= 8 && u.normalized.contains(norm)) return null;
-                if (u.normalized.length() >= 8 && norm.contains(u.normalized)) return null;
+                // v4.9.16: a real question or request is never treated as echo just because its words appeared in a reply
+                // (for example the user asking "what's the weather" after the assistant mentioned the weather).
+                boolean asks = isQuestionOrRequest(cleaned, norm);
+                if (!asks && norm.length() >= 8 && u.normalized.contains(norm)) return null;
+                if (!asks && u.normalized.length() >= 8 && norm.contains(u.normalized)) return null;
 
                 // Containment overlap: if >= 60% of the heard words appear in a recent spoken reply, it is speaker echo.
                 int overlap = 0;
@@ -114,10 +117,20 @@ final class OrchestratorGuard {
                     if (u.words.contains(w)) overlap++;
                 }
                 double containment = (double) overlap / heardWords.size();
-                if (heardWords.size() >= 3 && containment >= 0.60) return null;
+                if (!asks && heardWords.size() >= 3 && containment >= 0.60) return null;
                 if (heardWords.size() <= 2 && overlap == heardWords.size() && u.normalized.contains(norm)) return null;
             }
             return cleaned;
+        }
+
+        /** Questions and requests ("what's the weather", "tell me...", "can you...") are real user turns. */
+        static boolean isQuestionOrRequest(String cleaned, String norm) {
+            if (cleaned != null && cleaned.trim().endsWith("?")) return true;
+            String first = norm.split("\\s+")[0];
+            for (String q : new String[]{"what", "whats", "who", "where", "when", "why", "how", "which", "can", "could", "will",
+                    "would", "do", "does", "did", "is", "are", "tell", "show", "give", "please", "find", "search", "check"})
+                if (first.equals(q)) return true;
+            return false;
         }
 
         static boolean isChantHallucination(String normalized) {

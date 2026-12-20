@@ -43,6 +43,14 @@ final class MaleVoice {
         return fallback;
     }
 
+    static final float MALE_PITCH = 0.90f;
+
+    /** OpenAI voices that sound female (or neutral-default). */
+    static boolean isFemaleAiVoice(String v) {
+        String n = v == null ? "" : v.trim().toLowerCase(Locale.ROOT);
+        return n.equals("nova") || n.equals("shimmer") || n.equals("coral") || n.equals("sage") || n.equals("alloy");
+    }
+
     /** Applies a male voice to the engine; lowers pitch when no labeled male voice exists so it never sounds female. */
     static void apply(TextToSpeech tts) {
         if (tts == null) return;
@@ -53,12 +61,12 @@ final class MaleVoice {
             String pick = pickMaleVoiceName(names);
             if (pick != null && voices != null) {
                 for (Voice v : voices) if (pick.equals(v.getName())) { tts.setVoice(v); break; }
-                tts.setPitch(0.95f);
+                tts.setPitch(MALE_PITCH);
             } else {
-                tts.setPitch(0.85f);
+                tts.setPitch(MALE_PITCH);
             }
         } catch (Exception ignored) {
-            try { tts.setPitch(0.85f); } catch (Exception ignored2) { }
+            try { tts.setPitch(MALE_PITCH); } catch (Exception ignored2) { }
         }
     }
 }

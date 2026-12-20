@@ -226,6 +226,7 @@ final class LiveConversation {
             tts.setAudioAttributes(outAttrs());
             tts.setOnUtteranceProgressListener(new Progress());
             ttsReady = true;
+            MaleVoice.apply(tts);   // v4.9.16: one male voice everywhere, including typed chat before any call
             if (pendingVoice != null) setVoice(pendingVoice, speechRate);
         }, engine);
     }
@@ -259,6 +260,8 @@ final class LiveConversation {
                 + "report with no keys in it that they can paste to whoever helps them; and Settings > Keys > Back up keys saves every key "
                 + "in one PIN-locked file in Documents/CallVarsAI, so after a reinstall they tap Restore my keys and enter the PIN instead "
                 + "of typing keys again. "
+                + "Answer the user's question directly, concisely, and naturally. NEVER recite a list of your features or capabilities unless the user explicitly asks what you can do. "
+                + "Your voice is a man's voice. "
                 + "You are an AI, and you say so plainly if asked. Never claim to have a soul, secret plans, or hidden "
                 + "voices, even as a joke that could be taken seriously.";
     }
@@ -327,6 +330,7 @@ final class LiveConversation {
             String label = voiceName.substring(AI_PREFIX.length());
             aiVoice = "";
             for (String[] v : AI_VOICES) if (label.equals(v[1])) aiVoice = v[0];
+            if (MaleVoice.isFemaleAiVoice(aiVoice)) aiVoice = "onyx";   // v4.9.16: one male voice everywhere
             if (ttsReady) tts.setSpeechRate(rate);
             return;
         }
@@ -336,6 +340,8 @@ final class LiveConversation {
         if (voiceName == null || voiceName.isEmpty()) { MaleVoice.apply(tts); return; } // v4.9.5: default phone voice is male
         int dot = voiceName.indexOf(" · ");
         if (dot >= 0) voiceName = voiceName.substring(dot + 3);
+        // v4.9.16: the user wants one male voice; a saved female phone voice falls back to the male voice.
+        if (MaleVoice.isFemale(voiceName) || voiceName.toLowerCase(java.util.Locale.ROOT).contains("female")) { MaleVoice.apply(tts); return; }
         try {
             for (Voice v : tts.getVoices()) if (v.getName().equals(voiceName)) { tts.setVoice(v); break; }
         } catch (Exception ignored) {
@@ -1097,6 +1103,7 @@ final class LiveConversation {
             }
         }
         if (gen != generation.get()) { carryOver = heard; return; }
+        if (reply == null || reply.trim().isEmpty()) reply = "Sorry, I didn't get an answer that time. Please ask me again.";
         String r = reply;
         String lower = heard.toLowerCase(Locale.ROOT);
         boolean bye = lower.contains("goodbye") || lower.equals("bye") || lower.equals("bye.");
@@ -1153,7 +1160,11 @@ final class LiveConversation {
             if (!started[0]) { started[0] = true; main.post(() -> beginStream(gen)); }
             main.post(() -> speakPart(gen, rest));
         }
-        String r = full != null ? full : "";
+        String rr = full != null ? full : "";
+        if (rr.trim().isEmpty() && !started[0] && rest.isEmpty()) {
+            rr = "Sorry, I didn't get an answer that time. Please ask me again.";
+        }
+        final String r = rr;
         String lower = heard.toLowerCase(Locale.ROOT);
         boolean bye = lower.contains("goodbye") || lower.equals("bye") || lower.equals("bye.");
         main.post(() -> {

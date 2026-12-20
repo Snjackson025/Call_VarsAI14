@@ -504,17 +504,21 @@ final class KeyInventory {
         return b.toString();
     }
 
-    /** Short masked digest for the AI system prompt. */
+    /** v4.9.16: ultra-compact masked digest for the AI system prompt (a couple of short lines, never full keys). */
     static String digest(Context c) {
         List<Row> rows = rows(c);
-        StringBuilder b = new StringBuilder("\n\nYour key inventory (masked, never reveal full keys): ").append(summary(rows)).append(". ");
+        StringBuilder saved = new StringBuilder(), bad = new StringBuilder();
+        int missing = 0;
         for (Row r : rows) {
-            if (!r.configured) continue;
-            b.append(r.label).append(" ").append(r.masked).append(" [").append(pill(r.status)).append("]; ");
+            if (!r.configured) { missing++; continue; }
+            String item = r.e.label + " " + r.masked;
+            if (r.status.equals(BROKEN) || r.status.equals(RENEW)) bad.append(bad.length() > 0 ? ", " : "").append(item).append(r.status.equals(BROKEN) ? " (broken)" : " (renew)");
+            else saved.append(saved.length() > 0 ? ", " : "").append(item);
         }
-        b.append("Not set: ");
-        for (Row r : rows) if (!r.configured) b.append(r.e.label).append(", ");
-        b.append(". Use manage_keys (action list, check_all, check_for_task, export, open_screen) to list keys or say which key a task needs.");
+        StringBuilder b = new StringBuilder("\n\nKeys: ");
+        b.append(saved.length() == 0 ? "none saved" : "saved: " + clip(saved.toString(), 400));
+        if (bad.length() > 0) b.append(". Broken/renew: ").append(clip(bad.toString(), 250));
+        b.append(". Not set: ").append(missing).append(". Call manage_keys for full details. Never reveal full keys.");
         return b.toString();
     }
 

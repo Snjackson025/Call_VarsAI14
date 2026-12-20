@@ -76,6 +76,7 @@ final class SpokenGuide {
         tts = new TextToSpeech(a, s -> {
             if (s != TextToSpeech.SUCCESS) { a.runOnUiThread(this::show); return; }
             tts.setLanguage(Locale.getDefault());
+            MaleVoice.apply(tts);
             tts.setSpeechRate(rate());
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) {}

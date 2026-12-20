@@ -221,7 +221,7 @@ final class VoiceGuide {
                 @Override public void onDone(String id) { if ("step".equals(id)) a.runOnUiThread(VoiceGuide.this::listen); }
                 @Override public void onError(String id) {}
             });
-            ttsReady = true;
+            ttsReady = true; MaleVoice.apply(tts);
             a.runOnUiThread(this::show);
         });
     }
@@ -230,7 +230,7 @@ final class VoiceGuide {
     void speakHelp(String text) {
         if (tts == null) {
             tts = new TextToSpeech(a, s -> {
-                if (s == TextToSpeech.SUCCESS) { ttsReady = true; tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "help"); }
+                if (s == TextToSpeech.SUCCESS) { ttsReady = true; MaleVoice.apply(tts); tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "help"); }
             });
         } else if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "help");
         new AlertDialog.Builder(a).setTitle("Help").setMessage(text)

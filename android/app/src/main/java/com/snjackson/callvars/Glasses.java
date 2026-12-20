@@ -364,7 +364,7 @@ final class Glasses {
                 pendingSay = text;
                 tts = new TextToSpeech(c.getApplicationContext(), st -> {
                     if (st != TextToSpeech.SUCCESS) return;
-                    ttsReady = true;
+                    ttsReady = true; MaleVoice.apply(tts);
                     tts.setLanguage(Locale.getDefault());
                     try { tts.setSpeechRate(prefs(c).getFloat("rate", 1.0f)); } catch (Exception ignored) { }
                     if (pendingSay != null) { tts.speak(pendingSay, TextToSpeech.QUEUE_ADD, null, "glasses"); pendingSay = null; }
