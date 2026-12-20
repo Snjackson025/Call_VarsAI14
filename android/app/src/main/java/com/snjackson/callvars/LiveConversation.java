@@ -457,6 +457,8 @@ final class LiveConversation {
 
     private static final long ECHO_COOLDOWN_MS = 800L;
     private final OrchestratorGuard.EchoFilter echoFilter = new OrchestratorGuard.EchoFilter();
+    private final HearGate.Dedup heardDedup = new HearGate.Dedup();
+    private volatile int lastVoicedMs = 1000;
     private Runnable pendingListen;
     private volatile boolean destroyed;
 
@@ -893,7 +895,7 @@ final class LiveConversation {
                 }
                 boost.process(frame, n);
                 if (turns.userTalking()) boost.noteSpeech();
-                turns.endOfTurnMs = ResponseSpeed.silenceMs;   // 3.9 Response speed: how long a pause ends your turn
+                turns.endOfTurnMs = HearGate.endOfTurnMs(ResponseSpeed.silenceMs);   // v4.9.17: at least 1.6 s, so a breath never splits a sentence   // 3.9 Response speed: how long a pause ends your turn
                 if (!replying && (now < echoUntil || speaking()))
                     java.util.Arrays.fill(frame, 0, n, (short) 0);   // her own little sounds, not you
                 if (replying && !ResponseSpeed.bargeIn)
@@ -922,6 +924,7 @@ final class LiveConversation {
                         break;
                     case TurnTaker.USER_FINISHED: {
                         softReply = Whisper.back(ctx) && boost.wasWhisper();   // 4.2: whisper back
+                        lastVoicedMs = turns.voicedMs();
                         short[] pcm = turns.takeUtterance();
                         double fl = turns.noiseDb();
                         int gen = generation.incrementAndGet();
@@ -985,6 +988,11 @@ final class LiveConversation {
         }
         touch();
         double db = Phantom.speechDb(pcm);
+        if (HearGate.tooLittleSpeech(lastVoicedMs, db, noiseFloor)) {
+            MicDoctor.log("Turn too short or too quiet to be speech (" + lastVoicedMs + " ms voiced); not sent to transcription");
+            main.post(() -> { face.setMood(FaceView.LISTENING); ui.status("Listening"); });
+            return;
+        }
         boolean energetic = db > -60 && db > noiseFloor + 8;
         long ms = pcm.length * 1000L / TurnTaker.SAMPLE_RATE;
         // 4.4.2: level-fix the turn (quiet raw Samsung audio peaks near -35 dBFS) to about -3 dBFS peak, never clipped,
@@ -1046,6 +1054,17 @@ final class LiveConversation {
         }
         if (gen != generation.get()) { carryOver = (carryOver + " " + heard).trim(); return; }
         if (!carryOver.isEmpty()) { heard = carryOver + " " + heard; carryOver = ""; }
+        long clipMs = pcm.length * 1000L / TurnTaker.SAMPLE_RATE;
+        if (!heard.isEmpty() && HearGate.dropHallucination(heard, clipMs, db, noiseFloor)) {
+            MicDoctor.log("Dropped a silence hallucination: " + heard);
+            main.post(() -> { face.setMood(FaceView.LISTENING); ui.status("Listening"); });
+            return;
+        }
+        if (!heard.isEmpty() && heardDedup.isRepeat(heard, System.currentTimeMillis())) {
+            MicDoctor.log("Dropped a repeated transcript: " + heard);
+            main.post(() -> { face.setMood(FaceView.LISTENING); ui.status("Listening"); });
+            return;
+        }
         String filtered = echoFilter.cleanAndFilter(heard);
         if (filtered == null || Phantom.isPhantom(filtered, pcm, noiseFloor)) {
             boolean empty = heard.isEmpty();
@@ -1401,6 +1420,16 @@ final class LiveConversation {
                     ArrayList<String> r = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (r == null || r.isEmpty()) { listenOnce(); return; }
                     String raw = r.get(0);
+                    if (HearGate.isHallucinationPhrase(raw) && !HearGate.norm(raw).matches("bye|goodbye")) {
+                        MicDoctor.log("Phone recognizer: dropped a likely ghost phrase: " + raw);
+                        scheduleListenAfterEcho();
+                        return;
+                    }
+                    if (heardDedup.isRepeat(raw, System.currentTimeMillis())) {
+                        MicDoctor.log("Phone recognizer: dropped a repeated transcript: " + raw);
+                        scheduleListenAfterEcho();
+                        return;
+                    }
                     String heard = echoFilter.cleanAndFilter(raw);
                     if (heard == null) {
                         MicDoctor.log("Phone recognizer dropped self-echo/hallucination: " + raw);
@@ -1421,8 +1450,8 @@ final class LiveConversation {
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         if (ai.offlineNow()) i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);   // 4.3 Offline mode
         // 3.9 Response speed: a hint to the recognizer (some phones ignore it).
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, (long) ResponseSpeed.silenceMs);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, (long) ResponseSpeed.silenceMs);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, (long) HearGate.endOfTurnMs(ResponseSpeed.silenceMs));
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, (long) HearGate.endOfTurnMs(ResponseSpeed.silenceMs));
         try { recognizer.startListening(i); }
         catch (Exception e) { MicDoctor.log("Phone recognizer wouldn't start"); recognizer = null; if (running) main.postDelayed(this::listenOnce, 1500); }
     }

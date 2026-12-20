@@ -119,6 +119,8 @@ final class TurnTaker {
     }
 
     boolean userTalking() { return talking; }
+    /** v4.9.17: voiced milliseconds in the current/last turn. */
+    int voicedMs() { return talkMs; }
     double levelDb() { return level; }
     /** 4.4.1: the room's noise floor right now, in dBFS (for the meter and the phantom check). */
     double noiseDb() { return Math.max(noise, floorMinDb); }
