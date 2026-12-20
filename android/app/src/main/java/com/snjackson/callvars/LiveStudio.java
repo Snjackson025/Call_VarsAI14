@@ -62,6 +62,7 @@ final class LiveStudio implements LiveChat.Listener {
             {"1080p30", "1080p 30fps (fast Wi-Fi)", "1920", "1080", "4500"},
             {"720p30", "720p 30fps (default)", "1280", "720", "2500"},
             {"480p30", "480p 30fps (weak data)", "848", "480", "1000"},
+            {"1080p60", "1080p 60fps (strong Wi-Fi)", "1920", "1080", "6000", "60"},
     };
 
     private final Activity a;
@@ -70,6 +71,7 @@ final class LiveStudio implements LiveChat.Listener {
     private final ScreenShare screenShare;
     private final java.util.function.Consumer<String> opener;
     final StudioDestinations dests;
+    Runnable streamWizardLauncher;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private final StudioVideo video = new StudioVideo();
@@ -99,7 +101,7 @@ final class LiveStudio implements LiveChat.Listener {
     // Panel views
     private Dialog dlg;
     private TextureView preview;
-    private TextView statusView, statsView, chatStatusView;
+    private TextView statusView, statsView, chatStatusView, liveServerView;
     private LinearLayout queueBox, destBox;
     private Button goLive, recordBtn, muteMe, muteHer;
     private LinearLayout sceneRow;
@@ -160,7 +162,8 @@ final class LiveStudio implements LiveChat.Listener {
             int w = portrait() ? lh : lw, h = portrait() ? lw : lh;
             targetKbps = Integer.parseInt(q[4]);
             currentKbps = targetKbps;
-            boolean v = stream.prepareVideo(w, h, targetKbps * 1000, 30, 2, 0);
+            int fps = q.length > 5 ? Integer.parseInt(q[5]) : 30;
+            boolean v = stream.prepareVideo(w, h, targetKbps * 1000, fps, 2, 0);
             boolean au = stream.prepareAudio(44100, true, 128 * 1000);
             prepared = v && au;
             if (!prepared) status("This phone's encoder refused " + q[1] + ". Try 480p.");
@@ -184,7 +187,7 @@ final class LiveStudio implements LiveChat.Listener {
     private ConnectChecker checker(int i) {
         return new ConnectChecker() {
             @Override public void onConnectionStarted(String url) { setDest(i, "connecting"); }
-            @Override public void onConnectionSuccess() { setDest(i, "LIVE"); }
+            @Override public void onConnectionSuccess() { setDest(i, "connected, waiting for video"); }
             @Override public void onConnectionFailed(String reason) {
                 StreamBaseClient c = client(i);
                 if (live && c != null && c.reTry(5000, reason)) { setDest(i, "retrying: " + reason); return; }
@@ -205,6 +208,18 @@ final class LiveStudio implements LiveChat.Listener {
     }
 
     private String destName(int i) { return i < liveDests.size() ? liveDests.get(i).preset.name : "Destination " + (i + 1); }
+
+    /**
+     * v4.9.13: "LIVE" only when this destination has actually received encoded video frames.
+     * An RTMP connection alone is not a broadcast, and the connection test never publishes anything.
+     */
+    static String broadcastLabel(String state, long sentVideoFrames, long sinceStartMs) {
+        String st = state == null ? "" : state;
+        if (!st.startsWith("connected")) return st;
+        if (sentVideoFrames > 0) return "BROADCASTING LIVE";
+        if (sinceStartMs > 10000) return "CONNECTED BUT NO VIDEO SENT (the platform will not show a stream)";
+        return "connected, waiting for video";
+    }
 
     private void setDest(int i, String s) {
         synchronized (destState) { while (destState.size() <= i) destState.add(""); destState.set(i, s); }
@@ -241,6 +256,14 @@ final class LiveStudio implements LiveChat.Listener {
                 .setNegativeButton("Cancel", null).show();
     }
 
+    /** Full publish address with the YouTube RTMPS host corrected. Never logged. */
+    private String publishTarget(StudioDestinations.Dest d) {
+        String base = LiveIngest.publishUrl(d.url == null ? "" : d.url.trim());
+        String k = d.key == null ? "" : d.key.trim();
+        if (base.isEmpty() || k.isEmpty()) return d.target();
+        return StudioDestinations.Dest.join(base, k);
+    }
+
     private void goLive(boolean solo) {
         String[] need = solo ? new String[]{"android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS"}
                 : new String[]{"android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS"};
@@ -263,7 +286,7 @@ final class LiveStudio implements LiveChat.Listener {
         if (!solo && needsCamera()) startCamera();
         live = !liveDests.isEmpty();
         for (int i = 0; i < liveDests.size(); i++) {
-            try { stream.startStream(MultiType.RTMP, i, liveDests.get(i).target()); }   // the key never goes to a log
+            try { stream.startStream(MultiType.RTMP, i, publishTarget(liveDests.get(i))); }   // the key never goes to a log
             catch (Exception e) { setDest(i, "failed: " + e.getMessage()); }
         }
         if (prefs.getBoolean("live_record", false)) startRecording();
@@ -399,9 +422,15 @@ final class LiveStudio implements LiveChat.Listener {
                 for (int i = 0; i < liveDests.size(); i++) {
                     StreamBaseClient c = client(i);
                     long dropped = c == null ? 0 : c.getDroppedVideoFrames();
+                    long sentV = c == null ? 0 : c.getSentVideoFrames();
+                    long sentA = c == null ? 0 : c.getSentAudioFrames();
+                    long bytes = c == null ? 0 : c.getBytesSend();
                     if (c != null && c.hasCongestion()) congested = true;
-                    s.append("\n").append(destName(i)).append(": ").append(i < destState.size() ? destState.get(i) : "")
-                            .append(" \u00B7 ").append(bitrates[i] / 1000).append(" kbps \u00B7 dropped ").append(dropped);
+                    String st = i < destState.size() ? destState.get(i) : "";
+                    s.append("\n").append(destName(i)).append(": ").append(broadcastLabel(st, sentV, now - liveSince))
+                            .append(" \u00B7 ").append(bitrates[i] / 1000).append(" kbps \u00B7 video frames sent ").append(sentV)
+                            .append(" \u00B7 audio frames sent ").append(sentA).append(" \u00B7 ").append(bytes / 1024).append(" KB sent")
+                            .append(" \u00B7 dropped ").append(dropped);
                 }
             }
             s.append(String.format(Locale.US, "\nYou %s %s \u00B7 Her %s %s", mixer.himMuted ? "(muted)" : "", bar(mixer.himLevel),
@@ -693,12 +722,21 @@ final class LiveStudio implements LiveChat.Listener {
     private void maybeSoloSegment() {
         if (!soloMode || answering || host.herSpeaking() || mixer.herQueued()) return;
         long now = System.currentTimeMillis();
-        if (now - lastAnswerAt < 40000 || now - lastSegmentAt < 45000) return;
+        if (now - lastAnswerAt < 12000 || now - lastSegmentAt < 15000) return;
         segment(false);
     }
 
+    private int soloLineIndex = 0;
+    TextView soloCaption;
+
+    void speakSolo(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        lastSaid = text;
+        if (soloCaption != null) soloCaption.setText("CallVars Speaking: " + text);
+        host.announce(text, true);
+    }
+
     private void segment(boolean opening) {
-        if (!host.ai().onlineConfigured()) return;
         lastSegmentAt = System.currentTimeMillis();
         answering = true;
         long mins = (System.currentTimeMillis() - liveSince) / 60000;
@@ -711,9 +749,16 @@ final class LiveStudio implements LiveChat.Listener {
                         + "info, never ask viewers for money.";
                 String user = opening ? "Open the show: greet viewers, say what today's stream is about, and invite questions in the chat."
                         : "It's " + mins + " minutes in and chat is quiet. Say the next short segment from the run of show, then invite questions.";
-                String t = ChatLinks.speakable(host.ai().complete(sys, user)).trim();
-                if (!t.isEmpty() && soloMode) { lastSaid = t; a.runOnUiThread(() -> host.announce(t, false)); }
-            } catch (Exception ignored) {
+                String t = "";
+                if (host.ai().onlineConfigured()) {
+                    try { t = ChatLinks.speakable(host.ai().complete(sys, user)).trim(); } catch (Exception ignored) { }
+                }
+                final String line = opening ? (t.length() >= 8 ? t : SoloHost.opening(prefs.getString("live_solo_topic", "")))
+                        : SoloHost.choose(t, soloLineIndex++, lastSaid);
+                if (SoloHost.shouldContinue(soloMode, false)) a.runOnUiThread(() -> { if (soloMode) speakSolo(line); });
+            } catch (Exception e) {
+                final String line = opening ? SoloHost.opening(prefs.getString("live_solo_topic", "")) : SoloHost.choose("", soloLineIndex++, lastSaid);
+                a.runOnUiThread(() -> { if (soloMode) speakSolo(line); });
             } finally {
                 answering = false;
                 lastSegmentAt = System.currentTimeMillis();
@@ -870,6 +915,7 @@ final class LiveStudio implements LiveChat.Listener {
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
         sv.addView(form);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+        buildLiveTop(form);
         buildControls(form);
 
         d.setContentView(Ui.safe(root));
@@ -953,7 +999,9 @@ final class LiveStudio implements LiveChat.Listener {
             prefs.edit().putString("live_orient", portrait() ? "landscape" : "portrait").apply();
             if (dlg != null) { dlg.dismiss(); main.postDelayed(this::page, 300); }
         });
-        form.addView(Ui.buttonRow(a, qb, ob));
+        qb.setTextSize(16); ob.setTextSize(16);
+        addWide(form, qb);
+        addWide(form, ob);
         Switch back = sw(form, "Use the back camera for you", prefs.getBoolean("live_back_camera", false));
         back.setOnCheckedChangeListener((b, on) -> { prefs.edit().putBoolean("live_back_camera", on).apply(); camera.stop(); main.postDelayed(this::startCamera, 400); });
         Switch mir = sw(form, "Mirror my camera (text looks backwards to viewers)", prefs.getBoolean("live_mirror", false));
@@ -987,7 +1035,7 @@ final class LiveStudio implements LiveChat.Listener {
         destBox = new LinearLayout(a);
         destBox.setOrientation(LinearLayout.VERTICAL);
         form.addView(destBox);
-        renderDests();
+        renderDests(); refreshServerSummary();
 
         Ui.header(form, "Live prompts (viewer comments)");
         String[] modes = {"auto", "approve", "mention"};
@@ -1076,16 +1124,162 @@ final class LiveStudio implements LiveChat.Listener {
         }).show();
     }
 
+    private Button wide(String label, int color, View.OnClickListener click) {
+        Button b = Ui.pill(a, label, color, click);
+        b.setTextSize(16);
+        b.setAllCaps(false);
+        return b;
+    }
+
+    private void addWide(LinearLayout parent, Button b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 52));
+        lp.setMargins(0, Ui.dp(a, 6), 0, 0);
+        parent.addView(b, lp);
+    }
+
+    private android.widget.ScrollView studioScroll;
+    private TextView howText;
+
+    private Button liveBtn(String label, int color, View.OnClickListener l) {
+        Button b = Ui.pill(a, label, color, l);
+        b.setAllCaps(false);
+        b.setTextSize(16);
+        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        return b;
+    }
+
+    private void addLiveBtn(LinearLayout parent, Button b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 52));
+        lp.setMargins(0, Ui.dp(a, 6), 0, 0);
+        parent.addView(b, lp);
+    }
+
+    private void buildLiveTop(LinearLayout form) {
+        addLiveBtn(form, liveBtn("Live Links & Status", 0xFF1D4ED8, v -> showLinksStatus()));
+        addLiveBtn(form, liveBtn("Solo Live / AI Host", 0xFF7C3AED, v -> {
+            if (isLive()) { toast(soloMode ? "Solo Live is running." : "You're live with her. End the stream to start Solo Live."); return; }
+            confirmGoLive(true);
+        }));
+        soloCaption = Ui.label(a, "CallVars Speaking: (nothing yet)", 16, 0xFF111111);
+        soloCaption.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 4));
+        form.addView(soloCaption);
+        addLiveBtn(form, liveBtn("Speak Now", 0xFF15803D, v -> {
+            if (!soloMode) { toast("Start Solo Live first, then CallVars talks."); return; }
+            segment(false);
+        }));
+
+        TextView how = Ui.label(a, "How RTMP Live works (tap to read)", 15, 0xFF1D4ED8);
+        how.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 4));
+        form.addView(how);
+        howText = Ui.label(a, "Open your platform's Desktop Live Producer (Auto-Fetch) to get your RTMP Server URL and Stream Key, then tap Go Live here in CallVars. Don't start a separate camera live in the other app first. Going live inside the TikTok, Instagram or Facebook phone app does not give CallVars an RTMP URL.", 14, 0xFF333333);
+        howText.setVisibility(View.GONE);
+        form.addView(howText);
+        how.setOnClickListener(v -> howText.setVisibility(howText.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+
+        liveServerView = Ui.label(a, "", 16, 0xFF111111);
+        liveServerView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        liveServerView.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
+        liveServerView.setBackgroundColor(0xFFE5E7EB);
+        form.addView(liveServerView, new LinearLayout.LayoutParams(-1, -2));
+        refreshServerSummary();
+    }
+
+    static String statusBadge(StudioDestinations.Dest d) {
+        boolean hasUrl = d.url != null && LiveIngest.parse(d.url).valid;
+        boolean hasKey = d.key != null && !d.key.trim().isEmpty();
+        if (d.enabled && d.ready()) return "READY";
+        if (!hasUrl) return "NEEDS URL";
+        if (!hasKey) return "NEEDS KEY";
+        return "OFF";
+    }
+
+    private void showLinksStatus() {
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(a, 14), Ui.dp(a, 8), Ui.dp(a, 14), Ui.dp(a, 8));
+        for (StudioDestinations.Dest d : dests.all()) {
+            String badge = statusBadge(d);
+            String mark = "READY".equals(badge) ? "READY" : badge;
+            TextView t = Ui.label(a, d.preset.name + "   " + mark
+                    + (char) 10 + (d.url == null || d.url.trim().isEmpty() ? "(no server URL yet)" : d.url)
+                    + (char) 10 + "Key: " + d.maskedKey() + (d.enabled ? "   switched ON" : "   switched off"), 16, 0xFF111111);
+            t.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
+            t.setTextIsSelectable(true);
+            box.addView(t);
+        }
+        addLiveBtn(box, liveBtn("Test All ON Connections", 0xFF15803D, v -> testAllOn(box)));
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.addView(box);
+        new AlertDialog.Builder(a).setTitle("Live Links & Status").setView(sv).setPositiveButton("Close", null).show();
+    }
+
+    private void testAllOn(LinearLayout box) {
+        toast("Testing every ON destination...");
+        new Thread(() -> {
+            StringBuilder sb = new StringBuilder();
+            for (StudioDestinations.Dest d : dests.all()) {
+                if (!d.enabled || !d.ready()) continue;
+                LiveIngest.Probe p = LiveIngest.probe(LiveIngest.publishUrl(d.url), d.key, 8000);
+                sb.append(d.preset.name).append(p.ok ? ": SERVER REACHABLE (not broadcasting)" : ": NOT REACHABLE").append((char) 10)
+                  .append(p.message).append((char) 10).append((char) 10);
+            }
+            String msg = sb.length() == 0 ? "No destination is switched ON with a server URL and stream key." : sb.toString().trim()
+                        + "\n\nThis test only checks that each server answers. It does not send your stream key or any video. "
+                        + "To actually go live, tap Go Live (or Solo Live). Then the stats under the preview show BROADCASTING LIVE with the video frames sent to each platform. "
+                        + "On Facebook, Instagram and YouTube the incoming video waits in Preview in that platform's Live Producer until you press Go Live there (or turn on Auto-start).";
+            a.runOnUiThread(() -> new AlertDialog.Builder(a).setTitle("Connection test").setMessage(msg).setPositiveButton("OK", null).show());
+        }).start();
+    }
+
+    void refreshServerSummary() {
+        if (liveServerView == null) return;
+        StringBuilder sb = new StringBuilder("ON now:");
+        int n = 0;
+        for (StudioDestinations.Dest d : dests.all()) {
+            if (!(d.enabled && d.ready())) continue;
+            n++;
+            sb.append((char) 10).append("READY  ").append(d.preset.name).append("  ").append(LiveIngest.publishUrl(d.url))
+              .append("  Key: ").append(d.maskedKey());
+        }
+        if (n == 0) sb.append(" none. Open Live Links & Status to see every platform.");
+        else sb.append((char) 10).append("Tap Live Links & Status to see every platform.");
+        liveServerView.setText(sb.toString());
+    }
+
     private void renderDests() {
         LinearLayout box = destBox;
         if (box == null) return;
         box.removeAllViews();
+        LinearLayout bridgeCard = new LinearLayout(a);
+        bridgeCard.setOrientation(LinearLayout.VERTICAL);
+        bridgeCard.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
+        bridgeCard.setBackgroundColor(0xFFE0E7FF);
+        TextView bt = Ui.label(a, "RTMP Bridge (Restream: 1 Link to All Platforms)", 18, 0xFF111827);
+        bt.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        bridgeCard.addView(bt);
+        Ui.note(bridgeCard, "Connect TikTok, YouTube, Facebook, Instagram, Twitch, Kick and X once in Restream, grab your 1 bridge Stream Key (Auto-Fetch or Paste), and CallVars streams to every linked platform from a single connection. Server: rtmp://live.restream.io/live");
+        StudioDestinations.Preset bp = StudioDestinations.preset("custom");
+        StudioDestinations.Dest bd = dests.load(bp);
+        Ui.note(bridgeCard, "Bridge key: " + bd.maskedKey() + (bd.enabled && bd.ready() ? "  (ON)" : "  (not streaming yet)"));
+        addWide(bridgeCard, wide("Auto-Fetch Bridge Key (Desktop Restream)", 0xFF2D7FF9, v -> opener.accept("https://app.restream.io/channel")));
+        addWide(bridgeCard, wide("Paste / Configure Bridge URL + Key", 0xFF34C759, v -> editDest(bd)));
+        addWide(bridgeCard, wide("Test Bridge Ingest", 0xFF15803D, v -> testIngest(bd)));
+        box.addView(bridgeCard, new LinearLayout.LayoutParams(-1, -2));
+
+        addWide(box, wide("Open Live Stream Setup Wizard", 0xFF2D7FF9, v -> { if (streamWizardLauncher != null) streamWizardLauncher.run(); }));
+        addWide(box, wide("Reset All Live Defaults", 0xFF6B7280, v -> {
+            StudioDestinations.resetDefaults(a, prefs);
+            toast("Live server URLs, quality and orientation reset to official defaults. Stream keys, API keys, email, CRM and payment links were kept.");
+            renderDests(); refreshServerSummary();
+            if (!isLive()) prepare();
+        }));
         for (StudioDestinations.Dest d : dests.all()) {
-            LinearLayout row = new LinearLayout(a);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 4));
+            LinearLayout card = new LinearLayout(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
             Switch on = new Switch(a);
             on.setChecked(d.enabled);
+            on.setTextSize(16);
             on.setText(d.preset.name + (d.ready() ? "  (key " + d.maskedKey() + ")" : "  (not set up)"));
             on.setTextColor(0xFF222222);
             on.setOnCheckedChangeListener((b, c) -> {
@@ -1095,10 +1289,33 @@ final class LiveStudio implements LiveChat.Listener {
                 dests.save(d);
                 if (!isLive()) prepare();
             });
-            row.addView(on, new LinearLayout.LayoutParams(0, -2, 1f));
-            row.addView(Ui.pill(a, "Set up", 0xFF8E8E93, v -> editDest(d)));
-            box.addView(row);
+            card.addView(on, new LinearLayout.LayoutParams(-1, -2));
+            String server = d.url == null || d.url.trim().isEmpty() ? "(paste the server URL from " + d.preset.name + ")" : d.url;
+            Ui.note(card, "Server: " + server);
+            addWide(card, wide("Auto-Fetch Stream Key / URL (Desktop)", 0xFF2D7FF9, v -> opener.accept(d.preset.link)));
+            addWide(card, wide("Configure RTMP + Stream Key", 0xFF8E8E93, v -> editDest(d)));
+            addWide(card, wide("Test Live Ingest", 0xFF15803D, v -> testIngest(d)));
+            addWide(card, wide("Reset to Official Defaults", 0xFF6B7280, v -> {
+                StudioDestinations.resetOne(a, d.preset);
+                toast(d.preset.name + " server reset to the official default. Stream key kept.");
+                renderDests(); refreshServerSummary();
+            }));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+            cp.setMargins(0, Ui.dp(a, 8), 0, 0);
+            box.addView(card, cp);
         }
+    }
+
+    private void testIngest(StudioDestinations.Dest d) {
+        final String url = d.url;
+        final String key = d.key;
+        toast("Testing " + d.preset.name + " ingest...");
+        new Thread(() -> {
+            LiveIngest.Probe p = LiveIngest.probe(url, key, 8000);
+            String msg = (p.ok ? "OK: " : "FAILED: ") + p.message + "\nServer: " + (url == null || url.isEmpty() ? "(none)" : url)
+                    + "\nStream key: " + LiveIngest.maskKey(key);
+            a.runOnUiThread(() -> new AlertDialog.Builder(a).setTitle(d.preset.name + " ingest preflight").setMessage(msg).setPositiveButton("OK", null).show());
+        }).start();
     }
 
     private void editDest(StudioDestinations.Dest d) {
@@ -1108,20 +1325,28 @@ final class LiveStudio implements LiveChat.Listener {
         Ui.note(f, d.preset.help);
         TextView n = Ui.note(f, d.preset.note);
         n.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
-        EditText url = Ui.field(f, "Server URL (rtmp:// or rtmps://)", d.url, false);
+        if (d.preset.defaultUrl != null && !d.preset.defaultUrl.isEmpty()) Ui.note(f, "Official default: " + d.preset.defaultUrl);
+        if ("tiktok".equals(d.preset.id)) Ui.note(f, "TikTok's web feed cannot Go Live. Use TikTok LIVE Producer (livecenter.tiktok.com/producer, desktop view) to copy the RTMP Server URL and Stream Key if your account has RTMP access, or connect TikTok through the RTMP Bridge (Restream) card.");
+        String shown = d.url == null || d.url.isEmpty() ? d.preset.defaultUrl : d.url;
+        EditText url = Ui.field(f, "Server URL (rtmp:// or rtmps://)", shown, false);
         EditText key = Ui.field(f, "Stream key", d.key, true);
-        f.addView(Ui.buttonRow(a, Ui.pill(a, "Where to get my key", 0xFF2D7FF9, v -> opener.accept(d.preset.link))));
-        new AlertDialog.Builder(a).setTitle(d.preset.name).setView(f)
+        addWide(f, wide("Where to get my key", 0xFF2D7FF9, v -> opener.accept(d.preset.link)));
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.addView(f);
+        new AlertDialog.Builder(a).setTitle(d.preset.name).setView(sv)
                 .setPositiveButton("Save", (x, w) -> {
-                    d.url = url.getText().toString().trim();
-                    d.key = key.getText().toString().trim();
-                    if (!d.url.isEmpty() && !d.url.toLowerCase(Locale.ROOT).matches("^rtmps?://.+")) { toast("The server URL must start with rtmp:// or rtmps://"); return; }
+                    String u = url.getText().toString().trim();
+                    String k = key.getText().toString().trim();
+                    u = LiveIngest.stripTrailingKey(u, k.isEmpty() ? d.key : k);
+                    if (!u.isEmpty() && !LiveIngest.parse(u).valid) { toast("The server URL must start with rtmp:// or rtmps:// and include a host."); return; }
+                    d.url = u;
+                    if (!k.isEmpty()) d.key = k;
                     if (d.ready() && dests.active().size() < StudioDestinations.MAX_AT_ONCE) d.enabled = true;
                     dests.save(d);
-                    renderDests();
+                    renderDests(); refreshServerSummary();
                     if (!isLive()) prepare();
                 })
-                .setNeutralButton("Forget key", (x, w) -> { dests.forget(d.preset); renderDests(); })
+                .setNeutralButton("Forget key", (x, w) -> { dests.forget(d.preset); renderDests(); refreshServerSummary(); })
                 .setNegativeButton("Cancel", null).show();
     }
 
@@ -1162,3 +1387,4 @@ final class LiveStudio implements LiveChat.Listener {
 
     boolean onResult(int request, int result, Intent data) { return false; }
 }
+

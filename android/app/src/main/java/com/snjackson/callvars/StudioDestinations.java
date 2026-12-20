@@ -30,7 +30,17 @@ final class StudioDestinations {
             String k = key == null ? "" : key.trim();
             if (u.isEmpty()) return "";
             if (k.isEmpty()) return u;
-            return u.endsWith("/") ? u + k : u + "/" + k;
+            return join(u, k);
+        }
+
+        /** Server URL + stream key with exactly one slash between them, and no slash in front of the key. */
+        static String join(String url, String key) {
+            String u = url == null ? "" : url.trim();
+            String k = key == null ? "" : key.trim();
+            while (k.startsWith("/")) k = k.substring(1);
+            while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+            if (u.isEmpty()) return "";
+            return k.isEmpty() ? u : u + "/" + k;
         }
         boolean ready() {
             String u = url == null ? "" : url.trim().toLowerCase(java.util.Locale.ROOT);
@@ -48,7 +58,7 @@ final class StudioDestinations {
                     "On a computer, open TikTok LIVE Producer (livecenter.tiktok.com/producer), set a title, tap Save & Go LIVE, then copy the Server URL and Stream Key at the bottom.",
                     "https://livecenter.tiktok.com/producer",
                     "Only accounts TikTok gives stream-key access (LIVE access, usually 18+ with 1,000+ followers, plus RTMP access) see these fields. TikTok makes a new key for each LIVE, and keys expire after a few hours."),
-            new Preset("instagram", "Instagram Live", "",
+            new Preset("instagram", "Instagram Live", "rtmps://live-upload.instagram.com:443/rtmp/",
                     "On instagram.com in a computer browser: Create > Live video, pick a title and audience, then copy the Stream URL and Stream key (Live Producer).",
                     "https://www.instagram.com/",
                     "Professional (creator or business) accounts only, and the key is shown on the web. Paste the exact Stream URL Instagram shows you; it can change."),
@@ -68,7 +78,7 @@ final class StudioDestinations {
                     "Twitch Creator Dashboard > Settings > Stream, copy your Primary Stream key.",
                     "https://dashboard.twitch.tv/settings/stream",
                     "Any Twitch account can stream. Never show your key on screen."),
-            new Preset("kick", "Kick", "",
+            new Preset("kick", "Kick", "rtmps://fa723fc1b171.global-contribute.live-video.net/app/",
                     "Kick dashboard > Settings > Stream: copy the Stream URL (RTMPS) and Stream key.",
                     "https://kick.com/dashboard/settings/stream",
                     "Kick shows its own RTMPS server URL in the dashboard; paste it exactly."),
@@ -76,7 +86,7 @@ final class StudioDestinations {
                     "Tagged Live normally streams only from the Tagged app. If Tagged gives you an RTMP server and key, paste them here.",
                     "https://www.tagged.com/",
                     "If Tagged doesn't give your account a stream key, a third-party app can't stream to it."),
-            new Preset("custom", "Custom RTMP", "",
+            new Preset("custom", "Custom RTMP / Restream", "rtmp://live.restream.io/live",
                     "Any service that gives you an RTMP or RTMPS server URL and stream key (Restream, Vimeo, Rumble, Trovo, your own server...).",
                     "https://restream.io/",
                     "Tip: to reach more than 3 places, stream once to Restream.io (rtmp://live.restream.io/live + your Restream key) and let it relay."),
@@ -97,10 +107,43 @@ final class StudioDestinations {
     Dest load(Preset p) {
         Dest d = new Dest(p);
         SharedPreferences s = SecureStore.get(c);
-        d.url = s.getString("live_url_" + p.id, p.defaultUrl);
+        d.url = cleanUrl(s.getString("live_url_" + p.id, p.defaultUrl), p.defaultUrl);
         d.key = s.getString("live_key_" + p.id, "");
         d.enabled = prefs.getBoolean("live_on_" + p.id, false);
         return d;
+    }
+
+    /** v4.9.9: a blank or non-RTMP saved server falls back to the official default (the stream key is untouched). */
+    static String cleanUrl(String saved, String fallback) {
+        String u = saved == null ? "" : saved.trim();
+        String low = u.toLowerCase(java.util.Locale.ROOT);
+        if (u.isEmpty() || !(low.startsWith("rtmp://") || low.startsWith("rtmps://"))) return fallback == null ? "" : fallback;
+        return u;
+    }
+
+    static String urlKey(String id) { return "live_url_" + id; }
+    static String keyKey(String id) { return "live_key_" + id; }
+
+    /** Restores official server URLs, quality and orientation. Keeps every stream key and every non-live setting. */
+    static int resetDefaults(Context c, SharedPreferences prefs) {
+        SharedPreferences.Editor sec = SecureStore.get(c).edit();
+        int n = 0;
+        for (Preset p : PRESETS) {
+            if (p.defaultUrl.isEmpty()) sec.remove(urlKey(p.id));
+            else sec.putString(urlKey(p.id), p.defaultUrl);
+            n++;
+        }
+        sec.apply();
+        prefs.edit().putString("live_quality", "720p30").putString("live_orient", "portrait").remove("live_portrait").apply();
+        return n;
+    }
+
+    /** Restores one platform's official server URL. Keeps its stream key and on/off state. */
+    static void resetOne(Context c, Preset p) {
+        SharedPreferences.Editor sec = SecureStore.get(c).edit();
+        if (p.defaultUrl.isEmpty()) sec.remove(urlKey(p.id));
+        else sec.putString(urlKey(p.id), p.defaultUrl);
+        sec.apply();
     }
 
     void save(Dest d) {

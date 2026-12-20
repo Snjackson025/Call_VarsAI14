@@ -56,7 +56,10 @@ final class AiClient {
         systemPrompt = prompt;
     }
 
-    synchronized void reset() { history.clear(); }
+    final OrchestratorGuard.ProjectFocus projectFocus = new OrchestratorGuard.ProjectFocus();
+    final OrchestratorGuard.AntiLoopGuard antiLoop = new OrchestratorGuard.AntiLoopGuard();
+
+    synchronized void reset() { history.clear(); antiLoop.reset(); }
 
     /** 4.0 History: puts a past conversation back (text lines only, newest 40) so she remembers it. who, kind, text. */
     synchronized void restore(List<String[]> lines) {
@@ -72,12 +75,38 @@ final class AiClient {
     Tools tools;
     Brain brain;
 
+    /** Extracts the first assistant message safely, avoiding JSONException on empty/filtered choices. */
+    static JSONObject firstMessage(String response) throws Exception {
+        JSONObject root = new JSONObject(response);
+        JSONArray choices = root.optJSONArray("choices");
+        if (choices == null || choices.length() == 0) {
+            JSONObject err = root.optJSONObject("error");
+            String msg = err != null ? err.optString("message", "") : "";
+            throw new Exception(msg.isEmpty() ? "AI service returned no choices." : "AI error: " + msg);
+        }
+        JSONObject message = choices.getJSONObject(0).optJSONObject("message");
+        if (message == null) throw new Exception("AI service returned an empty message.");
+        return message;
+    }
+
+    /** Trims unbounded session history while preserving alignment to a user turn boundary. */
+    private void trimHistory() {
+        if (history.size() <= 120) return;
+        int keepFrom = Math.max(0, history.size() - 80);
+        while (keepFrom < history.size() && !"user".equals(history.get(keepFrom).optString("role"))) keepFrom++;
+        if (keepFrom > 0 && keepFrom < history.size()) history.subList(0, keepFrom).clear();
+    }
+
     /** A one-off completion with no history or tools. */
     String complete(String system, String user) throws Exception {
+        if (offlineNow()) {
+            Offline o = offline;
+            if (o != null) return o.ask(system, java.util.Collections.emptyList(), user, 0, null);
+        }
         JSONArray messages = new JSONArray().put(msg("system", system)).put(msg("user", user));
         JSONObject body = new JSONObject().put("model", model).put("messages", messages);
         String response = post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8));
-        JSONObject m = new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        JSONObject m = firstMessage(response);
         return m.isNull("content") ? "" : m.optString("content", "");
     }
 
@@ -90,8 +119,7 @@ final class AiClient {
                 .put(msg("system", "Describe what the camera sees plainly and concretely: the place, objects, people (without guessing identity), text you can read, lighting, anything notable. Answer the question if one is asked."))
                 .put(new JSONObject().put("role", "user").put("content", content));
         JSONObject body = new JSONObject().put("model", model).put("messages", messages);
-        JSONObject m = new JSONObject(post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)))
-                .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        JSONObject m = firstMessage(post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)));
         return m.isNull("content") ? "" : m.optString("content", "");
     }
 
@@ -103,8 +131,7 @@ final class AiClient {
         JSONArray messages = new JSONArray().put(msg("system", system))
                 .put(new JSONObject().put("role", "user").put("content", content));
         JSONObject body = new JSONObject().put("model", model).put("messages", messages);
-        JSONObject m = new JSONObject(post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)))
-                .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        JSONObject m = firstMessage(post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)));
         return m.isNull("content") ? "" : m.optString("content", "");
     }
 
@@ -115,8 +142,7 @@ final class AiClient {
         JSONArray messages = new JSONArray().put(msg("system", system))
                 .put(new JSONObject().put("role", "user").put("content", content));
         JSONObject body = new JSONObject().put("model", model).put("messages", messages);
-        JSONObject m = new JSONObject(post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)))
-                .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        JSONObject m = firstMessage(post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8)));
         return m.isNull("content") ? "" : m.optString("content", "");
     }
 
@@ -127,8 +153,7 @@ final class AiClient {
         String url = !gemini() && chatUrl.contains("openai.com") ? chatUrl : "https://api.openai.com/v1/chat/completions";
         String k = gemini() ? openaiKey : key;
         if (k == null || k.trim().isEmpty()) throw new Exception("No OpenAI key is saved, so I can't reach ChatGPT.");
-        JSONObject m = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8), k))
-                .getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        JSONObject m = firstMessage(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8), k));
         return m.isNull("content") ? "" : m.optString("content", "");
     }
 
@@ -170,28 +195,42 @@ final class AiClient {
         } else history.add(msg("user", fullText));
         pendingImages.clear();
         pendingText.setLength(0);
+        antiLoop.startTurn();
+        int duplicateToolHits = 0;
+        String lastToolResult = "";
+        final long turnDeadlineMs = System.currentTimeMillis() + 90_000L;
         try {
-            for (int round = 0; round < 6; round++) {
+            for (int round = 0; round < 10; round++) {
+                if (round > 0 && System.currentTimeMillis() > turnDeadlineMs) {
+                    return lastToolResult.isEmpty() ? "Stopped to avoid a timeout loop. Please ask me the next step." : lastToolResult;
+                }
                 JSONArray messages = new JSONArray();
                 String now = new java.text.SimpleDateFormat("EEEE, MMMM d, yyyy, h:mm a z", java.util.Locale.US)
                         .format(new java.util.Date());
                 messages.put(msg("system", systemPrompt + " Right now it is " + now + "."
+                        + projectFocus.promptSection()
                         + (tools != null ? tools.agencyNote() : "")
                         + (brain != null ? brain.promptSection() : "")
                         + ResponseSpeed.promptNote()
                         + (typedTurn ? " This message was TYPED in the chat screen: you may include helpful links as [words](https://link); "
                                 + "the voice skips them." : " This message was SPOKEN: don't put URLs in your reply; use share_link "
                                 + "for a link and say you put it in chat.")));
-                // Trim (2026-12-18): first round resends only the last 12
-                // messages; tool-result rounds resend just this turn (the
-                // current user message + its tool calls/results), not the
-                // whole history stack again.
                 int from = round == 0 ? Math.max(0, history.size() - 12) : mark;
                 while (round == 0 && from > 0 && from < history.size() && !"user".equals(history.get(from).optString("role"))) from--;
                 for (int i = from; i < history.size(); i++) messages.put(history.get(i));
                 String useModel = ResponseSpeed.chatModel(this);
                 JSONObject body = new JSONObject().put("model", useModel).put("messages", messages);
-                if (tools != null) body.put("tools", gemini() ? Provider.geminiSafe(tools.schema()) : tools.schema());
+                if (tools != null) {
+                    JSONArray all = tools.schema();
+                    String ctxText = "";
+                    for (int k = Math.max(0, history.size() - 6); k < history.size(); k++) {
+                        JSONObject hm = history.get(k);
+                        if (hm != null && "user".equals(hm.optString("role")) && hm.opt("content") instanceof String) ctxText += " " + hm.optString("content");
+                    }
+                    if (brain != null) brain.fullKnowledge = ToolRouter.asksCapabilities(fullText);
+                    JSONArray picked = ToolRouter.selectToolsForMessage(fullText, ctxText, all, !typedTurn);
+                    body.put("tools", gemini() ? Provider.geminiSafe(picked) : picked);
+                }
                 JSONObject message;
                 try {
                     message = turn(body, onText);
@@ -207,25 +246,61 @@ final class AiClient {
                     JSONObject keep = new JSONObject().put("role", "assistant").put("tool_calls", calls);
                     keep.put("content", message.isNull("content") ? JSONObject.NULL : message.optString("content"));
                     history.add(keep);
+                    OrchestratorGuard.LiveOrchestratorState orch = OrchestratorGuard.LiveOrchestratorState.get();
                     for (int i = 0; i < calls.length(); i++) {
                         JSONObject call = calls.getJSONObject(i);
                         if (call.optString("id", "").isEmpty()) call.put("id", "call_" + round + "_" + i);   // 4.3: Gemini may leave ids empty
                         JSONObject f = call.getJSONObject("function");
-                        if (notice != null) notice.using(f.optString("name"));
-                        String result = tools.run(f.optString("name"), f.optString("arguments", "{}"));
-                        history.add(new JSONObject().put("role", "tool").put("tool_call_id", call.getString("id")).put("content", result));
+                        String toolName = f.optString("name");
+                        String toolArgs = f.optString("arguments", "{}");
+                        if (antiLoop.isDuplicateToolCall(toolName, toolArgs)) {
+                            duplicateToolHits++;
+                            String brake = "Loop guard: '" + toolName + "' already ran with those same arguments. "
+                                    + "Do NOT repeat it. Summarize the concrete result already produced and give the user a clear answer.";
+                            history.add(new JSONObject().put("role", "tool").put("tool_call_id", call.getString("id")).put("content", brake));
+                            orch.stepCompleted("Loop guard", "Stopped duplicate " + toolName + " call", round + 1, round + 1);
+                            continue;
+                        }
+                        if (notice != null) notice.using(toolName);
+                        orch.botStarted(projectFocus.hasActiveProject() ? projectFocus.projectName() : "AI Tool Execution",
+                                "\uD83D\uDD27 " + toolName, "Executing " + toolName, round, round + 1);
+                        String result = tools.run(toolName, toolArgs);
+                        lastToolResult = result == null ? "" : result;
+                        orch.botCompleted("\uD83D\uDD27 " + toolName, "Finished " + toolName, lastToolResult, round + 1, round + 1);
+                        if (!lastToolResult.isEmpty()) projectFocus.recordDeliverable(toolName + ": " + lastToolResult);
+                        history.add(new JSONObject().put("role", "tool").put("tool_call_id", call.getString("id")).put("content", lastToolResult));
+                    }
+                    if (duplicateToolHits >= 2) {
+                        String fallback = lastToolResult.isEmpty()
+                                ? "I stopped a repeating tool loop. Check the Live Orchestrator panel for the completed steps, or tell me the next specific task."
+                                : "Completed result:\n" + (lastToolResult.length() > 600 ? lastToolResult.substring(0, 600) + "\u2026" : lastToolResult);
+                        orch.finish("Completed (loop guard stopped repeat)", true);
+                        history.add(msg("assistant", fallback));
+                        trimHistory();
+                        return fallback;
                     }
                     continue;
                 }
                 String reply = message.isNull("content") ? "" : message.optString("content", "").trim();
-                if (reply.isEmpty()) reply = "Done.";
+                if (reply.isEmpty()) reply = lastToolResult.isEmpty() ? "Done." : lastToolResult;
+                if (antiLoop.isRepetitiveReply(reply)) {
+                    reply = !lastToolResult.isEmpty()
+                            ? "Here is the concrete output from the last step: "
+                                + (lastToolResult.length() > 500 ? lastToolResult.substring(0, 500) + "\u2026" : lastToolResult)
+                            : "I caught myself repeating the same response, so I stopped the loop. Tap Orchestrator to run a workflow or tell me the next concrete step for your project.";
+                }
+                if (!lastToolResult.isEmpty()) {
+                    OrchestratorGuard.LiveOrchestratorState.get().finish("Tool execution finished", true);
+                }
                 history.add(msg("assistant", reply));
                 // Keep later requests small: the pictures were seen once, a note stays.
                 if (images > 0) history.set(mark, msg("user", fullText + " [shared " + images + " picture(s)]"));
+                trimHistory();
                 return reply;
             }
             String reply = "That took more steps than I expected. Want me to try again?";
             history.add(msg("assistant", reply));
+            trimHistory();
             return reply;
         } catch (Exception e) {
             while (history.size() > mark) history.remove(history.size() - 1);
@@ -234,6 +309,9 @@ final class AiClient {
     }
 
     private volatile boolean noStreaming;
+
+    /** Resets streaming fallback flag (e.g. after switching AI provider or endpoint). */
+    void resetStreaming() { noStreaming = false; }
 
     /** One request of a turn: streamed when onText is set and the service streams, else a normal request. */
     private JSONObject turn(JSONObject body, java.util.function.Consumer<String> onText) throws Exception {
@@ -247,11 +325,13 @@ final class AiClient {
                 if (m.startsWith("HTTP 400") || m.startsWith("HTTP 404")) {
                     if (m.toLowerCase(java.util.Locale.ROOT).contains("model")) throw e;
                 }
-                noStreaming = true;   // this service doesn't stream; use normal requests from now on
+                if (m.startsWith("not a stream") || m.startsWith("HTTP 400") || m.startsWith("HTTP 404") || m.startsWith("HTTP 422")) {
+                    noStreaming = true;   // this service doesn't stream; use normal requests until provider changes
+                }
             }
         }
         String response = post(chatUrl, "application/json", body.toString().getBytes(StandardCharsets.UTF_8));
-        JSONObject message = new JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message");
+        JSONObject message = firstMessage(response);
         if (onText != null) {
             JSONArray calls = message.optJSONArray("tool_calls");
             if ((calls == null || calls.length() == 0) && !message.isNull("content")) onText.accept(message.optString("content", ""));
@@ -264,81 +344,85 @@ final class AiClient {
         if (offlineNow()) throw new java.io.IOException(Offline.BLOCKED);
         JSONObject req = new JSONObject(body.toString()).put("stream", true);
         HttpURLConnection c = Net.open(chatUrl);
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(120000);
-        c.setRequestMethod("POST");
-        c.setDoOutput(true);
-        c.setRequestProperty("Content-Type", "application/json");
-        c.setRequestProperty("Accept", "text/event-stream");
-        c.setRequestProperty("Authorization", "Bearer " + key.trim());
-        try (OutputStream o = c.getOutputStream()) { o.write(req.toString().getBytes(StandardCharsets.UTF_8)); }
-        int code = c.getResponseCode();
-        if (code >= 400) {
-            String text = "";
-            InputStream es = c.getErrorStream();
-            if (es != null) {
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = es.read(buf)) > 0) out.write(buf, 0, n);
-                es.close();
-                text = out.toString("UTF-8");
-            }
-            throw new Exception("HTTP " + code + ": " + (text.length() > 200 ? text.substring(0, 200) : text));
-        }
-        String ctype = String.valueOf(c.getContentType());
-        StringBuilder content = new StringBuilder();
-        java.util.TreeMap<Integer, JSONObject> calls = new java.util.TreeMap<>();
-        boolean sawEvent = false;
-        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = r.readLine()) != null) {
-                if (!line.startsWith("data:")) continue;
-                String data = line.substring(5).trim();
-                if (data.equals("[DONE]")) break;
-                if (data.isEmpty()) continue;
-                sawEvent = true;
-                JSONArray choices = new JSONObject(data).optJSONArray("choices");
-                if (choices == null || choices.length() == 0) continue;
-                JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
-                if (delta == null) continue;
-                if (!delta.isNull("content")) {
-                    String t = delta.optString("content", "");
-                    if (!t.isEmpty()) { content.append(t); onText.accept(t); }
-                }
-                JSONArray tc = delta.optJSONArray("tool_calls");
-                if (tc != null) for (int i = 0; i < tc.length(); i++) {
-                    JSONObject d = tc.getJSONObject(i);
-                    int idx = d.optInt("index", i);
-                    JSONObject call = calls.get(idx);
-                    if (call == null) {
-                        call = new JSONObject().put("id", "").put("type", "function")
-                                .put("function", new JSONObject().put("name", "").put("arguments", ""));
-                        calls.put(idx, call);
-                    }
-                    if (d.has("id") && !d.isNull("id")) call.put("id", d.getString("id"));
-                    JSONObject f = d.optJSONObject("function");
-                    if (f != null) {
-                        JSONObject cf = call.getJSONObject("function");
-                        if (f.has("name") && !f.isNull("name")) cf.put("name", cf.getString("name") + f.getString("name"));
-                        if (f.has("arguments") && !f.isNull("arguments")) cf.put("arguments", cf.getString("arguments") + f.getString("arguments"));
+        try {
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(120000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("Accept", "text/event-stream");
+            c.setRequestProperty("Authorization", "Bearer " + (key == null ? "" : key.trim()));
+            try (OutputStream o = c.getOutputStream()) { o.write(req.toString().getBytes(StandardCharsets.UTF_8)); }
+            int code = c.getResponseCode();
+            if (code >= 400) {
+                String text = "";
+                try (InputStream es = c.getErrorStream()) {
+                    if (es != null) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = es.read(buf)) > 0) out.write(buf, 0, n);
+                        text = out.toString("UTF-8");
                     }
                 }
+                throw new Exception("HTTP " + code + ": " + (text.length() > 200 ? text.substring(0, 200) : text));
             }
-        }
-        if (!sawEvent) throw new Exception("not a stream (" + ctype + ")");
-        JSONObject message = new JSONObject().put("role", "assistant");
-        message.put("content", content.length() == 0 ? JSONObject.NULL : content.toString());
-        if (!calls.isEmpty()) {
-            JSONArray arr = new JSONArray();
-            for (java.util.Map.Entry<Integer, JSONObject> en : calls.entrySet()) {
-                JSONObject call = en.getValue();
-                if (call.optString("id", "").isEmpty()) call.put("id", "call_s" + en.getKey());   // 4.3: Gemini
-                arr.put(call);
+            String ctype = String.valueOf(c.getContentType());
+            StringBuilder content = new StringBuilder();
+            java.util.TreeMap<Integer, JSONObject> calls = new java.util.TreeMap<>();
+            boolean sawEvent = false;
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    if (!line.startsWith("data:")) continue;
+                    String data = line.substring(5).trim();
+                    if (data.equals("[DONE]")) break;
+                    if (data.isEmpty()) continue;
+                    sawEvent = true;
+                    JSONArray choices = new JSONObject(data).optJSONArray("choices");
+                    if (choices == null || choices.length() == 0) continue;
+                    JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
+                    if (delta == null) continue;
+                    if (!delta.isNull("content")) {
+                        String t = delta.optString("content", "");
+                        if (!t.isEmpty()) { content.append(t); onText.accept(t); }
+                    }
+                    JSONArray tc = delta.optJSONArray("tool_calls");
+                    if (tc != null) for (int i = 0; i < tc.length(); i++) {
+                        JSONObject d = tc.getJSONObject(i);
+                        int idx = d.optInt("index", i);
+                        JSONObject call = calls.get(idx);
+                        if (call == null) {
+                            call = new JSONObject().put("id", "").put("type", "function")
+                                    .put("function", new JSONObject().put("name", "").put("arguments", ""));
+                            calls.put(idx, call);
+                        }
+                        if (d.has("id") && !d.isNull("id")) call.put("id", d.getString("id"));
+                        JSONObject f = d.optJSONObject("function");
+                        if (f != null) {
+                            JSONObject cf = call.getJSONObject("function");
+                            if (f.has("name") && !f.isNull("name")) cf.put("name", cf.getString("name") + f.getString("name"));
+                            if (f.has("arguments") && !f.isNull("arguments")) cf.put("arguments", cf.getString("arguments") + f.getString("arguments"));
+                        }
+                    }
+                }
             }
-            message.put("tool_calls", arr);
+            if (!sawEvent) throw new Exception("not a stream (" + ctype + ")");
+            JSONObject message = new JSONObject().put("role", "assistant");
+            message.put("content", content.length() == 0 ? JSONObject.NULL : content.toString());
+            if (!calls.isEmpty()) {
+                JSONArray arr = new JSONArray();
+                for (java.util.Map.Entry<Integer, JSONObject> en : calls.entrySet()) {
+                    JSONObject call = en.getValue();
+                    if (call.optString("id", "").isEmpty()) call.put("id", "call_s" + en.getKey());   // 4.3: Gemini
+                    arr.put(call);
+                }
+                message.put("tool_calls", arr);
+            }
+            return message;
+        } finally {
+            c.disconnect();
         }
-        return message;
     }
 
     /** After an interruption, keep only what was actually heard of the last reply. */
@@ -365,7 +449,7 @@ final class AiClient {
             if (("user".equals(role) || "assistant".equals(role)) && c instanceof String && !((String) c).isEmpty())
                 past.add(new String[]{role, (String) c});
         }
-        String reply = o.ask(systemPrompt, past, fullText, images, onText);
+        String reply = o.ask(systemPrompt + projectFocus.promptSection(), past, fullText, images, onText);
         history.add(msg("user", fullText + (images > 0 ? " [shared " + images + " picture(s)]" : "")));
         history.add(msg("assistant", reply));
         return reply;
@@ -386,12 +470,11 @@ final class AiClient {
         return askOffline(userText, null);
     }
 
-    /** 4.4.2: a vocabulary hint for the recognizer, so the assistant's made-up name comes out right. */
-    static final String STT_HINT = "Call Vars, Call_VarsAI14.";
-    static final String STT_INSTRUCTION = "Transcribe the speech in this audio verbatim, in English. It is one person talking to a "
-            + "voice assistant named Call Vars (also written Call_VarsAI14). Write exactly the words spoken, including short "
-            + "replies like yes, okay or thank you. Return only the words, with no quotes, labels, timestamps, translation or "
-            + "commentary. If there is no speech at all, return an empty response.";
+    /** Kept empty for OpenAI Whisper prompt so silence/noise never hallucinates "Call_VarsAI14" over and over. */
+    static final String STT_HINT = "";
+    static final String STT_INSTRUCTION = "Transcribe only clear human speech in this audio verbatim, in English. "
+            + "Write exactly the words spoken, with no quotes, labels, timestamps, translation, or commentary. "
+            + "If there is only silence, background noise, or speaker echo, return an empty response.";
     /** 4.4.2: which model wrote down the last call turn ("gpt-4o-mini-transcribe", "whisper-1", "gemini-2.5-flash"). */
     volatile String lastSttModel = "";
 
@@ -448,7 +531,7 @@ final class AiClient {
         field.accept("model", modelName);
         field.accept("response_format", "json");
         field.accept("temperature", "0");
-        if (english) { field.accept("language", "en"); field.accept("prompt", STT_HINT); }
+        if (english) { field.accept("language", "en"); if (!STT_HINT.isEmpty()) field.accept("prompt", STT_HINT); }
         head.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"file\"; filename=\"").append(filename)
                 .append("\"\r\nContent-Type: ").append(mime).append("\r\n\r\n");
         b.write(head.toString().getBytes(StandardCharsets.UTF_8));
@@ -490,23 +573,29 @@ final class AiClient {
         JSONObject body = new JSONObject().put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", parts)))
                 .put("generationConfig", gen);
         HttpURLConnection c = Net.open(url);
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(60000);
-        c.setRequestMethod("POST");
-        c.setDoOutput(true);
-        c.setRequestProperty("Content-Type", "application/json");
-        c.setRequestProperty("x-goog-api-key", key == null ? "" : key.trim());
-        try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
-        int code = c.getResponseCode();
-        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        if (in != null) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            in.close();
+        String text;
+        int code;
+        try {
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(60000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("x-goog-api-key", key == null ? "" : key.trim());
+            try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+            code = c.getResponseCode();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
+                if (in != null) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+            }
+            text = out.toString("UTF-8");
+        } finally {
+            c.disconnect();
         }
-        String text = out.toString("UTF-8");
         if (code >= 400) throw new Exception("HTTP " + code + ": " + (text.length() > 200 ? text.substring(0, 200) : text));
         JSONArray cands = new JSONObject(text).optJSONArray("candidates");
         if (cands == null || cands.length() == 0) return "";
@@ -574,6 +663,17 @@ final class AiClient {
         return openAiTranscription(data, filename, mime, sttModel, false);
     }
 
+    static String[] imageModels(String url) {
+        String u = url == null ? "" : url.toLowerCase(java.util.Locale.ROOT);
+        if (u.contains("x.ai")) return new String[]{"grok-2-image"};
+        return new String[]{"gpt-image-1", "dall-e-3", "dall-e-2"};
+    }
+
+    static String dalleSize(String model, String size) {
+        if (!"dall-e-2".equals(model)) return size == null || size.isEmpty() ? "1024x1024" : size;
+        return "1024x1024";
+    }
+
     /** Draws an image (OpenAI-compatible /images/generations). Returns PNG bytes. */
     byte[] image(String prompt, String size) throws Exception {
         String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/images/generations") : chatUrl;
@@ -583,8 +683,25 @@ final class AiClient {
             url = "https://api.openai.com/v1/images/generations";
             k = openaiKey;
         }
-        JSONObject body = new JSONObject().put("model", "gpt-image-1").put("prompt", prompt).put("size", size).put("n", 1);
-        JSONObject r = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8), k));
+        Exception last = null;
+        JSONObject r = null;
+        for (String model : imageModels(url)) {
+            try {
+                JSONObject body = new JSONObject().put("model", model).put("prompt", prompt).put("n", 1);
+                if (!model.startsWith("grok")) body.put("size", dalleSize(model, size));
+                if (model.startsWith("dall-e")) body.put("response_format", "b64_json");
+                r = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8), k));
+                last = null;
+                break;
+            } catch (Exception e) {
+                last = e;
+                String m = String.valueOf(e.getMessage()).toLowerCase(java.util.Locale.ROOT);
+                boolean modelProblem = m.contains("does not exist") || m.contains("model_not_found") || m.contains("invalid_request_error")
+                        || m.contains("not found") || m.contains("http 400") || m.contains("http 404");
+                if (!modelProblem) throw e;
+            }
+        }
+        if (r == null) throw last != null ? last : new Exception("Image generation failed");
         JSONObject d = r.getJSONArray("data").getJSONObject(0);
         if (d.has("b64_json")) return android.util.Base64.decode(d.getString("b64_json"), android.util.Base64.DEFAULT);
         try (InputStream in = new URL(d.getString("url")).openStream()) {
@@ -596,32 +713,69 @@ final class AiClient {
         }
     }
 
+    /** v4.9.19: studio voiceover with tts-1-hd, onyx (male). Returns mp3 bytes. */
+    byte[] speechHd(String text, String voice) throws Exception {
+        String k = key;
+        String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/audio/speech") : chatUrl;
+        if (gemini()) {
+            if (openaiKey == null || openaiKey.trim().isEmpty()) throw new Exception("HD voiceovers need a saved OpenAI key.");
+            url = "https://api.openai.com/v1/audio/speech";
+            k = openaiKey;
+        } else if (!naturalVoices()) throw new Exception("No online OpenAI-compatible voice available.");
+        else if (!url.contains("openai.com")) throw new Exception("This AI provider has no OpenAI tts-1-hd voice.");
+        JSONObject body = new JSONObject().put("model", "tts-1-hd").put("voice", voice == null || voice.isEmpty() ? "onyx" : voice)
+                .put("input", text).put("response_format", "mp3");
+        HttpURLConnection c = Net.open(url);
+        try {
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(90000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("Authorization", "Bearer " + (k == null ? "" : k.trim()));
+            try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+            int code = c.getResponseCode();
+            if (code >= 400) throw new Exception("Voice HTTP " + code);
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                return out.toByteArray();
+            }
+        } finally { c.disconnect(); }
+    }
+
     /** Natural AI speech (OpenAI-compatible /audio/speech). Returns mp3 bytes. */
     byte[] speech(String text, String voice) throws Exception {
         if (!naturalVoices()) throw new Exception("Natural AI voices need OpenAI and internet; using the phone voice.");
         String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/audio/speech") : chatUrl;
-        JSONObject body = new JSONObject().put("model", "gpt-4o-mini-tts").put("voice", voice)
+        JSONObject body = new JSONObject().put("model", "gpt-4o-mini-tts").put("voice", voice == null || voice.trim().isEmpty() || MaleVoice.isFemaleAiVoice(voice) ? "onyx" : voice)
                 .put("input", text).put("response_format", "mp3")
                 .put("instructions", "Speak casually and warmly, like a friend on a video call.");
         HttpURLConnection c = Net.open(url);
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(60000);
-        c.setRequestMethod("POST");
-        c.setDoOutput(true);
-        c.setRequestProperty("Content-Type", "application/json");
-        c.setRequestProperty("Authorization", "Bearer " + key.trim());
-        try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
-        int code = c.getResponseCode();
-        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        if (in != null) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            in.close();
+        try {
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(60000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("Authorization", "Bearer " + (key == null ? "" : key.trim()));
+            try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+            int code = c.getResponseCode();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
+                if (in != null) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+            }
+            if (code >= 400) throw new Exception("HTTP " + code);
+            return out.toByteArray();
+        } finally {
+            c.disconnect();
         }
-        if (code >= 400) throw new Exception("HTTP " + code);
-        return out.toByteArray();
     }
 
     private String post(String url, String contentType, byte[] body) throws Exception { return post(url, contentType, body, key); }
@@ -629,25 +783,29 @@ final class AiClient {
     private String post(String url, String contentType, byte[] body, String authKey) throws Exception {
         if (offlineNow()) throw new java.io.IOException(Offline.BLOCKED);
         HttpURLConnection c = Net.open(url);
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(120000);
-        c.setRequestMethod("POST");
-        c.setDoOutput(true);
-        c.setRequestProperty("Content-Type", contentType);
-        c.setRequestProperty("Authorization", "Bearer " + (authKey == null ? "" : authKey.trim()));
-        try (OutputStream o = c.getOutputStream()) { o.write(body); }
-        int code = c.getResponseCode();
-        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        if (in != null) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            in.close();
+        try {
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(120000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", contentType);
+            c.setRequestProperty("Authorization", "Bearer " + (authKey == null ? "" : authKey.trim()));
+            try (OutputStream o = c.getOutputStream()) { o.write(body); }
+            int code = c.getResponseCode();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream()) {
+                if (in != null) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+            }
+            String text = out.toString("UTF-8");
+            if (code >= 400) throw new Exception("HTTP " + code + ": " + (text.length() > 200 ? text.substring(0, 200) : text));
+            return text;
+        } finally {
+            c.disconnect();
         }
-        String text = out.toString("UTF-8");
-        if (code >= 400) throw new Exception("HTTP " + code + ": " + (text.length() > 200 ? text.substring(0, 200) : text));
-        return text;
     }
 
     private static JSONObject msg(String role, String content) {

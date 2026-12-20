@@ -42,6 +42,7 @@ final class Provider {
             ai.chatUrl = openaiUrl;
             ai.model = p.getString("model", "gpt-4o-mini");
         }
+        ai.resetStreaming();
     }
 
     /** Short label for status lines: "OpenAI (gpt-4o-mini)" / "Gemini (gemini-2.5-flash)". */

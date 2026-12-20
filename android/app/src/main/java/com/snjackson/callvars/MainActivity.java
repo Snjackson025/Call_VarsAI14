@@ -54,6 +54,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private LinearLayout micRow;
     private LinearLayout typeRow;
     private FrameLayout codePanel;
+    private LinearLayout codeBody;
+    private Button codeCopy;
+    private View codeScroll;
+    private WorkspaceBrowser workspaceBrowser;
     private TextView codeText, codeTitle;
     private Button callButton;
     private final AiClient ai = new AiClient();
@@ -74,6 +78,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private Button speedButton;
     private LinearLayout banners;
     private final java.util.Map<String, View> bannerViews = new java.util.HashMap<>();
+    // Live Orchestrator strip directly visible on the main screen.
+    private TextView orchBadge, orchProject, orchCounters, orchStep, orchBots, orchLog;
+    private android.widget.ProgressBar orchProgress;
+    private Button orchStopBtn;
+    private final OrchestratorGuard.LiveOrchestratorState.Listener orchListener = this::renderOrchestrator;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -127,6 +136,14 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         spl.setMargins(0, dp(22), dp(78), 0);
         root.addView(speedButton, spl);
 
+        // Direct top-level Orchestrator button on the main screen (never buried in a submenu).
+        Button orchTopBtn = pill("\uD83E\uDD16 Orch", 0xCC2D7FF9);
+        orchTopBtn.setTextSize(13);
+        orchTopBtn.setOnClickListener(v -> { if (features != null) features.swarm.page(); });
+        FrameLayout.LayoutParams opl = new FrameLayout.LayoutParams(-2, dp(40), Gravity.TOP | Gravity.END);
+        opl.setMargins(0, dp(22), dp(164), 0);
+        root.addView(orchTopBtn, opl);
+
         // Red bars for anything running (screen sharing, hazard watch, game coach, TV), each with Stop.
         banners = new LinearLayout(this);
         banners.setOrientation(LinearLayout.VERTICAL);
@@ -142,6 +159,103 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         bottom.setPadding(dp(16), dp(40), dp(16), dp(18));
         bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                 new int[]{0xCC000000, 0x00000000}));
+
+        // Live Orchestrator panel: always visible on the main screen so the user can see live progress, results, and Stop.
+        LinearLayout orchPanel = new LinearLayout(this);
+        orchPanel.setOrientation(LinearLayout.VERTICAL);
+        orchPanel.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable orchBg = new GradientDrawable();
+        orchBg.setColor(0xD9111827);
+        orchBg.setCornerRadius(dp(12));
+        orchBg.setStroke(dp(1), 0x662D7FF9);
+        orchPanel.setBackground(orchBg);
+
+        LinearLayout orchHead = new LinearLayout(this);
+        orchHead.setOrientation(LinearLayout.HORIZONTAL);
+        orchHead.setGravity(Gravity.CENTER_VERTICAL);
+        orchBadge = new TextView(this);
+        orchBadge.setText("\u25CF IDLE");
+        orchBadge.setTextSize(11);
+        orchBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        orchBadge.setTextColor(Color.WHITE);
+        orchBadge.setPadding(dp(8), dp(2), dp(8), dp(2));
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setColor(0xFF4B5563);
+        badgeBg.setCornerRadius(dp(8));
+        orchBadge.setBackground(badgeBg);
+        orchHead.addView(orchBadge);
+
+        orchProject = text(12, true);
+        orchProject.setPadding(dp(8), 0, dp(6), 0);
+        orchProject.setSingleLine(true);
+        orchProject.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        orchProject.setText("Orchestrator Ready");
+        orchHead.addView(orchProject, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        orchStopBtn = pill("Stop", 0xFFFF3B30);
+        orchStopBtn.setTextSize(11);
+        orchStopBtn.setVisibility(View.GONE);
+        orchStopBtn.setOnClickListener(v -> {
+            if (features != null) features.swarm.stopActive();
+            if (live != null) live.hush();
+            status("Stopped");
+        });
+        LinearLayout.LayoutParams stopLp = new LinearLayout.LayoutParams(-2, dp(30));
+        stopLp.setMargins(0, 0, dp(6), 0);
+        orchHead.addView(orchStopBtn, stopLp);
+
+        Button orchOpenBtn = pill("Open", 0xFF2D7FF9);
+        orchOpenBtn.setTextSize(11);
+        orchOpenBtn.setOnClickListener(v -> { if (features != null) features.swarm.page(); });
+        orchHead.addView(orchOpenBtn, new LinearLayout.LayoutParams(-2, dp(30)));
+        orchPanel.addView(orchHead);
+
+        orchProgress = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        orchProgress.setMax(100);
+        orchProgress.setVisibility(View.GONE);
+        LinearLayout.LayoutParams progLp = new LinearLayout.LayoutParams(-1, dp(6));
+        progLp.setMargins(0, dp(6), 0, dp(2));
+        orchPanel.addView(orchProgress, progLp);
+
+        orchCounters = text(11, true);
+        orchCounters.setTextColor(0xFFA7F3D0);
+        orchCounters.setPadding(0, dp(4), 0, 0);
+        orchCounters.setSingleLine(true);
+        orchCounters.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        orchCounters.setText("Active: 0  \u2022  Bots used: 0  \u2022  Done: 0  \u2022  Tools: 0  \u2022  0s");
+        orchPanel.addView(orchCounters);
+
+        orchStep = text(12, false);
+        orchStep.setTextColor(0xFF93C5FD);
+        orchStep.setPadding(0, dp(2), 0, 0);
+        orchStep.setSingleLine(true);
+        orchStep.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        orchStep.setText("Ready — tap Open or tell CallVars your project goal");
+        orchPanel.addView(orchStep);
+
+        orchBots = new TextView(this);
+        orchBots.setTextSize(11);
+        orchBots.setTextColor(0xFFE5E7EB);
+        orchBots.setMaxLines(4);
+        orchBots.setPadding(0, dp(3), 0, 0);
+        orchBots.setVisibility(View.GONE);
+        orchBots.setOnClickListener(v -> { if (features != null) features.swarm.page(); });
+        orchPanel.addView(orchBots);
+
+        orchLog = new TextView(this);
+        orchLog.setTextSize(11);
+        orchLog.setTypeface(Typeface.MONOSPACE);
+        orchLog.setTextColor(0xFFD1D5DB);
+        orchLog.setMaxLines(3);
+        orchLog.setPadding(0, dp(3), 0, 0);
+        orchLog.setVisibility(View.GONE);
+        orchLog.setOnClickListener(v -> { if (features != null) features.swarm.page(); });
+        orchPanel.addView(orchLog);
+
+        LinearLayout.LayoutParams orchPanelLp = new LinearLayout.LayoutParams(-1, -2);
+        orchPanelLp.setMargins(0, 0, 0, dp(8));
+        bottom.addView(orchPanel, orchPanelLp);
+        final LinearLayout orchPanelRef = orchPanel;
 
         // 4.4.1: mic level meter + Mic test button, and a "Heard: ..." line.
         micRow = new LinearLayout(this);
@@ -223,12 +337,18 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         controls.addView(round("Set", 0x55FFFFFF, v -> settings()));
         bottom.addView(controls);
         root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        // v4.9.19: drag the call controls and the orchestrator anywhere; positions are remembered.
+        root.setClipChildren(false);
+        bottom.setClipChildren(false);
+        PanelDrag.attach(this, orchPanelRef, "drag_orch", "Orch", prefs);
+        PanelDrag.attach(this, bottom, "drag_call", "Call", prefs);
 
         // Code panel, shown when the AI writes code.
         codePanel = new FrameLayout(this);
         codePanel.setVisibility(View.GONE);
         codePanel.setBackgroundColor(0xF0101418);
         LinearLayout cp = new LinearLayout(this);
+        codeBody = cp;
         cp.setOrientation(LinearLayout.VERTICAL);
         cp.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout head = new LinearLayout(this);
@@ -236,6 +356,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         codeTitle = text(16, true);
         head.addView(codeTitle, new LinearLayout.LayoutParams(0, -2, 1f));
         Button copy = pill("Copy", 0xFF2D7FF9);
+        codeCopy = copy;
         copy.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(ClipData.newPlainText("code", codeText.getText()));
@@ -254,6 +375,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.addView(codeText);
         ScrollView vs = new ScrollView(this);
+        codeScroll = vs;
         vs.addView(hs);
         cp.addView(vs, new LinearLayout.LayoutParams(-1, 0, 1f));
         codePanel.addView(cp);
@@ -287,6 +409,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         ai.tools = tools;
         ai.brain = brain;
         ai.notice = name -> status(toolStatus(name));
+        OrchestratorGuard.LiveOrchestratorState.get().addListener(orchListener);
         loadSettings();
         loadFace();
         newConversation();
@@ -322,7 +445,15 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             String ty = i.getType() == null ? "" : i.getType();
             if (ty.startsWith("text/") && i.getParcelableExtra(Intent.EXTRA_STREAM) == null) {
                 String link = SocialVideos.firstLink(i.getCharSequenceExtra(Intent.EXTRA_TEXT));
-                if (link != null) { getWindow().getDecorView().post(() -> features.social.page(link)); return; }
+                if (link != null) {
+                    // v4.9.19: shared links can be watched and remade in Creative Studio.
+                    final String fl = link;
+                    getWindow().getDecorView().post(() -> new android.app.AlertDialog.Builder(this).setTitle("Shared link")
+                            .setItems(new String[]{"\uD83D\uDC41 Watch & remake in Creative Studio", "Social videos"}, (dd, w) -> {
+                                if (w == 0) features.studio.create.openWatch(fl, null); else features.social.page(fl);
+                            }).show());
+                    return;
+                }
             }
             incomingShare(i, Intent.ACTION_SEND_MULTIPLE.equals(act));
             return;
@@ -387,7 +518,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         runOnUiThread(() -> {
             setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);   // 4.2.2: chat plays on media volume
             String thisCall = transcript.substring(Math.min(callStartIndex, transcript.length()));
-            learner.execute(() -> brain.learnFromCall(ai, thisCall));
+            if (!learner.isShutdown()) {
+                try { learner.execute(() -> brain.learnFromCall(ai, thisCall)); }
+                catch (java.util.concurrent.RejectedExecutionException ignored) { }
+            }
             if (features != null) features.history.autoTitle(HistoryDb.get(this).current());
             self.stop();
             caption.setText("");
@@ -801,6 +935,25 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         EditText mailUser = field(form, "Email address", prefs.getString("mail_user", ""), false);
         EditText mailPass = field(form, "Email app password (Gmail: Google Account > Security > App passwords)", Secrets.get(this, Secrets.MAIL_PASS), true);
         EditText mailHost = field(form, "Email provider domain", prefs.getString("mail_host", "gmail.com"), false);
+        // v4.9.1: live IMAP test with the values currently typed (saved or not) + Gmail App Password link.
+        TextView mailTestResult = note(form, "Tap Test Email Connection to see the exact live IMAP result.");
+        TextView mailAppPwLink = note(form, "");
+        ChatLinks.applyClickableLinks(mailAppPwLink, "[Get Gmail App Password](https://myaccount.google.com/apppasswords)",
+                link -> { if (features != null) features.web.openBrowser(link); });
+        Button mailTest = pill("\uD83D\uDCE7 Test Email Connection", 0xFF2D7FF9);
+        mailTest.setOnClickListener(v -> {
+            mailTestResult.setText("Testing live IMAP connection\u2026");
+            final String tu = mailUser.getText().toString().trim();
+            final String tp = mailPass.getText().toString();
+            final String th = mailHost.getText().toString().trim();
+            new Thread(() -> {
+                String r;
+                try { r = tools.testEmailConnection(tu, tp, th); } catch (Exception e) { r = "EMAIL_CONNECTION_FAILED: " + e; }
+                final String res = r;
+                runOnUiThread(() -> mailTestResult.setText(res));
+            }).start();
+        });
+        form.addView(Ui.buttonRow(this, mailTest));
         // 4.4.3: propose_self_change only works on a repo the user chose (their own fork); empty = off.
         EditText selfRepo = field(form, "Repo for her proposed code changes (owner/name of your fork; empty = off)", SelfChange.repo(this), false);
 
@@ -858,7 +1011,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             Secrets.put(this, Secrets.OPENAI_KEY, key.getText().toString());
             Secrets.put(this, Secrets.GEMINI_KEY, gem.getText().toString());
             Secrets.put(this, Secrets.GITHUB_TOKEN, gh.getText().toString());
-            Secrets.put(this, Secrets.MAIL_PASS, mailPass.getText().toString());
+            Secrets.put(this, Secrets.MAIL_PASS, Tools.cleanMailPassword(mailPass.getText().toString()));
             saveFeatures.run();
             saveSpeedModels.run();
             loadSettings();
@@ -1185,7 +1338,26 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         logEntry(new Entry(prefs.getString("name", "Emma"), "code", code, filename));
         runOnUiThread(() -> {
             codeTitle.setText(filename);
-            codeText.setText(code);
+            if ("Workspace".equals(filename)) {
+                if (workspaceBrowser == null) workspaceBrowser = new WorkspaceBrowser(this, tools.workspace(), features == null ? null : features.studio);
+                codeText.setText(code);
+                workspaceBrowser.showIn(codeBody, codeScroll, codeTitle, codeCopy);
+                codeCopy.setOnClickListener(v -> {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(ClipData.newPlainText("workspace", workspaceBrowser.listText()));
+                    status("Workspace list copied");
+                });
+            } else {
+                if (workspaceBrowser != null) workspaceBrowser.hide();
+                if (codeScroll != null) codeScroll.setVisibility(View.VISIBLE);
+                codeCopy.setText("Copy");
+                codeCopy.setOnClickListener(v -> {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(ClipData.newPlainText("code", codeText.getText()));
+                    status("Code copied");
+                });
+                codeText.setText(code);
+            }
             codePanel.setVisibility(View.VISIBLE);
         });
     }
@@ -1247,6 +1419,40 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     /** 3.9: photos and videos shared from another app (Share > Call_Vars), up to six at a time. */
     @SuppressWarnings("deprecation")
     private void incomingShare(Intent i, boolean multiple) {
+        java.util.LinkedHashSet<Uri> uris = new java.util.LinkedHashSet<>();
+        try {
+            if (multiple) {
+                ArrayList<Uri> many = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                if (many != null) for (Uri u : many) if (u != null) uris.add(u);
+            } else {
+                Uri one = i.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (one != null) uris.add(one);
+            }
+        } catch (Exception ignored) { }
+        if (i.getClipData() != null)
+            for (int k = 0; k < i.getClipData().getItemCount(); k++) {
+                Uri u = i.getClipData().getItemAt(k).getUri();
+                if (u != null) uris.add(u);
+            }
+        if (uris.isEmpty()) { status("Nothing to look at in that share"); return; }
+        // v4.9.19: a shared video can be watched and remade.
+        if (!multiple && features != null) {
+            Uri first = uris.iterator().next();
+            String mt = getContentResolver().getType(first);
+            if (mt == null) mt = i.getType() == null ? "" : i.getType();
+            if (mt.startsWith("video")) {
+                final Uri fu = first;
+                new android.app.AlertDialog.Builder(this).setTitle("Shared video")
+                        .setItems(new String[]{"\uD83D\uDC41 Watch & remake in Creative Studio", "Show it to CallVars"}, (dd, w) -> {
+                            if (w == 0) features.studio.create.openWatch(null, fu); else incomingShareContinue(i, multiple);
+                        }).show();
+                return;
+            }
+        }
+        incomingShareContinue(i, multiple);
+    }
+
+    private void incomingShareContinue(Intent i, boolean multiple) {
         java.util.LinkedHashSet<Uri> uris = new java.util.LinkedHashSet<>();
         try {
             if (multiple) {
@@ -1433,6 +1639,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                 + "try{var __r=(0,eval)(" + org.json.JSONObject.quote(code) + ");if(__r!==undefined)__o.push('=> '+__s(__r))}"
                 + "catch(e){__o.push('Error: '+e)}console.log=__l;return __o.join('\\n')})()";
         runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) {
+                result[0] = "Activity is closing.";
+                done.countDown();
+                return;
+            }
             if (jsView == null) {
                 jsView = new android.webkit.WebView(this);
                 jsView.getSettings().setJavaScriptEnabled(true);
@@ -1961,13 +2172,117 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
 
     @Override
     protected void onDestroy() {
+        OrchestratorGuard.LiveOrchestratorState.get().removeListener(orchListener);
         if (ListenService.wakeListener == wakeHook) ListenService.wakeListener = null;
-        live.setOnStopped(null);
+        if (live != null) live.setOnStopped(null);
         ListenService.hold(this, "live", false);
-        features.onDestroy();
-        live.shutdown();
-        videoFace.release();
+        learner.shutdownNow();
+        if (features != null) features.onDestroy();
+        if (live != null) live.shutdown();
+        if (videoFace != null) videoFace.release();
+        destroyWebView(previewView);
+        previewView = null;
+        destroyWebView(jsView);
+        jsView = null;
         super.onDestroy();
+    }
+
+    private void renderOrchestrator(OrchestratorGuard.LiveOrchestratorState.Snapshot s) {
+        runOnUiThread(() -> {
+            if (orchBadge == null || s == null) return;
+            int color;
+            String label;
+            switch (s.status) {
+                case RUNNING:
+                    color = 0xFF2D7FF9;
+                    label = s.totalSteps > 0 ? "\u25CF RUNNING " + s.completedSteps + "/" + s.totalSteps : "\u25CF RUNNING";
+                    break;
+                case DONE:
+                    color = 0xFF34C759;
+                    label = "\u25CF DONE";
+                    break;
+                case ERROR:
+                    color = 0xFFFF3B30;
+                    label = "\u25CF ERROR";
+                    break;
+                case STOPPED:
+                    color = 0xFFFF9500;
+                    label = "\u25CF STOPPED";
+                    break;
+                default:
+                    color = 0xFF4B5563;
+                    label = "\u25CF IDLE";
+                    break;
+            }
+            orchBadge.setText(label);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(color);
+            bg.setCornerRadius(dp(8));
+            orchBadge.setBackground(bg);
+
+            orchProject.setText(s.activeProject);
+            if (orchCounters != null) orchCounters.setText(s.countersSummary());
+            orchStep.setText(s.currentStep);
+            if (orchBots != null) {
+                if (s.bots.isEmpty()) {
+                    orchBots.setVisibility(View.GONE);
+                } else {
+                    StringBuilder bs = new StringBuilder();
+                    int shown = 0;
+                    // Show running bots first, then recently completed bots (up to 4 rows)
+                    for (OrchestratorGuard.LiveOrchestratorState.BotActivity b : s.bots) {
+                        if (!"RUNNING".equals(b.status)) continue;
+                        if (bs.length() > 0) bs.append('\n');
+                        bs.append("\u25B6 ").append(b.botName).append(": ").append(b.action);
+                        if (++shown >= 4) break;
+                    }
+                    for (int i = s.bots.size() - 1; i >= 0 && shown < 4; i--) {
+                        OrchestratorGuard.LiveOrchestratorState.BotActivity b = s.bots.get(i);
+                        if ("RUNNING".equals(b.status)) continue;
+                        if (bs.length() > 0) bs.append('\n');
+                        String icon = "DONE".equals(b.status) ? "\u2713 " : "FAILED".equals(b.status) ? "\u26A0 " : "\u23F9 ";
+                        bs.append(icon).append(b.botName).append(": ")
+                                .append(b.outputPreview.isEmpty() ? b.action : b.outputPreview);
+                        shown++;
+                    }
+                    orchBots.setText(bs.toString());
+                    orchBots.setVisibility(View.VISIBLE);
+                }
+            }
+            boolean running = s.status == OrchestratorGuard.LiveOrchestratorState.Status.RUNNING;
+            orchStopBtn.setVisibility(running ? View.VISIBLE : View.GONE);
+            if (running) {
+                orchProgress.setVisibility(View.VISIBLE);
+                if (s.totalSteps > 0) {
+                    orchProgress.setIndeterminate(false);
+                    orchProgress.setProgress(Math.min(100, (s.completedSteps * 100) / s.totalSteps));
+                } else {
+                    orchProgress.setIndeterminate(true);
+                }
+            } else {
+                orchProgress.setVisibility(View.GONE);
+            }
+            if (!s.logs.isEmpty()) {
+                StringBuilder sb = new StringBuilder();
+                int from = Math.max(0, s.logs.size() - 3);
+                for (int i = from; i < s.logs.size(); i++) {
+                    if (sb.length() > 0) sb.append('\n');
+                    sb.append(s.logs.get(i));
+                }
+                orchLog.setText(sb.toString());
+                orchLog.setVisibility(View.VISIBLE);
+            }
+        });
+    }
+
+    private static void destroyWebView(android.webkit.WebView w) {
+        if (w == null) return;
+        try {
+            if (w.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) w.getParent()).removeView(w);
+            w.stopLoading();
+            w.loadUrl("about:blank");
+            w.destroy();
+        } catch (Exception ignored) { }
     }
 
     /** 3.9: Response speed changed (Settings or the call screen). */
@@ -2043,6 +2358,11 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             banners.addView(row, lp);
             bannerViews.put(key, row);
         });
+    }
+
+    @Override public void postChatMessage(String who, String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        caption(who == null || who.isEmpty() ? "CallVars" : who, text);
     }
 
     @Override public void announce(String text, boolean urgent) { if (live != null) live.announce(text, urgent); }

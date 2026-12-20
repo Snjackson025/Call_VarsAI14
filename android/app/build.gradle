@@ -13,6 +13,9 @@ android {
             storePassword 'android'
             keyAlias 'androiddebugkey'
             keyPassword 'android'
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
         }
     }
     buildTypes {
@@ -22,11 +25,15 @@ android {
         }
     }
     defaultConfig {
-        applicationId 'com.snjackson.callvars'
+        // -Pcallvars214 builds the side-by-side CallVarsAI214 app (com.snjackson.callvars214).
+        // Default build stays com.snjackson.callvars / "Call_Vars AI14" for master and PR #21.
+        def callvars214 = project.hasProperty('callvars214')
+        applicationId callvars214 ? 'com.snjackson.callvars214' : 'com.snjackson.callvars'
+        manifestPlaceholders = [appLabel: callvars214 ? 'CallVarsAI214' : 'Call_Vars AI14']
         minSdk 26
         targetSdk 36
-        versionCode 26
-        versionName '4.4.4'
+        versionCode 50
+        versionName '4.9.19'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }
@@ -54,6 +61,7 @@ dependencies {
     implementation 'com.sun.mail:android-activation:1.6.7'
     // 3.6
     implementation 'com.google.android.play:app-update:2.1.0'          // self-upgrade through Google Play
+    implementation 'com.google.zxing:core:3.5.3'
     implementation 'androidx.core:core:1.13.1'                          // FileProvider for sharing backups and media
     implementation 'androidx.security:security-crypto:1.1.0'           // encrypted SSH credentials and Replicate token
     implementation 'com.github.mwiede:jsch:0.2.26'                      // SSH to the user's own machines
@@ -80,4 +88,6 @@ dependencies {
     implementation 'com.github.pedroSG94.RootEncoder:library:2.8.2'
     // 4.4.3: the system Photo Picker contracts (PickVisualMedia), so the app needs no photo or video permission.
     implementation 'androidx.activity:activity:1.9.3'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }

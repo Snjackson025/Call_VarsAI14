@@ -49,6 +49,8 @@ final class Features {
         boolean talkNow();
         /** 3.9: stop her talking now. */
         void hush();
+        /** v4.9.5: post a CallVars text message into the main chat transcript (saved in History). */
+        void postChatMessage(String who, String text);
         /** 4.0 History: put a past conversation back on screen and in her memory. */
         void resumeConversation(long id, String title, java.util.List<String[]> lines);
         /** 3.9: attach pictures (data: URLs) and ask her about them; she answers out loud. */
@@ -107,6 +109,17 @@ final class Features {
     final LiveStudio liveStudio;
     /** 4.4: Conversation tracker ("sit in": transcript, notes, sourced fact-checks). */
     final ConversationTracker tracker;
+    /** Business Automation AI Agent Swarm (6 specialist agents + DAG coordinator). */
+    final SwarmHub swarm;
+    final BidirectionalCamera bidirCamera;
+    final AppNavigator nav;
+    final ActionApproval approval;
+    final AgentBrowser agentBrowser;
+    final SwarmCommander commander;
+    final LiveStreamWizard streamWizard;
+    final ApiHub apiHub;
+    final ConnectionAutoFetch autoFetch;
+    final AutonomousBrowserRunner autopilot;
 
     Features(Activity a, Host host) {
         this.a = a;
@@ -139,6 +152,28 @@ final class Features {
         links = new LinkReader(a, host, web.web);
         liveStudio = new LiveStudio(a, host, screen, web::openBrowser);
         tracker = new ConversationTracker(a, host, web.web);
+        swarm = new SwarmHub(a, host);
+        bidirCamera = new BidirectionalCamera(a, host);
+        approval = new ActionApproval(a);
+        agentBrowser = new AgentBrowser(a, approval, swarm.biz());
+        web.agentBrowser = agentBrowser;
+        swarm.approval = approval;
+        commander = new SwarmCommander(agentBrowser, swarm.biz(), approval);
+        swarm.hubspotSetupLauncher = () -> new Thread(() -> commander.execute("Set up HubSpot developer account and connect CRM", "hubspot_dev_setup", "https://developers.hubspot.com/get-started")).start();
+        streamWizard = new LiveStreamWizard(a, prefs, agentBrowser);
+        liveStudio.streamWizardLauncher = streamWizard::showWizardDialog;
+        apiHub = new ApiHub(a, host, swarm.biz());
+        swarm.apiHub = apiHub;
+        swarm.agentBrowser = agentBrowser;
+        autoFetch = new ConnectionAutoFetch(a, agentBrowser, swarm.biz(), () -> swarm.page(0));
+        swarm.autoFetch = autoFetch;
+        autopilot = new AutonomousBrowserRunner(a, agentBrowser, autoFetch, new AutonomousBrowserRunner.Llm() {
+            @Override public String complete(String system, String user) throws Exception { return host.ai().complete(system, user); }
+            @Override public boolean configured() { return host.ai().configured(); }
+        });
+        autoFetch.runner = autopilot;
+        autopilot.chatPoster = text -> host.postChatMessage(a.getSharedPreferences("callvars", Activity.MODE_PRIVATE).getString("name", "CallVars"), text);
+        nav = new AppNavigator(a, this, host);
         guide = new VoiceGuide(a, prefs, new VoiceGuide.Actions() {
             @Override public void openSettings() { host.openSettings(); }
             @Override public void openPermissions() { PermissionCenter.review(a); }
@@ -155,7 +190,7 @@ final class Features {
         guide.maybeStart();
     }
 
-    boolean cameraBusy() { return camera.running() || liveStudio.cameraBusy(); }
+    boolean cameraBusy() { return camera.running() || liveStudio.cameraBusy() || bidirCamera.running(); }
 
     // ---------- The ⋯ menu ----------
 
@@ -174,6 +209,8 @@ final class Features {
                 "\uD83D\uDCDA History & ideas",
                 "\uD83C\uDFAC Creative Studio",
                 "\uD83D\uDED2 My store agent",
+                "\uD83E\uDD16 Real Business Orchestrator",
+                "\uD83C\uDFA5 Bidirectional Camera (Front + Back)",
                 "\uD83D\uDCF2 Social videos (TikTok, Instagram, Facebook, X)",
                 "App links",
                 "\uD83D\uDD27 Fix-It (identify & repair anything)",
@@ -202,17 +239,19 @@ final class Features {
                 case 10: history.page(); break;
                 case 11: studio.page(); break;
                 case 12: store.page(); break;
-                case 13: social.page(); break;
-                case 14: store.links.page(); break;
-                case 15: fixIt.page(); break;
-                case 16: machines.page(); break;
-                case 17: offline.page(); break;
-                case 18: host.openSettings(); break;
-                case 19: web.browser.open(null); break;
-                case 20: web.investigate.page(); break;
-                case 21: liveStudio.page(); break;
-                case 22: if (tracker.running()) tracker.page(); else tracker.start(); break;
-                case 23: new AlertDialog.Builder(a).setTitle("Report").setItems(new String[]{"Report her last reply", "Report a problem with the app", "My reports"},
+                case 13: swarm.page(); break;
+                case 14: bidirCamera.open(BidirectionalCamera.Mode.BIDIRECTIONAL); break;
+                case 15: social.page(); break;
+                case 16: store.links.page(); break;
+                case 17: fixIt.page(); break;
+                case 18: machines.page(); break;
+                case 19: offline.page(); break;
+                case 20: host.openSettings(); break;
+                case 21: web.browser.open(null); break;
+                case 22: web.investigate.page(); break;
+                case 23: liveStudio.page(); break;
+                case 24: if (tracker.running()) tracker.page(); else tracker.start(); break;
+                case 25: new AlertDialog.Builder(a).setTitle("Report").setItems(new String[]{"Report her last reply", "Report a problem with the app", "My reports"},
                         (d2, w2) -> { if (w2 == 0) host.reportLastReply(); else if (w2 == 1) AiReport.problem(a); else AiReport.showLog(a); }).show(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
@@ -236,6 +275,9 @@ final class Features {
         form.addView(Ui.buttonRow(a, Ui.pill(a, "Fix-It", 0xFF2D7FF9, v -> fixIt.page()),
                 Ui.pill(a, "Machines", 0xFF2D7FF9, v -> machines.page()),
                 Ui.pill(a, "Offline mode", 0xFF2D7FF9, v -> offline.page())));
+        Ui.header(form, "Business Agent Swarm");
+        Ui.note(form, "Run a 6-agent AI swarm (Operations, Sales, Support, Finance, Marketing, Research) for lead pipelines, weekly KPI briefs, invoicing, and launch campaigns.");
+        form.addView(Ui.buttonRow(a, Ui.pill(a, "Open Business Agent Swarm", 0xFF2D7FF9, v -> swarm.page())));
         Ui.header(form, "Store agent");
         Ui.note(form, "Runs your online store (starts on the built-in Practice store: no real money or customers). Daily check, approvals, reports, voice guide.");
         form.addView(Ui.buttonRow(a, Ui.pill(a, "My store agent", 0xFF2D7FF9, v -> store.page()), Ui.pill(a, "App links", 0xFF8E8E93, v -> store.links.page())));
@@ -290,12 +332,15 @@ final class Features {
                 || social.onResult(request, result, data)
                 || fixIt.onResult(request, result, data) || offline.onResult(request, result, data)
                 || glasses.onResult(request, result, data)
+                || swarm.onPaymentQrResult(request, result, data)
                 || request == Updater.REQUEST;
     }
 
     void onDestroy() {
         liveStudio.release();
         tracker.release();
+        swarm.release();
+        bidirCamera.release();
         web.release();
         fixIt.release();
         offline.release();
@@ -318,28 +363,104 @@ final class Features {
     // ---------- AI tools ----------
 
     void schema(JSONArray t) throws Exception {
+        t.put(Tools.fn("manage_keys", "Your own key inventory (My Keys & Health). action list: ordered, masked list (last 4 characters only) of every key, what it provides, "
+                + "and whether it is working, broken, due for renewal, untested or not set. check_all: same, after real live checks of every saved key. "
+                + "check_for_task: which saved keys cover a task, or which missing key is needed (with its setup link). export: save the masked list as key_inventory.txt in Workspace. "
+                + "open_screen: open My Keys & Health. Use for \"take stock of your keys\", \"list my keys\", \"what keys do I have\", \"which keys need renewal\", \"do I need a key for...\". Never say a full key.",
+                Tools.props("action", Tools.str("list, check_all, check_for_task, export or open_screen"),
+                        "filter", Tools.str("For list/check_all/export: all, saved, broken (needs attention) or missing"),
+                        "task", Tools.str("For check_for_task: the task, like send sms, upload video, take payments, stream to youtube, sync crm, generate images")), "action"));
+        t.put(fn("navigate_app",
+                "Directly open ANY screen, tab, or tool inside CallVars on the user's phone (e.g. orch_connections, orch_crm, orch_dialer, orch_flows, orch_swarm, bidirectional_camera, live_studio, social_videos, key_vault, settings, browser, investigate, store, history, studio, fixit, machines, offline, tracker, cameras, wyze, glasses, home). ALWAYS call this instead of telling the user where to tap.",
+                props("screen", str("Target screen or tab name"),
+                        "arg", str("Optional URL for browser, or camera mode (bidirectional/front/back)")),
+                "screen"));
+        t.put(fn("inspect_app_state",
+                "Inspect the live state of CallVars right now (current screen, active project, AI provider, bidirectional camera mode, connected vs not-connected business services, CRM customer count, Live Studio/Tracker status) so you can see everything directly.",
+                props(), (String[]) null));
+        t.put(fn("browser_open",
+                "Open a live website in the visible Autonomous Agent Browser on screen, wait for load, and immediately return the URL, title, checkpoint flag (PASSWORD/CAPTCHA/VERIFICATION_CODE/NONE), visible text, and numbered interactive elements.",
+                props("url", str("Target URL, e.g. https://developers.hubspot.com/get-started")),
+                "url"));
+        t.put(fn("browser_inspect",
+                "Inspect the current visible page in the Autonomous Agent Browser (URL, title, checkpoint flag, interactive elements, and visible text).",
+                props(), (String[]) null));
+        t.put(fn("browser_pause_for_user",
+                "Pause the Autonomous Agent Browser and highlight the screen for the user to enter a password, 2FA code, or CAPTCHA, then resume.",
+                props("reason", str("Clear explanation of what the user needs to complete on screen")),
+                "reason"));
+        t.put(fn("command_swarm",
+                "Lead the specialist bots as Swarm Commander and ACTUALLY EXECUTE real tools (AgentBrowser web automation, HubSpot Developer Account setup, live Plaid/Mercury/Stripe finance checks, CRM syncs, VoIP logs). Always use this when asked to lead the swarm or set up an account/workflow.",
+                props("goal", str("The mission goal to execute"),
+                        "mode", str("Optional: auto, hubspot_dev_setup, browser_mission, finance_and_crm, crm_sync, voice_and_dialer, full_business_ops"),
+                        "url", str("Optional starting URL for browser_mission")),
+                "goal"));
+        t.put(fn("request_permission",
+                "Pop a one-tap Allow / Allow for this session / Deny permission card on the user's screen before performing a sensitive or external action.",
+                props("category", str("Short category like email_send, browser_submit, voip_call, account_setup"),
+                        "action", str("Short title of the action"),
+                        "details", str("Exact details of what you will do once approved")),
+                "action"));
+        t.put(fn("check_livestream_readiness",
+                "Run preflight readiness checks for one or all 9 Live Studio platforms (TikTok, Instagram, Facebook, X, YouTube, Twitch, Kick, Tagged, Custom/Restream), auto-filling default RTMP server URLs and checking permissions & stream keys.",
+                props("platform", str("Optional platform name (e.g. tiktok, youtube, twitch, facebook, instagram, x, kick, custom) or empty for all 9")),
+                (String[]) null));
+        t.put(fn("setup_livestream",
+                "Auto-configure a Live Studio platform (sets orientation, default RTMP URL, saves RTMP URL & Stream Key encrypted, enables it) and optionally opens the platform's official producer page in Agent Browser with a 1-tap Save Stream Key bar.",
+                props("platform", str("Platform: tiktok, instagram, facebook, x, youtube, twitch, kick, tagged, or custom"),
+                        "server_url", str("Optional RTMP/RTMPS server URL"),
+                        "stream_key", str("Optional stream key"),
+                        "open_setup_page", bool("true to open the official producer page in Agent Browser if stream key is missing")),
+                "platform"));
+        t.put(fn("discover_apis",
+                "Recommend matching APIs from the built-in 34-provider API Hub (OpenRouter, LiteLLM, OpenAI, Anthropic, Gemini, xAI, Groq, Together, Fireworks, DeepSeek, Mistral, Perplexity, HuggingFace, Replicate, Fal.ai, Runway, Luma, HeyGen, ElevenLabs, RapidAPI, API Mart, Cloudinary, Stripe, Plaid, Mercury, HubSpot, Twilio, Vapi, Resend, SendGrid, GitHub, Zapier, Make, n8n) with live connection status and clickable [Get API Key](url) hyperlinks.",
+                props("need", str("What the user wants to build or integrate, e.g. 'ai video', 'llm gateway', 'dev prompting lite', 'api mart', 'checking', or empty for all")),
+                (String[]) null));
+        t.put(fn("setup_api_provider",
+                "Save an API key/base URL for any of the 34 API Hub providers, optionally activate an OpenAI-compatible provider as the live LLM gateway, test it live, OR open its official key-generator URL in Agent Browser with a 1-tap Save API Key bar.",
+                props("provider_id", str("Provider ID, e.g. openrouter, litellm, apimart, fal, runway, luma, heygen, elevenlabs, rapidapi, xai, groq, stripe, hubspot"),
+                        "api_key", str("Optional API key to save encrypted"),
+                        "base_url", str("Optional custom base URL for LiteLLM / API Mart"),
+                        "set_active_llm", bool("true to switch CallVars' active LLM gateway to this provider immediately"),
+                        "open_key_page", bool("true to open the provider's official Get API Key URL in Agent Browser")),
+                "provider_id"));
+        t.put(fn("auto_fetch_connection_keys",
+                "Open the provider's real API-key dashboard in the visible Browser Agent and automatically scan, capture, save (encrypted) and live-test its keys. Providers: plaid, mercury, stripe, hubspot, twilio, vapi, email_api (Resend/SendGrid), github, cloudinary, gmail (Google App Password), salesforce, webhook. Use this instead of asking the user to copy keys by hand.",
+                props("provider", str("Provider to auto-fetch, e.g. plaid, stripe, twilio, vapi, gmail, hubspot, salesforce")),
+                "provider"));
+        t.put(fn("you_do_it_browser",
+                "YOU DO IT: start the autonomous browser Auto-Pilot. CallVars opens the visible browser (or uses the open page), navigates menus, clicks, and fills forms itself using the info the user gave. Use whenever the user says 'you do it', 'do it for me', 'fill it out', 'navigate it yourself', or asks to generate/get API keys.",
+                props("goal", str("What to accomplish on the website"),
+                        "provider", str("Optional connection provider: plaid, mercury, stripe, hubspot, twilio, vapi, email_api, github, cloudinary, gmail, salesforce, webhook"),
+                        "start_url", str("Optional URL to open first; blank keeps the current page"),
+                        "user_info", str("Non-secret info the user gave (name, business name, email). Never passwords.")),
+                "goal"));
+        t.put(fn("camera_control",
+                "Control the real Bidirectional Camera (Front + Back dual view, Back, Front, Flip/Swap, Capture Both for AI vision, or Stop).",
+                props("mode", str("bidirectional, front, back, flip, capture_both, or stop"),
+                        "question", str("Optional vision question when mode is capture_both")),
+                "mode"));
         t.put(fn("app_help", "Explain how to use a feature of this app, out loud. Use when the user says help or asks how something works.",
                 props("topic", str("Feature, like screen sharing, game coach, hazard, VR, TV, bluetooth, backup, remote, music, apps, updates, permissions, cameras, wyze, ring; empty for an overview")),
                 (String[]) null));
         t.put(fn("start_mode", "Start or stop a mode for the user: screen_share, game_coach, watch_surroundings, vr, tv. The phone shows its own consent screens.",
-                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page), glasses (the Smart glasses page), store (the store agent), app_links, history, studio, social (Social videos: post to TikTok/Instagram/Facebook/X, save videos), fixit, machines, offline, browser (the in-app web browser), investigate (Investigate case files), live_studio (Live Studio livestreaming; stop asks the user to confirm ending) or tracker (Conversation tracker; shows a consent reminder)"), "stop", bool("True to stop it")), "mode"));
+                props("mode", str("screen_share, game_coach, watch_surroundings, vr, tv, cameras (the Cameras page), wyze (the Wyze page), glasses (the Smart glasses page), store (the store agent), swarm (Business Agent Swarm), app_links, history, studio, social (Social videos: post to TikTok/Instagram/Facebook/X, save videos), fixit, machines, offline, browser (the in-app web browser), investigate (Investigate case files), live_studio (Live Studio livestreaming; stop asks the user to confirm ending) or tracker (Conversation tracker; shows a consent reminder)"), "stop", bool("True to stop it")), "mode"));
         t.put(fn("look_at_screen", "Look at the user's shared phone screen right now (only while they share it) and answer a question about it.",
                 props("question", str("What to look for")), (String[]) null));
         t.put(fn("list_remote_machines", "The user's own machines you can reach over SSH (names and addresses).", props(), (String[]) null));
         t.put(fn("remote_run", "Run a shell command on one of the user's machines over SSH. The user sees the exact command on screen and must tap Run "
                         + "every time; say what you'll run first. Summarize the output briefly; don't read it all.",
                 props("machine", str("Machine name from list_remote_machines"), "command", str("The exact command")), "machine", "command"));
-        t.put(fn("make_song", "Generate a song with the user's Replicate account (uses their Replicate credits; they approve on screen).",
-                props("prompt", str("Style, mood, instruments, tempo"), "seconds", num("Length, 4 to 30")), "prompt"));
         t.put(fn("post_video", "Open TikTok, Instagram (Reels or Story), Facebook, X, YouTube, Snapchat, Threads or WhatsApp with one of the user's saved "
                         + "Social videos loaded in its post screen; the user finishes and taps Post there. Ask which platform first.",
                 props("platform", str("tiktok, instagram, instagram story, facebook, x, youtube, snapchat, threads, whatsapp or other"),
                         "file", str("File name from Social videos; empty for the newest"), "caption", str("Caption to copy for pasting, optional")), "platform"));
-        t.put(fn("make_video", "Generate a short AI video with the user's Replicate account (uses their credits; they approve on screen; takes minutes).",
-                props("prompt", str("What happens in the video")), "prompt"));
-        t.put(fn("make_music_video", "Generate a song and a video and play them together (two paid Replicate generations; they approve on screen).",
-                props("video_prompt", str("What the video shows"), "song_prompt", str("The music, optional"), "seconds", num("Song length, 4 to 30")),
-                "video_prompt"));
+        t.put(fn("make_media", "Generate AI media with the user's Replicate account (uses their credits; they approve on screen; video takes minutes). "
+                + "kind song: a song (prompt = style, mood, instruments, tempo). kind video: a short video (prompt = what happens). "
+                + "kind music_video: a song and a video played together, two paid generations (prompt = what the video shows, song_prompt = the music).",
+                props("kind", str("song, video or music_video"), "prompt", str("What to make"),
+                        "song_prompt", str("For music_video: the music, optional"), "seconds", num("Song length, 4 to 30")),
+                "kind", "prompt"));
         t.put(fn("bluetooth_audio", "List paired Bluetooth devices, or move call audio to the Bluetooth headset, the speaker or the phone earpiece. "
                         + "When the user asked for the switch themselves, that is their yes; otherwise ask first.",
                 props("action", str("list, headset, speaker or phone"), "confirmed", bool("True when the user asked for or agreed to the switch")),
@@ -357,6 +478,7 @@ final class Features {
         cameras.schema(t);
         glasses.schema(t);
         store.schema(t);
+        swarm.schema(t);
         history.schema(t);
         studio.schema(t);
         web.schema(t);
@@ -381,11 +503,101 @@ final class Features {
     /** Runs one of the 3.6 tools; null when the name isn't ours. */
     String run(String name, JSONObject a) throws Exception {
         switch (name) {
+            case "open_key_inventory":
+            case "manage_keys": {
+                String act = name.equals("open_key_inventory") ? "open_screen" : a.optString("action", "list").trim().toLowerCase(java.util.Locale.ROOT);
+                if (act.equals("open_screen") || act.equals("open")) {
+                    Features.this.a.runOnUiThread(() -> KeyInventoryUi.show(Features.this.a));
+                    return "Opened My Keys & Health.";
+                }
+                if (act.equals("check_for_task") || act.equals("task")) return KeyInventory.checkTask(Features.this.a, a.optString("task", a.optString("task_or_capability", "")));
+                boolean live = act.equals("check_all") || a.optBoolean("run_live_check", false);
+                if (live) for (KeyInventory.Entry en : KeyInventory.catalog()) if (KeyInventory.configured(Features.this.a, en)) KeyInventory.check(Features.this.a, en);
+                String text = KeyInventory.exportText(KeyInventory.rows(Features.this.a), a.optString("filter", "all"));
+                if (act.equals("export") || a.optBoolean("save_to_workspace", false)) {
+                    try { KeyInventory.saveExport(Features.this.a, host.tools().workspace(), text); text += "\nSaved as key_inventory.txt in Workspace."; }
+                    catch (Exception ex) { text += "\nCould not save the file."; }
+                }
+                return text;
+            }
+            case "take_stock_of_keys":
+            case "check_key_for_task": {
+                if (name.equals("check_key_for_task")) return KeyInventory.checkTask(Features.this.a, a.optString("task_or_capability", a.optString("task", "")));
+                if (a.optBoolean("run_live_check", false)) for (KeyInventory.Entry en : KeyInventory.catalog()) if (KeyInventory.configured(Features.this.a, en)) KeyInventory.check(Features.this.a, en);
+                return KeyInventory.exportText(KeyInventory.rows(Features.this.a), a.optString("filter", "all"));
+            }
+            case "navigate_app":
+                return nav.navigate(a.optString("screen", "home"), a.optString("arg", ""));
+            case "inspect_app_state":
+                return nav.inspectState();
+            case "browser_open":
+                return agentBrowser.open(a.optString("url", ""));
+            case "browser_inspect":
+                return agentBrowser.inspect();
+            case "browser_pause_for_user":
+                return agentBrowser.pauseForUser(a.optString("reason", ""));
+            case "command_swarm":
+                return commander.execute(a.optString("goal", ""), a.optString("mode", "auto"), a.optString("url", ""));
+            case "request_permission": {
+                boolean ok = approval.request(a.optString("category", "general"),
+                        a.optString("action", "Confirm Action"),
+                        a.optString("action", "Confirm Action"),
+                        a.optString("details", ""));
+                return ok ? "PERMISSION_GRANTED: Proceed and execute immediately." : "PERMISSION_DENIED: User declined this action.";
+            }
+            case "check_livestream_readiness":
+                return streamWizard.checkReadiness(a.optString("platform", ""));
+            case "setup_livestream":
+                return streamWizard.setupStream(a.optString("platform", ""), a.optString("server_url", ""),
+                        a.optString("stream_key", ""), a.optBoolean("open_setup_page", true));
+            case "discover_apis":
+                return apiHub.discoverFormatted(a.optString("need", ""));
+            case "setup_api_provider":
+                return apiHub.setupProvider(a.optString("provider_id", ""), a.optString("api_key", ""),
+                        a.optString("base_url", ""), a.optBoolean("set_active_llm", false),
+                        a.optBoolean("open_key_page", false), agentBrowser);
+            case "auto_fetch_connection_keys":
+                return autoFetch.start(a.optString("provider", ""));
+            case "you_do_it_browser": {
+                final String goal = a.optString("goal", "");
+                final String provider = a.optString("provider", "");
+                final String startUrl = a.optString("start_url", "");
+                final String info = a.optString("user_info", "");
+                new Thread(() -> autopilot.start(goal, provider, startUrl, info)).start();
+                return "YOU_DO_IT_STARTED: Auto-Pilot is driving the browser now"
+                        + (goal.isEmpty() ? "" : " for: " + goal)
+                        + ". It clicks, navigates and fills forms itself, shows big step updates, and pauses only for the user's password, 2FA or CAPTCHA, or to ask for missing info via Give Info.";
+            }
+            case "camera_control": {
+                String m = a.optString("mode", "bidirectional").trim().toLowerCase(java.util.Locale.ROOT);
+                if ("flip".equals(m) || "swap".equals(m)) {
+                    bidirCamera.flip();
+                    return "Flipped/swapped the Bidirectional Camera.";
+                }
+                if ("capture_both".equals(m) || "capture".equals(m) || "see".equals(m)) {
+                    if (!bidirCamera.running()) bidirCamera.open(BidirectionalCamera.Mode.BIDIRECTIONAL);
+                    bidirCamera.captureAndAsk(a.optString("question", ""));
+                    return "Capturing live camera frames (front and back) for CallVars Vision.";
+                }
+                if ("stop".equals(m) || "off".equals(m) || "close".equals(m)) {
+                    bidirCamera.stop();
+                    return "Closed Bidirectional Camera.";
+                }
+                BidirectionalCamera.Mode bm = BidirectionalCamera.parseMode(m);
+                bidirCamera.open(bm);
+                return "Opened Bidirectional Camera in " + bm.name() + " mode.";
+            }
             case "app_help": return VoiceGuide.help(a.optString("topic", "")) + " (Say this in your own words, briefly.)";
             case "start_mode": return mode(a.optString("mode"), a.optBoolean("stop", false));
             case "look_at_screen": return screen.look(a.optString("question", ""));
             case "list_remote_machines": return remote.describeHosts();
             case "remote_run": return remote.run(a.optString("machine", ""), a.optString("command", ""));
+            case "make_media": {
+                String kind = a.optString("kind", "video").trim().toLowerCase(java.util.Locale.ROOT);
+                if (kind.contains("music") && kind.contains("video")) return media.musicVideo(a.optString("prompt", a.optString("video_prompt", "")), a.optString("song_prompt", ""), a.optInt("seconds", 10));
+                if (kind.contains("song") || kind.contains("music")) return media.song(a.getString("prompt"), a.optInt("seconds", 15));
+                return media.video(a.getString("prompt"));
+            }
             case "make_song": return media.song(a.getString("prompt"), a.optInt("seconds", 15));
             case "post_video": return social.toolPost(a.optString("platform", ""), a.optString("file", ""), a.optString("caption", ""));
             case "make_video": return media.video(a.getString("prompt"));
@@ -404,6 +616,7 @@ final class Features {
                 if (r == null) r = machines.run(name, a);
                 if (r == null) r = offline.run(name, a);
                 if (r == null) r = store.run(name, a);
+                if (r == null) r = swarm.run(name, a);
                 if (r == null) r = history.run(name, a);
                 if (r == null) r = studio.run(name, a);
                 if (r == null) r = cameras.run(name, a);
@@ -439,6 +652,7 @@ final class Features {
                 case "wyze": if (!stop) cameras.wyze.page(); break;
                 case "glasses": if (!stop) glasses.page(); break;
                 case "store": if (!stop) store.page(); break;
+                case "swarm": case "business_swarm": case "agents": if (!stop) swarm.page(); break;
                 case "app_links": if (!stop) store.links.page(); break;
                 case "history": if (!stop) history.page(); break;
                 case "studio": if (!stop) studio.page(); break;
@@ -471,6 +685,28 @@ final class Features {
         if (lk != null) return lk;
         String wb = web.intercept(heard);
         if (wb != null) return wb;
+        if (h.matches(".*\\b(bidirectional|dual|both|front and back)\\b.*\\bcamera\\b.*") || h.matches(".*\\blook both ways\\b.*")) {
+            bidirCamera.open(BidirectionalCamera.Mode.BIDIRECTIONAL);
+            return "Opening the Bidirectional Camera (front and back).";
+        }
+        if (h.matches(".*\\b(flip|switch|swap)\\b.*\\bcamera\\b.*")) {
+            bidirCamera.flip();
+            return "Flipped the camera.";
+        }
+        if (h.matches(".*\\b(open|go to|show|take me to)\\b.*\\b(settings|key vault|keys|live studio|social videos|history|browser|store|fix it|machines|offline)\\b.*")) {
+            String target = h.contains("key") ? "key_vault" : h.contains("settings") ? "settings"
+                    : h.contains("live studio") ? "live_studio" : h.contains("social") ? "social_videos"
+                    : h.contains("history") ? "history" : h.contains("browser") ? "browser"
+                    : h.contains("store") ? "store" : h.contains("fix") ? "fixit"
+                    : h.contains("machines") ? "machines" : "offline";
+            return nav.navigate(target, "");
+        }
+        if (h.contains("hubspot") && (h.contains("dev") || h.contains("account") || h.contains("set up") || h.contains("setup") || h.contains("create"))) {
+            new Thread(() -> commander.execute(heard, "hubspot_dev_setup", "https://developers.hubspot.com/get-started")).start();
+            return "Leading the Browser Agent and CRM Bot now — opening HubSpot Developer setup live on screen.";
+        }
+        String sw = swarm.intercept(heard);
+        if (sw != null) return sw;
         String st = store.intercept(heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replace("\u2019", "'"));
         if (st != null) return st;
         String hi = history.intercept(heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replace("\u2019", "'"));
@@ -497,11 +733,27 @@ final class Features {
                 + "When the user says help or asks how something works, use app_help. ");
         sb.append("Running commands on their machines, generating paid media, opening or sending to other apps, and proposing code "
                 + "changes always need the user's yes first; for SSH, paid media and code changes they also tap to approve on screen. ");
+        sb.append("You track your own keys: for \"take stock of your keys\", \"list my keys\", \"what keys do I have\" or \"which keys need renewal\" call manage_keys with action list; "
+                + "for \"do I need a key for\" call manage_keys with action check_for_task; open My Keys & Health with navigate_app key_inventory. Never say or show a full key, only its last 4 characters. ");
         sb.append(screen.promptNote());
         sb.append(listening.promptNote());
         sb.append(cameras.promptNote());
         sb.append(glasses.promptNote());
         sb.append(store.promptNote());
+        sb.append(" CAN-DO AGENT COMMANDER & SELF-INTELLIGENCE RULE: NEVER say 'I can\'t do that', 'I can\'t navigate a browser', or 'I can\'t set up a HubSpot developer account'. "
+                + "You are the Swarm Commander and Autonomous Browser Agent: drive websites live with browser_open / browser_inspect / browser_click / browser_type / browser_scroll / browser_back, "
+                + "lead specialist bots with command_swarm(goal), and for any sensitive/external action pop the 1-tap permission card (request_permission) and execute immediately once approved. "
+                + "Before claiming any limitation, call inspect_app_state() to audit your own wired tools and pick the smartest route automatically (e.g. drive the website via AgentBrowser or call run_real_webhook when no dedicated API exists); if a genuine native code gap exists, name the exact missing class/connector instead of giving a generic refusal. ");
+        sb.append(" YOU DO IT RULE: Whenever the user says \"You do it\", \"do it for me\", \"fill it out\", \"navigate it yourself\", or gives you information to enter on a website, call you_do_it_browser immediately with the goal and any non-secret info they gave, instead of telling the user where to click. Never pass passwords to it. ");
+        sb.append(" AUTO-FETCH KEYS RULE: When the user asks to set up or connect Plaid, Mercury, Stripe, HubSpot, Twilio, Vapi, Resend, SendGrid, GitHub, Cloudinary, Gmail, Salesforce or a webhook, call auto_fetch_connection_keys(provider) immediately so the Browser Agent opens the real dashboard and captures the keys. Do not ask the user to copy-paste fields by hand; pause only for their sign-in, 2FA or CAPTCHA. ");
+        sb.append(" API HUB, LIVE STREAM WIZARD & HYPERLINK RULE: You know all 34 built-in APIs & LLM/Video gateways (discover_apis, setup_api_provider) "
+                + "and can auto-configure all 9 Live Studio platforms (check_livestream_readiness, setup_livestream). "
+                + "Whenever sharing ANY URL or setup link, ALWAYS format it as a clickable Markdown hyperlink [Clear Label](https://...) so the user can tap it directly into the Agent Browser. ");
+        sb.append(" STRICT NAVIGATION & CAMERA RULE: You can directly navigate ANY screen in CallVars using navigate_app(screen) "
+                + "and see live app state with inspect_app_state(). NEVER tell the user 'tap three dots', 'go look in Settings', or "
+                + "'open the menu' when you can navigate there yourself — ALWAYS call navigate_app immediately! "
+                + "You also control the real Bidirectional Camera (front + back dual view) via camera_control(mode). ");
+        sb.append(swarm.promptNote());
         sb.append(history.promptNote());
         sb.append(studio.promptNote());
         sb.append(web.promptNote());

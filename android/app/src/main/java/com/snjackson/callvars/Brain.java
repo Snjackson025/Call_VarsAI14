@@ -20,8 +20,6 @@ import java.util.Locale;
  */
 final class Brain {
     private static final int MAX_FACTS = 120;
-    // Trim (2026-12-18): storage keeps 120 facts, but only the most recent
-    // 30 are resent in every prompt; older facts stay saved, not resent.
     private static final int PROMPT_FACTS = 30;
     private static final int PROMPT_REPOS = 40;
     private final File file;
@@ -38,8 +36,18 @@ final class Brain {
         load();
     }
 
+    /** v4.9.16: the long app guide is only added when the user asks for help or what the app can do. */
+    volatile boolean fullKnowledge = false;
+
+    static String shortKnowledge(String k) {
+        if (k == null) return "";
+        int cut = k.indexOf("How the app works");
+        String s = cut > 0 ? k.substring(0, cut) : k;
+        return s.length() > 1200 ? s.substring(0, 1200) : s;
+    }
+
     synchronized String promptSection() {
-        StringBuilder sb = new StringBuilder("\n\nWhat you know (use it naturally, never recite it):\n").append(knowledge);
+        StringBuilder sb = new StringBuilder("\n\nWhat you know (use it naturally, never recite it):\n").append(fullKnowledge ? knowledge : shortKnowledge(knowledge));
         String userName = app.getSharedPreferences("callvars", Context.MODE_PRIVATE).getString("user_name", "").trim();
         sb.append(userName.isEmpty()
                 ? "\nThe user's name: not set. Don't assume a name; if it matters, ask once and save it with remember.\n"
@@ -47,16 +55,14 @@ final class Brain {
         if (!github.isEmpty()) sb.append("\nThe user's GitHub projects:\n").append(trimmedGithub());
         if (!facts.isEmpty()) {
             sb.append("\nThings you remember about the user:\n");
-            for (int i = Math.max(0, facts.size() - PROMPT_FACTS); i < facts.size(); i++)
-                sb.append("- ").append(facts.get(i)).append('\n');
+            for (int i = Math.max(0, facts.size() - PROMPT_FACTS); i < facts.size(); i++) sb.append("- ").append(facts.get(i)).append('\n');
         }
         sb.append("\nWhen you learn something lasting about the user (a preference, a person in their life, a goal, a "
                 + "project detail), save it with the remember tool. If they ask you to forget something, use forget.");
+        try { sb.append(KeyInventory.digest(app)); } catch (Throwable ignored) { }
         return sb.toString();
     }
 
-    /** Repo names/descriptions only, capped: strips README openings an older
-     *  build stored, so the trim applies without re-learning from GitHub. */
     private String trimmedGithub() {
         StringBuilder out = new StringBuilder();
         int lines = 0;
@@ -107,11 +113,12 @@ final class Brain {
         save();
     }
 
-    /** Learns the user's repos (names, languages, descriptions only) with their token. */
+    /** Learns the user's repos (names, languages, descriptions, README openings) with their token. */
     String learnFromGitHub(Tools tools) {
         try {
             JSONArray repos = new JSONArray(tools.githubGet("/user/repos?affiliation=owner&sort=pushed&per_page=100"));
             StringBuilder sb = new StringBuilder();
+            int readmes = 0;
             for (int i = 0; i < repos.length() && i < PROMPT_REPOS; i++) {
                 JSONObject r = repos.getJSONObject(i);
                 String name = r.getString("name");
@@ -119,11 +126,19 @@ final class Brain {
                 if (!r.isNull("language")) sb.append(" (").append(r.getString("language")).append(")");
                 if (!r.isNull("description") && !r.getString("description").trim().isEmpty())
                     sb.append(": ").append(r.getString("description").trim());
-                // No README openings: they were resent in every prompt.
+                if (readmes < 25 && !r.optBoolean("fork")) {
+                    try {
+                        String md = tools.githubRaw("/repos/" + r.getString("full_name") + "/readme");
+                        md = md.replaceAll("(?s)```.*?```", " ").replaceAll("[#*>`_\\[\\]|-]", " ").replaceAll("\\s+", " ").trim();
+                        if (!md.isEmpty()) sb.append(" | README: ").append(md.length() > 220 ? md.substring(0, 220) + "..." : md);
+                        readmes++;
+                    } catch (Exception ignored) {
+                    }
+                }
                 sb.append('\n');
             }
             setGithub(sb.toString());
-            return "Learned " + Math.min(repos.length(), PROMPT_REPOS) + " repos from GitHub.";
+            return "Learned " + repos.length() + " repos from GitHub.";
         } catch (Exception e) {
             return "GitHub: " + e.getMessage();
         }
@@ -133,8 +148,7 @@ final class Brain {
     void learnFromCall(AiClient ai, String transcript) {
         if (!ai.configured() || transcript.length() < 80) return;
         try {
-            List<String> all = facts();
-            String known = String.join("\n", all.subList(Math.max(0, all.size() - PROMPT_FACTS), all.size()));
+            String known = String.join("\n", facts());
             String out = ai.complete(
                     "You extract lasting facts about the user from a conversation: preferences, people in their life, goals, "
                             + "projects, how they like to be helped. Skip small talk, one-off requests, and anything already known. "
