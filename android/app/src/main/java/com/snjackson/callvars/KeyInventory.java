@@ -514,7 +514,7 @@ final class KeyInventory {
         }
         b.append("Not set: ");
         for (Row r : rows) if (!r.configured) b.append(r.e.label).append(", ");
-        b.append(". Use take_stock_of_keys to list keys and check_key_for_task to say which key a task needs.");
+        b.append(". Use manage_keys (action list, check_all, check_for_task, export, open_screen) to list keys or say which key a task needs.");
         return b.toString();
     }
 

@@ -335,26 +335,26 @@ final class SmartGlasses {
     // ---------- AI tools ----------
 
     void schema(JSONArray t) throws Exception {
-        t.put(fn("glasses_look", "Look at the newest photo (or video) from the user's smart glasses and say what it shows: \"what am I "
-                        + "looking at\", \"what did my glasses just see\", \"read that sign\". One AI vision call. The glasses can't stream "
-                        + "live video, so it's the last photo they took.",
-                props("question", str("What the user wants to know, optional")), (String[]) null));
-        t.put(fn("glasses_take_picture", "The user wants a picture taken with their glasses. There's no remote shutter, so this tells "
-                        + "you what to say (they press the glasses button, sync in AIXcore, then share it or pick it).",
-                props(), (String[]) null));
-        t.put(fn("glasses_pick", "Open Android's photo picker so the user can choose glasses photos or videos for you to look at (the "
-                        + "app has no gallery access; you only see what they pick). Use when they ask you to look at photos from their glasses.",
-                props(), (String[]) null));
+        t.put(fn("glasses", "The user's smart glasses. action look: look at the newest glasses photo (or video) and say what it shows (\"what am I looking at\", \"read that sign\"); "
+                + "one AI vision call; the glasses can't stream live video, so it's the last photo they took. take_picture: there's no remote shutter, so this tells you what to say "
+                + "(they press the glasses button, sync in AIXcore, then share it or pick it). pick: open Android's photo picker so the user chooses glasses photos or videos for you to look at. "
+                + "status: whether Glasses mode is on, which glasses, connected or not, and what the buttons do (open=true also opens the Smart glasses page).",
+                props("action", str("look, take_picture, pick or status"), "question", str("For look: what the user wants to know, optional"),
+                        "open", bool("For status: true to open the Smart glasses page")), "action"));
         t.put(fn("open_aixcore", "Open the AIXcore app that runs the user's smart glasses (to take, sync or share photos). When the "
                         + "user asked for it themselves, that is their yes; otherwise ask first.",
                 props("confirmed", bool("True when the user asked for it or agreed")), "confirmed"));
-        t.put(fn("glasses_status", "Smart glasses: whether Glasses mode is on, which glasses, connected or not, and what the buttons do. "
-                        + "Also opens the Smart glasses page when open=true.",
-                props("open", bool("True to open the Smart glasses page")), (String[]) null));
     }
 
     String run(String name, JSONObject args) throws Exception {
         switch (name) {
+            case "glasses": {
+                String act = args.optString("action", "status").trim().toLowerCase(java.util.Locale.ROOT);
+                if (act.contains("look") || act.contains("see") || act.contains("read")) return run("glasses_look", args);
+                if (act.contains("pick") || act.contains("choose")) return run("glasses_pick", args);
+                if (act.contains("picture") || act.contains("photo") || act.contains("take")) return run("glasses_take_picture", args);
+                return run("glasses_status", args);
+            }
             case "glasses_look": {
                 Glasses.Media m = Glasses.latest(a);
                 if (m == null) return "No glasses photo yet. Tell the user to press the photo button on the glasses, open AIXcore so it syncs "

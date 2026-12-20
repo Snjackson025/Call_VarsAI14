@@ -363,16 +363,13 @@ final class Features {
     // ---------- AI tools ----------
 
     void schema(JSONArray t) throws Exception {
-        t.put(Tools.fn("take_stock_of_keys", "Take stock of every key CallVars has: an ordered, masked list (last 4 characters only) of AI, business, email, payment, live stream and store keys, "
-                + "what each provides, whether it is working, broken, due for renewal, untested or not set. Use for \"take stock of your keys\", \"list my keys\", \"what keys do I have\", \"which keys need renewal\". "
-                + "Never say a full key.",
-                Tools.props("filter", Tools.str("all, saved, broken (needs attention) or missing"),
-                        "run_live_check", Tools.bool("True to run real live checks on every saved key first"),
-                        "save_to_workspace", Tools.bool("True to save the list as key_inventory.txt in Workspace")), (String[]) null));
-        t.put(Tools.fn("check_key_for_task", "Say which saved keys already cover a task, whether any are broken or due for renewal, or which missing key the user needs (with its setup link). "
-                + "Use for \"do I need a key for...\".",
-                Tools.props("task_or_capability", Tools.str("The task, like send sms, upload video, take payments, stream to youtube, sync crm, generate images")), "task_or_capability"));
-        t.put(Tools.fn("open_key_inventory", "Open the My Keys & Health screen, the ordered list of every key with its health.", Tools.props(), (String[]) null));
+        t.put(Tools.fn("manage_keys", "Your own key inventory (My Keys & Health). action list: ordered, masked list (last 4 characters only) of every key, what it provides, "
+                + "and whether it is working, broken, due for renewal, untested or not set. check_all: same, after real live checks of every saved key. "
+                + "check_for_task: which saved keys cover a task, or which missing key is needed (with its setup link). export: save the masked list as key_inventory.txt in Workspace. "
+                + "open_screen: open My Keys & Health. Use for \"take stock of your keys\", \"list my keys\", \"what keys do I have\", \"which keys need renewal\", \"do I need a key for...\". Never say a full key.",
+                Tools.props("action", Tools.str("list, check_all, check_for_task, export or open_screen"),
+                        "filter", Tools.str("For list/check_all/export: all, saved, broken (needs attention) or missing"),
+                        "task", Tools.str("For check_for_task: the task, like send sms, upload video, take payments, stream to youtube, sync crm, generate images")), "action"));
         t.put(fn("navigate_app",
                 "Directly open ANY screen, tab, or tool inside CallVars on the user's phone (e.g. orch_connections, orch_crm, orch_dialer, orch_flows, orch_swarm, bidirectional_camera, live_studio, social_videos, key_vault, settings, browser, investigate, store, history, studio, fixit, machines, offline, tracker, cameras, wyze, glasses, home). ALWAYS call this instead of telling the user where to tap.",
                 props("screen", str("Target screen or tab name"),
@@ -454,17 +451,16 @@ final class Features {
         t.put(fn("remote_run", "Run a shell command on one of the user's machines over SSH. The user sees the exact command on screen and must tap Run "
                         + "every time; say what you'll run first. Summarize the output briefly; don't read it all.",
                 props("machine", str("Machine name from list_remote_machines"), "command", str("The exact command")), "machine", "command"));
-        t.put(fn("make_song", "Generate a song with the user's Replicate account (uses their Replicate credits; they approve on screen).",
-                props("prompt", str("Style, mood, instruments, tempo"), "seconds", num("Length, 4 to 30")), "prompt"));
         t.put(fn("post_video", "Open TikTok, Instagram (Reels or Story), Facebook, X, YouTube, Snapchat, Threads or WhatsApp with one of the user's saved "
                         + "Social videos loaded in its post screen; the user finishes and taps Post there. Ask which platform first.",
                 props("platform", str("tiktok, instagram, instagram story, facebook, x, youtube, snapchat, threads, whatsapp or other"),
                         "file", str("File name from Social videos; empty for the newest"), "caption", str("Caption to copy for pasting, optional")), "platform"));
-        t.put(fn("make_video", "Generate a short AI video with the user's Replicate account (uses their credits; they approve on screen; takes minutes).",
-                props("prompt", str("What happens in the video")), "prompt"));
-        t.put(fn("make_music_video", "Generate a song and a video and play them together (two paid Replicate generations; they approve on screen).",
-                props("video_prompt", str("What the video shows"), "song_prompt", str("The music, optional"), "seconds", num("Song length, 4 to 30")),
-                "video_prompt"));
+        t.put(fn("make_media", "Generate AI media with the user's Replicate account (uses their credits; they approve on screen; video takes minutes). "
+                + "kind song: a song (prompt = style, mood, instruments, tempo). kind video: a short video (prompt = what happens). "
+                + "kind music_video: a song and a video played together, two paid generations (prompt = what the video shows, song_prompt = the music).",
+                props("kind", str("song, video or music_video"), "prompt", str("What to make"),
+                        "song_prompt", str("For music_video: the music, optional"), "seconds", num("Song length, 4 to 30")),
+                "kind", "prompt"));
         t.put(fn("bluetooth_audio", "List paired Bluetooth devices, or move call audio to the Bluetooth headset, the speaker or the phone earpiece. "
                         + "When the user asked for the switch themselves, that is their yes; otherwise ask first.",
                 props("action", str("list, headset, speaker or phone"), "confirmed", bool("True when the user asked for or agreed to the switch")),
@@ -508,21 +504,28 @@ final class Features {
     String run(String name, JSONObject a) throws Exception {
         switch (name) {
             case "open_key_inventory":
-                Features.this.a.runOnUiThread(() -> KeyInventoryUi.show(Features.this.a));
-                return "Opened My Keys & Health.";
-            case "take_stock_of_keys": {
-                boolean live = a.optBoolean("run_live_check", false);
+            case "manage_keys": {
+                String act = name.equals("open_key_inventory") ? "open_screen" : a.optString("action", "list").trim().toLowerCase(java.util.Locale.ROOT);
+                if (act.equals("open_screen") || act.equals("open")) {
+                    Features.this.a.runOnUiThread(() -> KeyInventoryUi.show(Features.this.a));
+                    return "Opened My Keys & Health.";
+                }
+                if (act.equals("check_for_task") || act.equals("task")) return KeyInventory.checkTask(Features.this.a, a.optString("task", a.optString("task_or_capability", "")));
+                boolean live = act.equals("check_all") || a.optBoolean("run_live_check", false);
                 if (live) for (KeyInventory.Entry en : KeyInventory.catalog()) if (KeyInventory.configured(Features.this.a, en)) KeyInventory.check(Features.this.a, en);
-                String filter = a.optString("filter", "all");
-                String text = KeyInventory.exportText(KeyInventory.rows(Features.this.a), filter);
-                if (a.optBoolean("save_to_workspace", false)) {
+                String text = KeyInventory.exportText(KeyInventory.rows(Features.this.a), a.optString("filter", "all"));
+                if (act.equals("export") || a.optBoolean("save_to_workspace", false)) {
                     try { KeyInventory.saveExport(Features.this.a, host.tools().workspace(), text); text += "\nSaved as key_inventory.txt in Workspace."; }
                     catch (Exception ex) { text += "\nCould not save the file."; }
                 }
                 return text;
             }
-            case "check_key_for_task":
-                return KeyInventory.checkTask(Features.this.a, a.optString("task_or_capability", ""));
+            case "take_stock_of_keys":
+            case "check_key_for_task": {
+                if (name.equals("check_key_for_task")) return KeyInventory.checkTask(Features.this.a, a.optString("task_or_capability", a.optString("task", "")));
+                if (a.optBoolean("run_live_check", false)) for (KeyInventory.Entry en : KeyInventory.catalog()) if (KeyInventory.configured(Features.this.a, en)) KeyInventory.check(Features.this.a, en);
+                return KeyInventory.exportText(KeyInventory.rows(Features.this.a), a.optString("filter", "all"));
+            }
             case "navigate_app":
                 return nav.navigate(a.optString("screen", "home"), a.optString("arg", ""));
             case "inspect_app_state":
@@ -589,6 +592,12 @@ final class Features {
             case "look_at_screen": return screen.look(a.optString("question", ""));
             case "list_remote_machines": return remote.describeHosts();
             case "remote_run": return remote.run(a.optString("machine", ""), a.optString("command", ""));
+            case "make_media": {
+                String kind = a.optString("kind", "video").trim().toLowerCase(java.util.Locale.ROOT);
+                if (kind.contains("music") && kind.contains("video")) return media.musicVideo(a.optString("prompt", a.optString("video_prompt", "")), a.optString("song_prompt", ""), a.optInt("seconds", 10));
+                if (kind.contains("song") || kind.contains("music")) return media.song(a.getString("prompt"), a.optInt("seconds", 15));
+                return media.video(a.getString("prompt"));
+            }
             case "make_song": return media.song(a.getString("prompt"), a.optInt("seconds", 15));
             case "post_video": return social.toolPost(a.optString("platform", ""), a.optString("file", ""), a.optString("caption", ""));
             case "make_video": return media.video(a.getString("prompt"));
@@ -724,8 +733,8 @@ final class Features {
                 + "When the user says help or asks how something works, use app_help. ");
         sb.append("Running commands on their machines, generating paid media, opening or sending to other apps, and proposing code "
                 + "changes always need the user's yes first; for SSH, paid media and code changes they also tap to approve on screen. ");
-        sb.append("You track your own keys: for \"take stock of your keys\", \"list my keys\", \"what keys do I have\" or \"which keys need renewal\" call take_stock_of_keys; "
-                + "for \"do I need a key for\" call check_key_for_task; open My Keys & Health with navigate_app key_inventory. Never say or show a full key, only its last 4 characters. ");
+        sb.append("You track your own keys: for \"take stock of your keys\", \"list my keys\", \"what keys do I have\" or \"which keys need renewal\" call manage_keys with action list; "
+                + "for \"do I need a key for\" call manage_keys with action check_for_task; open My Keys & Health with navigate_app key_inventory. Never say or show a full key, only its last 4 characters. ");
         sb.append(screen.promptNote());
         sb.append(listening.promptNote());
         sb.append(cameras.promptNote());

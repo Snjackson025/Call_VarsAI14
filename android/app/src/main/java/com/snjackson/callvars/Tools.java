@@ -83,6 +83,42 @@ final class Tools {
 
     // ---------- Schema ----------
 
+    /** v4.9.15: OpenAI rejects a tools array longer than 128 ("Invalid 'tools': array too long"). */
+    static final int MAX_TOOLS = 128;
+    /** Tools that are never dropped by the cap. */
+    static final String[] KEEP_TOOLS = {"manage_keys", "navigate_app", "remember", "app_help"};
+
+    /**
+     * Removes duplicate tool names (keeps the first) and, if still over MAX_TOOLS, drops tools from the end,
+     * never dropping KEEP_TOOLS. Returns a new array no longer than MAX_TOOLS.
+     */
+    static JSONArray capTools(JSONArray in) throws Exception {
+        JSONArray unique = new JSONArray();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < in.length(); i++) {
+            JSONObject t = in.optJSONObject(i);
+            JSONObject f = t == null ? null : t.optJSONObject("function");
+            String n = f == null ? "" : f.optString("name", "");
+            if (!n.isEmpty() && !seen.add(n)) continue;
+            unique.put(t == null ? in.opt(i) : t);
+        }
+        if (unique.length() <= MAX_TOOLS) return unique;
+        java.util.Set<String> keep = new java.util.HashSet<>(java.util.Arrays.asList(KEEP_TOOLS));
+        boolean[] drop = new boolean[unique.length()];
+        int left = unique.length();
+        for (int i = unique.length() - 1; i >= 0 && left > MAX_TOOLS; i--) {
+            JSONObject f = unique.optJSONObject(i) == null ? null : unique.optJSONObject(i).optJSONObject("function");
+            String n = f == null ? "" : f.optString("name", "");
+            if (keep.contains(n)) continue;
+            drop[i] = true;
+            left--;
+        }
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < unique.length(); i++) if (!drop[i]) out.put(unique.get(i));
+        while (out.length() > MAX_TOOLS) out.remove(out.length() - 1);
+        return out;
+    }
+
     JSONArray schema() throws Exception {
         JSONArray t = new JSONArray();
         t.put(fn("show_code", "Show code you wrote on the user's screen and save it. Always use this for code; never read code aloud.",
@@ -149,7 +185,7 @@ final class Tools {
                 props("goal", str("c, area or perimeter"), "variables", new JSONObject().put("type", "object")
                         .put("description", "Known values, like {\"a\":3,\"b\":4}").put("additionalProperties", new JSONObject().put("type", "number"))),
                 "goal", "variables"));
-        return t;
+        return capTools(t);
     }
 
     static JSONObject fn(String name, String desc, JSONObject props, String... required) throws Exception {

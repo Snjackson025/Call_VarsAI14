@@ -640,12 +640,10 @@ final class SwarmHub {
                         "template", str("Optional template: lead_pipeline, weekly_ops, invoice_collections, launch_campaign, or custom_goal")),
                 "goal"));
         t.put(fn("swarm_status",
-                "Check the status and executive summary of the latest or specified Business Automation Swarm run.",
-                props("run_id", str("Optional run id; empty for the latest run")),
+                "Check the status and executive summary of the latest or specified Business Automation Swarm run, or list recent runs.",
+                props("run_id", str("Optional run id; empty for the latest run"), "list", Tools.bool("True to list recent runs and their statuses instead")),
                 (String[]) null));
-        t.put(fn("list_swarm_runs",
-                "List recent Business Automation Swarm runs and their statuses.",
-                props(), (String[]) null));
+
     }
 
     String run(String name, JSONObject args) throws Exception {
@@ -758,6 +756,7 @@ final class SwarmHub {
                         + " agents completed):\n\n" + r.executiveSummary;
             }
             case "swarm_status": {
+                if (args.optBoolean("list", false)) return run("list_swarm_runs", args);
                 String id = args.optString("run_id", "").trim();
                 SwarmModels.SwarmRun r = id.isEmpty() ? selectedRun : store.findById(id);
                 if (r == null) {
