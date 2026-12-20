@@ -132,7 +132,7 @@ final class RealBusinessUi {
                 });
 
         addConnCard(root, "Salesforce CRM", "salesforce",
-                !biz.creds().get(ConnectionAutoFetch.SF_CONSUMER_KEY).isEmpty(),
+                biz.isSalesforceConnected(),
                 "Salesforce External Client App / Connected App Consumer Key & Secret.",
                 new String[][]{
                         {ConnectionAutoFetch.SF_DOMAIN, "Salesforce Domain URL (https://...my.salesforce.com)", "0"},

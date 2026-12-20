@@ -1322,8 +1322,105 @@ final class RealBusinessConnectors {
                 return new Result(true, true, 200, 1, "Custom Upload",
                         "Configured endpoint: " + creds.get(K_UPLOAD_URL) + ". Use Real Upload to send multipart files.", "");
             }
+            case "salesforce":
+                return salesforceTest();
+            case "gmail":
+            case "imap":
+                return new Result(false, true, 0, 0, "Gmail / IMAP Email", "Use Test Live Connection on the Gmail / IMAP Email card.", "");
             default:
                 return new Result(false, false, 0, 0, id, "Unknown connector: " + id, "");
+        }
+    }
+
+    // ---------- Salesforce (v4.9.7) ----------
+
+    /** Normalizes a pasted Salesforce domain to its https origin, e.g. https://x.my.salesforce.com */
+    static String normalizeSalesforceOrigin(String raw) {
+        String u = raw == null ? "" : raw.trim().replaceAll("\s+", "");
+        if (u.isEmpty()) return "";
+        u = u.replaceFirst("(?i)^https?://", "");
+        int slash = u.indexOf('/');
+        if (slash >= 0) u = u.substring(0, slash);
+        int q = u.indexOf('?');
+        if (q >= 0) u = u.substring(0, q);
+        u = u.toLowerCase(Locale.ROOT);
+        if (u.isEmpty()) return "";
+        return "https://" + u;
+    }
+
+    static String salesforceTokenBody(String consumerKey, String consumerSecret) throws Exception {
+        return "grant_type=client_credentials&client_id=" + enc(consumerKey == null ? "" : consumerKey.trim())
+                + "&client_secret=" + enc(consumerSecret == null ? "" : consumerSecret.trim());
+    }
+
+    boolean isSalesforceConnected() {
+        return !creds.get(ConnectionAutoFetch.SF_DOMAIN).isEmpty()
+                && !creds.get(ConnectionAutoFetch.SF_CONSUMER_KEY).isEmpty()
+                && !creds.get(ConnectionAutoFetch.SF_CONSUMER_SECRET).isEmpty();
+    }
+
+    Result salesforceTest() {
+        String origin = normalizeSalesforceOrigin(creds.get(ConnectionAutoFetch.SF_DOMAIN));
+        String key = creds.get(ConnectionAutoFetch.SF_CONSUMER_KEY);
+        String secret = creds.get(ConnectionAutoFetch.SF_CONSUMER_SECRET);
+        if (origin.isEmpty() || key.isEmpty() || secret.isEmpty()) {
+            StringBuilder miss = new StringBuilder();
+            if (origin.isEmpty()) miss.append("Domain URL ");
+            if (key.isEmpty()) miss.append("Consumer Key ");
+            if (secret.isEmpty()) miss.append("Consumer Secret ");
+            return Result.notConnected("Salesforce CRM", "SALESFORCE " + miss.toString().trim());
+        }
+        try {
+            HttpRes tok = http("POST", origin + "/services/oauth2/token", "application/x-www-form-urlencoded",
+                    salesforceTokenBody(key, secret).getBytes(StandardCharsets.UTF_8), null);
+            String host = origin.substring("https://".length());
+            if (!tok.ok) {
+                String err = "", desc = "";
+                try { JSONObject o = new JSONObject(tok.body); err = o.optString("error", ""); desc = o.optString("error_description", ""); } catch (Exception ignored) { }
+                String hint;
+                if ("invalid_client".equals(err) || "invalid_client_id".equals(err)) hint = "Check that the Consumer Key and Consumer Secret were copied exactly from the CallVars External Client App.";
+                else if (desc.toLowerCase(Locale.ROOT).contains("client credentials") || "unsupported_grant_type".equals(err) || "invalid_grant".equals(err))
+                    hint = "In Salesforce open the CallVars External Client App > Policies > Edit, enable Client Credentials Flow, set Run As to your user, and Save.";
+                else hint = "Check the Domain URL is your My Domain (https://...my.salesforce.com) and that the Client Credentials Flow is enabled.";
+                String msg = "Salesforce rejected the connection at " + host + " (HTTP " + tok.code + ")"
+                        + (err.isEmpty() ? "" : ": " + err) + (desc.isEmpty() ? "" : " - " + desc) + ". " + hint;
+                return new Result(false, true, tok.code, tok.ms, "Salesforce CRM", msg, "");
+            }
+            JSONObject t = new JSONObject(tok.body);
+            String access = t.optString("access_token", "");
+            if (access.isEmpty()) return new Result(false, true, tok.code, tok.ms, "Salesforce CRM", "Salesforce returned HTTP " + tok.code + " but no access token.", "");
+            String instance = t.optString("instance_url", origin);
+            if (instance == null || instance.isEmpty()) instance = origin;
+            while (instance.endsWith("/")) instance = instance.substring(0, instance.length() - 1);
+            Map<String, String> h = new LinkedHashMap<>();
+            h.put("Authorization", "Bearer " + access);
+            h.put("Accept", "application/json");
+            HttpRes data = http("GET", instance + "/services/data/", null, null, h);
+            String latest = "";
+            if (data.ok) {
+                try {
+                    JSONArray arr = new JSONArray(data.body);
+                    double best = -1;
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject v = arr.optJSONObject(i);
+                        if (v == null) continue;
+                        double ver;
+                        try { ver = Double.parseDouble(v.optString("version", "0")); } catch (Exception e) { ver = 0; }
+                        if (ver > best) { best = ver; latest = v.optString("version", ""); }
+                    }
+                } catch (Exception ignored) { }
+            }
+            String instHost = instance.replaceFirst("^https?://", "");
+            if (!data.ok) {
+                return new Result(false, true, data.code, tok.ms + data.ms, "Salesforce CRM",
+                        "Salesforce login worked (token HTTP " + tok.code + ") but the REST API check on " + instHost + " returned HTTP " + data.code + ".", "");
+            }
+            return new Result(true, true, data.code, tok.ms + data.ms, "Salesforce CRM",
+                    "Salesforce live connection verified! Org " + instHost + ", token HTTP " + tok.code + ", REST API HTTP " + data.code
+                            + (latest.isEmpty() ? "" : ", latest API version v" + latest) + ".", "");
+        } catch (Exception e) {
+            return new Result(false, true, 0, 0, "Salesforce CRM", "Could not reach Salesforce at " + origin + ": " + e.getClass().getSimpleName()
+                    + (e.getMessage() == null ? "" : " - " + e.getMessage()), "");
         }
     }
 
