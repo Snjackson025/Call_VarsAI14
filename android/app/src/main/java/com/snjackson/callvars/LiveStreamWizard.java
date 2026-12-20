@@ -305,6 +305,7 @@ final class LiveStreamWizard {
         EditText keyEd = Ui.field(form, "Stream Key", d.key, true);
         if (p.defaultUrl != null && !p.defaultUrl.isEmpty()) Ui.note(form, "Official default: " + p.defaultUrl);
         else Ui.note(form, p.name + " gives a server URL for each stream. Paste the exact Server URL shown in its producer.");
+        if ("tiktok".equals(p.id)) Ui.note(form, "TikTok's web feed cannot Go Live. Use TikTok LIVE Producer in desktop view for the RTMP Server URL and Stream Key, or connect TikTok through the RTMP Bridge (Restream).");
         ScrollView formScroll = new ScrollView(a);
         formScroll.addView(form);
         new AlertDialog.Builder(a)

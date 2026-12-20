@@ -34,6 +34,29 @@ final class LiveIngest {
         Probe(boolean ok, String message) { this.ok = ok; this.message = message; }
     }
 
+    /** URL Go Live publishes to. YouTube RTMPS cert is for *.rtmps.youtube.com, so rtmps://a.rtmp.youtube.com fails verification. */
+    static String publishUrl(String url) {
+        if (url == null) return "";
+        String u = url.trim();
+        String low = u.toLowerCase(java.util.Locale.ROOT);
+        String a1 = "rtmps://a.rtmp.youtube.com";
+        String b1 = "rtmps://b.rtmp.youtube.com";
+        if (low.startsWith(a1)) return "rtmps://a.rtmps.youtube.com" + u.substring(a1.length());
+        if (low.startsWith(b1)) return "rtmps://b.rtmps.youtube.com" + u.substring(b1.length());
+        return u;
+    }
+
+    /** Same server over TLS port 443 when port 1935 is blocked. Empty if no known TLS equivalent. */
+    static String tlsFallback(String url) {
+        if (url == null) return "";
+        String t = url.trim();
+        String low = t.toLowerCase(java.util.Locale.ROOT);
+        if (low.startsWith("rtmp://a.rtmp.youtube.com/")) return "rtmps://a.rtmps.youtube.com/" + t.substring("rtmp://a.rtmp.youtube.com/".length());
+        if (low.startsWith("rtmp://b.rtmp.youtube.com/")) return "rtmps://b.rtmps.youtube.com/" + t.substring("rtmp://b.rtmp.youtube.com/".length());
+        if (low.startsWith("rtmp://live.twitch.tv/")) return "rtmps://ingest.global-contribute.live-video.net/" + t.substring("rtmp://live.twitch.tv/".length());
+        return "";
+    }
+
     static Parsed parse(String raw) {
         String t = raw == null ? "" : raw.trim();
         if (t.isEmpty()) return new Parsed(false, "", "", 0, "", false, "No server URL saved.");
@@ -89,6 +112,9 @@ final class LiveIngest {
             if (p.tls) {
                 SSLSocket ssl = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(sock, p.host, p.port, true);
                 sock = ssl;
+                javax.net.ssl.SSLParameters sp = ssl.getSSLParameters();
+                sp.setEndpointIdentificationAlgorithm("HTTPS");
+                ssl.setSSLParameters(sp);
                 ssl.setSoTimeout(timeoutMs);
                 ssl.startHandshake();
             }

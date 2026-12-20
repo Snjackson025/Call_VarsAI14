@@ -5,6 +5,9 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Intent;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+import android.content.Context;
 import android.net.Uri;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -140,7 +143,55 @@ final class AgentBrowser {
         captureId = platformId == null ? "" : platformId;
         captureName = platformName == null ? "Live Stream" : platformName;
         captureExtra = defaultUrl == null ? "" : defaultUrl;
+        useDesktopForLive();
     }
+
+    /** v4.9.10: live dashboards only show RTMP Server URL + Stream Key in desktop view. */
+    void useDesktopForLive() {
+        desktopMode = true;
+        a.runOnUiThread(() -> {
+            if (web != null) web.getSettings().setUserAgentString(DESKTOP_UA);
+            if (uaBtn != null) uaBtn.setText("Desktop");
+        });
+    }
+
+    private String clipText() {
+        try {
+            ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip()) return "";
+            ClipData cd = cm.getPrimaryClip();
+            if (cd == null || cd.getItemCount() == 0) return "";
+            CharSequence t = cd.getItemAt(0).coerceToText(a);
+            return t == null ? "" : t.toString();
+        } catch (Exception e) { return ""; }
+    }
+
+    private String detectedUrl = "", detectedKey = "";
+
+    /** Scans the page DOM and the clipboard, shows what was found on the stream bar. */
+    void scanStreamCapture() {
+        if (!"stream".equals(captureKind) || captureId.isEmpty() || !isOpen()) return;
+        String page = pageTextForCapture();
+        StreamCapture.Found f = StreamCapture.parse(page);
+        StreamCapture.Found c = StreamCapture.parse(clipText());
+        if (f.url.isEmpty()) f.url = c.url;
+        if (f.key.isEmpty()) f.key = c.key;
+        if (!f.url.isEmpty()) detectedUrl = f.url;
+        if (!f.key.isEmpty()) detectedKey = f.key;
+        final String u = detectedUrl, k = detectedKey;
+        a.runOnUiThread(() -> {
+            if (tokenBarLabel == null) return;
+            StringBuilder sb = new StringBuilder("📡 " + captureName + "\n");
+            sb.append("Server URL: ").append(u.isEmpty() ? "not found yet" : u).append("\n");
+            sb.append("Stream key: ").append(k.isEmpty() ? "not found yet" : LiveIngest.maskKey(k));
+            if (!u.isEmpty() && k.isEmpty()) sb.append("\nServer URL found — now tap Copy on your Stream Key, then Scan again.");
+            if (u.isEmpty() && k.isEmpty()) sb.append("\nDesktop view is on. Open LIVE Producer, then tap Copy next to the Server URL / Stream Key.");
+            tokenBarLabel.setText(sb.toString());
+            tokenBarLabel.setTextSize(15);
+            tokenBarBtn.setText(u.isEmpty() && k.isEmpty() ? "Scan Page + Clipboard" : "✅ Save & Test Live Ingest");
+        });
+    }
+
 
     void setApiKeyCaptureContext(String providerId, String providerName, String storeKey) {
         captureKind = "apikey";
@@ -264,19 +315,28 @@ final class AgentBrowser {
 
     String open(String rawUrl) {
         String url = normalizeUrl(rawUrl);
+        String dash = StreamCapture.platformForDashboard(url);
+        final String openUrl = ("tiktok".equals(dash) && !url.toLowerCase(Locale.ROOT).contains("livecenter")) ? "https://livecenter.tiktok.com/producer" : url;
+        if (!dash.isEmpty()) {
+            if (!"stream".equals(captureKind) || captureId.isEmpty()) {
+                StudioDestinations.Preset p = StudioDestinations.preset(dash);
+                setStreamCaptureContext(dash, p == null ? "Live Stream" : p.name, p == null ? "" : p.defaultUrl);
+            }
+            useDesktopForLive();
+        }
         userPaused = false;
-        reportBot("Opening " + url);
+        reportBot("Opening " + openUrl);
         CountDownLatch ready = new CountDownLatch(1);
         loadLatch = ready;
         a.runOnUiThread(() -> {
             ensureDialog();
             if (!dlg.isShowing()) dlg.show();
             if ("autofetch".equals(captureKind)) setBanner("\uD83E\uDD16 Auto-Fetch: " + autoFetchName + " \u2014 Sign in if prompted; CallVars will scan & save your keys automatically", 0xFF2D7FF9);
-            else setBanner("\uD83E\uDD16 Agent: opening " + url + "\u2026", 0xFF2D7FF9);
+            else setBanner("\uD83E\uDD16 Agent: opening " + openUrl + "\u2026", 0xFF2D7FF9);
             updateAutoFetchBar();
-            urlBox.setText(url);
-            updateTokenBarVisibility(url);
-            web.loadUrl(url);
+            urlBox.setText(openUrl);
+            updateTokenBarVisibility(openUrl);
+            web.loadUrl(openUrl);
         });
         awaitQuiet(ready, 14);
         sleepQuiet(700);
@@ -580,6 +640,7 @@ final class AgentBrowser {
                 currentUrl = url == null ? "" : url;
                 if (urlBox != null) urlBox.setText(currentUrl);
                 updateTokenBarVisibility(currentUrl);
+                if ("stream".equals(captureKind)) if (web != null) web.postDelayed(() -> scanStreamCapture(), 1200);
                 CountDownLatch l = loadLatch;
                 if (l != null) l.countDown();
             }
@@ -632,8 +693,37 @@ final class AgentBrowser {
         }
     }
 
+    private void saveDetectedStream() {
+        StudioDestinations sd = new StudioDestinations(a, a.getSharedPreferences("callvars", Activity.MODE_PRIVATE));
+        StudioDestinations.Preset p = StudioDestinations.preset(captureId);
+        if (p == null) return;
+        StudioDestinations.Dest dest = sd.load(p);
+        String u = detectedUrl.isEmpty() ? dest.url : LiveIngest.stripTrailingKey(detectedUrl, detectedKey);
+        if (u != null && !u.isEmpty()) dest.url = LiveIngest.publishUrl(u);
+        if (!detectedKey.isEmpty()) dest.key = detectedKey;
+        if (dest.ready()) dest.enabled = true;
+        sd.save(dest);
+        final String url = dest.url, key = dest.key;
+        if (detectedKey.isEmpty()) {
+            Toast.makeText(a, "Server URL saved for " + p.name + ". Now tap Copy on your Stream Key, then Scan again.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(a, "Saved " + p.name + ". Testing live ingest...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            LiveIngest.Probe probe = LiveIngest.probe(url, key, 8000);
+            String msg = (probe.ok ? "Saved. Ingest OK: " : "Saved, but ingest test failed: ") + probe.message
+                    + "\nServer: " + url + "\nStream key: " + LiveIngest.maskKey(key);
+            a.runOnUiThread(() -> new AlertDialog.Builder(a).setTitle(p.name + " stream").setMessage(msg).setPositiveButton("OK", null).show());
+        }).start();
+    }
+
     private void handleTokenBarClick() {
         if ("stream".equals(captureKind) && !captureId.isEmpty()) {
+            if (detectedUrl.isEmpty() && detectedKey.isEmpty()) { scanStreamCapture(); if (detectedUrl.isEmpty() && detectedKey.isEmpty()) { /* fall through to manual */ } }
+            if (!detectedUrl.isEmpty() || !detectedKey.isEmpty()) {
+                saveDetectedStream();
+                return;
+            }
             LinearLayout form = new LinearLayout(a);
             form.setOrientation(LinearLayout.VERTICAL);
             form.setPadding(Ui.dp(a, 18), Ui.dp(a, 12), Ui.dp(a, 18), Ui.dp(a, 8));

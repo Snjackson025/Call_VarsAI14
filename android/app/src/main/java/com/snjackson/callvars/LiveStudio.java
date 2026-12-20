@@ -101,7 +101,7 @@ final class LiveStudio implements LiveChat.Listener {
     // Panel views
     private Dialog dlg;
     private TextureView preview;
-    private TextView statusView, statsView, chatStatusView;
+    private TextView statusView, statsView, chatStatusView, liveServerView;
     private LinearLayout queueBox, destBox;
     private Button goLive, recordBtn, muteMe, muteHer;
     private LinearLayout sceneRow;
@@ -244,6 +244,14 @@ final class LiveStudio implements LiveChat.Listener {
                 .setNegativeButton("Cancel", null).show();
     }
 
+    /** Full publish address with the YouTube RTMPS host corrected. Never logged. */
+    private String publishTarget(StudioDestinations.Dest d) {
+        String base = LiveIngest.publishUrl(d.url == null ? "" : d.url.trim());
+        String k = d.key == null ? "" : d.key.trim();
+        if (base.isEmpty() || k.isEmpty()) return d.target();
+        return base.endsWith("/") ? base + k : base + "/" + k;
+    }
+
     private void goLive(boolean solo) {
         String[] need = solo ? new String[]{"android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS"}
                 : new String[]{"android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS"};
@@ -266,7 +274,7 @@ final class LiveStudio implements LiveChat.Listener {
         if (!solo && needsCamera()) startCamera();
         live = !liveDests.isEmpty();
         for (int i = 0; i < liveDests.size(); i++) {
-            try { stream.startStream(MultiType.RTMP, i, liveDests.get(i).target()); }   // the key never goes to a log
+            try { stream.startStream(MultiType.RTMP, i, publishTarget(liveDests.get(i))); }   // the key never goes to a log
             catch (Exception e) { setDest(i, "failed: " + e.getMessage()); }
         }
         if (prefs.getBoolean("live_record", false)) startRecording();
@@ -866,6 +874,16 @@ final class LiveStudio implements LiveChat.Listener {
         statsView.setPadding(Ui.dp(a, 14), 0, Ui.dp(a, 14), Ui.dp(a, 4));
         root.addView(statsView);
 
+        TextView guide = Ui.label(a, "To stream from CallVars, open your platform's Desktop Live Producer (tap Auto-Fetch below) to get your RTMP Server URL & Stream Key, then tap Go Live here in CallVars. Don't start a separate camera live in the other app first. Going live inside the TikTok, Instagram or Facebook phone app does not give CallVars an RTMP URL.", 15, Color.WHITE);
+        guide.setPadding(Ui.dp(a, 14), Ui.dp(a, 6), Ui.dp(a, 14), Ui.dp(a, 6));
+        root.addView(guide);
+        liveServerView = Ui.label(a, "", 16, 0xFFFFFFFF);
+        liveServerView.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        liveServerView.setPadding(Ui.dp(a, 14), Ui.dp(a, 4), Ui.dp(a, 14), Ui.dp(a, 8));
+        liveServerView.setBackgroundColor(0xFF1F2937);
+        root.addView(liveServerView);
+        refreshServerSummary();
+
         LinearLayout form = new LinearLayout(a);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setBackgroundColor(0xFFF4F5F7);
@@ -992,7 +1010,7 @@ final class LiveStudio implements LiveChat.Listener {
         destBox = new LinearLayout(a);
         destBox.setOrientation(LinearLayout.VERTICAL);
         form.addView(destBox);
-        renderDests();
+        renderDests(); refreshServerSummary();
 
         Ui.header(form, "Live prompts (viewer comments)");
         String[] modes = {"auto", "approve", "mention"};
@@ -1094,15 +1112,47 @@ final class LiveStudio implements LiveChat.Listener {
         parent.addView(b, lp);
     }
 
+    void refreshServerSummary() {
+        if (liveServerView == null) return;
+        StringBuilder sb = new StringBuilder("Server URLs CallVars will stream to:");
+        sb.append((char) 10);
+        int n = 0;
+        for (StudioDestinations.Dest d : dests.all()) {
+            if (!d.ready() && !d.enabled) continue;
+            n++;
+            String u = d.url == null || d.url.trim().isEmpty() ? "(no server URL yet)" : LiveIngest.publishUrl(d.url);
+            sb.append(d.enabled && d.ready() ? "ON  " : "off ").append(d.preset.name).append((char) 10).append(u)
+              .append((char) 10).append("Key: ").append(d.maskedKey()).append((char) 10);
+        }
+        if (n == 0) sb.append("None set up yet. Use the RTMP Bridge or Auto-Fetch a platform below.");
+        liveServerView.setText(sb.toString().trim());
+    }
+
     private void renderDests() {
         LinearLayout box = destBox;
         if (box == null) return;
         box.removeAllViews();
+        LinearLayout bridgeCard = new LinearLayout(a);
+        bridgeCard.setOrientation(LinearLayout.VERTICAL);
+        bridgeCard.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 10), Ui.dp(a, 8));
+        bridgeCard.setBackgroundColor(0xFFE0E7FF);
+        TextView bt = Ui.label(a, "RTMP Bridge (Restream: 1 Link to All Platforms)", 18, 0xFF111827);
+        bt.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        bridgeCard.addView(bt);
+        Ui.note(bridgeCard, "Connect TikTok, YouTube, Facebook, Instagram, Twitch, Kick and X once in Restream, grab your 1 bridge Stream Key (Auto-Fetch or Paste), and CallVars streams to every linked platform from a single connection. Server: rtmp://live.restream.io/live");
+        StudioDestinations.Preset bp = StudioDestinations.preset("custom");
+        StudioDestinations.Dest bd = dests.load(bp);
+        Ui.note(bridgeCard, "Bridge key: " + bd.maskedKey() + (bd.enabled && bd.ready() ? "  (ON)" : "  (not streaming yet)"));
+        addWide(bridgeCard, wide("Auto-Fetch Bridge Key (Desktop Restream)", 0xFF2D7FF9, v -> opener.accept("https://app.restream.io/channel")));
+        addWide(bridgeCard, wide("Paste / Configure Bridge URL + Key", 0xFF34C759, v -> editDest(bd)));
+        addWide(bridgeCard, wide("Test Bridge Ingest", 0xFF15803D, v -> testIngest(bd)));
+        box.addView(bridgeCard, new LinearLayout.LayoutParams(-1, -2));
+
         addWide(box, wide("Open Live Stream Setup Wizard", 0xFF2D7FF9, v -> { if (streamWizardLauncher != null) streamWizardLauncher.run(); }));
         addWide(box, wide("Reset All Live Defaults", 0xFF6B7280, v -> {
             StudioDestinations.resetDefaults(a, prefs);
             toast("Live server URLs, quality and orientation reset to official defaults. Stream keys, API keys, email, CRM and payment links were kept.");
-            renderDests();
+            renderDests(); refreshServerSummary();
             if (!isLive()) prepare();
         }));
         for (StudioDestinations.Dest d : dests.all()) {
@@ -1124,12 +1174,13 @@ final class LiveStudio implements LiveChat.Listener {
             card.addView(on, new LinearLayout.LayoutParams(-1, -2));
             String server = d.url == null || d.url.trim().isEmpty() ? "(paste the server URL from " + d.preset.name + ")" : d.url;
             Ui.note(card, "Server: " + server);
+            addWide(card, wide("Auto-Fetch Stream Key / URL (Desktop)", 0xFF2D7FF9, v -> opener.accept(d.preset.link)));
             addWide(card, wide("Configure RTMP + Stream Key", 0xFF8E8E93, v -> editDest(d)));
             addWide(card, wide("Test Live Ingest", 0xFF15803D, v -> testIngest(d)));
             addWide(card, wide("Reset to Official Defaults", 0xFF6B7280, v -> {
                 StudioDestinations.resetOne(a, d.preset);
                 toast(d.preset.name + " server reset to the official default. Stream key kept.");
-                renderDests();
+                renderDests(); refreshServerSummary();
             }));
             LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
             cp.setMargins(0, Ui.dp(a, 8), 0, 0);
@@ -1157,6 +1208,7 @@ final class LiveStudio implements LiveChat.Listener {
         TextView n = Ui.note(f, d.preset.note);
         n.setPadding(0, Ui.dp(a, 6), 0, Ui.dp(a, 6));
         if (d.preset.defaultUrl != null && !d.preset.defaultUrl.isEmpty()) Ui.note(f, "Official default: " + d.preset.defaultUrl);
+        if ("tiktok".equals(d.preset.id)) Ui.note(f, "TikTok's web feed cannot Go Live. Use TikTok LIVE Producer (livecenter.tiktok.com/producer, desktop view) to copy the RTMP Server URL and Stream Key if your account has RTMP access, or connect TikTok through the RTMP Bridge (Restream) card.");
         String shown = d.url == null || d.url.isEmpty() ? d.preset.defaultUrl : d.url;
         EditText url = Ui.field(f, "Server URL (rtmp:// or rtmps://)", shown, false);
         EditText key = Ui.field(f, "Stream key", d.key, true);
@@ -1173,10 +1225,10 @@ final class LiveStudio implements LiveChat.Listener {
                     if (!k.isEmpty()) d.key = k;
                     if (d.ready() && dests.active().size() < StudioDestinations.MAX_AT_ONCE) d.enabled = true;
                     dests.save(d);
-                    renderDests();
+                    renderDests(); refreshServerSummary();
                     if (!isLive()) prepare();
                 })
-                .setNeutralButton("Forget key", (x, w) -> { dests.forget(d.preset); renderDests(); })
+                .setNeutralButton("Forget key", (x, w) -> { dests.forget(d.preset); renderDests(); refreshServerSummary(); })
                 .setNegativeButton("Cancel", null).show();
     }
 
