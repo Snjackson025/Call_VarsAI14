@@ -130,6 +130,8 @@ final class CreativeStudio {
         } catch (Exception e) { toast("Couldn't save: " + e.getMessage()); }
     }
 
+    void openProjectDir(File dir) { a.runOnUiThread(() -> open(dir)); }
+
     private void open(File dir) {
         projectDir = dir;
         project = load(dir);

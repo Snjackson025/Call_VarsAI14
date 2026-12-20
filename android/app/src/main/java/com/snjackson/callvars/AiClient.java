@@ -653,6 +653,17 @@ final class AiClient {
         return openAiTranscription(data, filename, mime, sttModel, false);
     }
 
+    static String[] imageModels(String url) {
+        String u = url == null ? "" : url.toLowerCase(java.util.Locale.ROOT);
+        if (u.contains("x.ai")) return new String[]{"grok-2-image"};
+        return new String[]{"gpt-image-1", "dall-e-3", "dall-e-2"};
+    }
+
+    static String dalleSize(String model, String size) {
+        if (!"dall-e-2".equals(model)) return size == null || size.isEmpty() ? "1024x1024" : size;
+        return "1024x1024";
+    }
+
     /** Draws an image (OpenAI-compatible /images/generations). Returns PNG bytes. */
     byte[] image(String prompt, String size) throws Exception {
         String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/images/generations") : chatUrl;
@@ -662,8 +673,25 @@ final class AiClient {
             url = "https://api.openai.com/v1/images/generations";
             k = openaiKey;
         }
-        JSONObject body = new JSONObject().put("model", "gpt-image-1").put("prompt", prompt).put("size", size).put("n", 1);
-        JSONObject r = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8), k));
+        Exception last = null;
+        JSONObject r = null;
+        for (String model : imageModels(url)) {
+            try {
+                JSONObject body = new JSONObject().put("model", model).put("prompt", prompt).put("n", 1);
+                if (!model.startsWith("grok")) body.put("size", dalleSize(model, size));
+                if (model.startsWith("dall-e")) body.put("response_format", "b64_json");
+                r = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8), k));
+                last = null;
+                break;
+            } catch (Exception e) {
+                last = e;
+                String m = String.valueOf(e.getMessage()).toLowerCase(java.util.Locale.ROOT);
+                boolean modelProblem = m.contains("does not exist") || m.contains("model_not_found") || m.contains("invalid_request_error")
+                        || m.contains("not found") || m.contains("http 400") || m.contains("http 404");
+                if (!modelProblem) throw e;
+            }
+        }
+        if (r == null) throw last != null ? last : new Exception("Image generation failed");
         JSONObject d = r.getJSONArray("data").getJSONObject(0);
         if (d.has("b64_json")) return android.util.Base64.decode(d.getString("b64_json"), android.util.Base64.DEFAULT);
         try (InputStream in = new URL(d.getString("url")).openStream()) {

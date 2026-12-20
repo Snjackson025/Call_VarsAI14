@@ -54,6 +54,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private LinearLayout micRow;
     private LinearLayout typeRow;
     private FrameLayout codePanel;
+    private LinearLayout codeBody;
+    private Button codeCopy;
+    private View codeScroll;
+    private WorkspaceBrowser workspaceBrowser;
     private TextView codeText, codeTitle;
     private Button callButton;
     private final AiClient ai = new AiClient();
@@ -338,6 +342,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         codePanel.setVisibility(View.GONE);
         codePanel.setBackgroundColor(0xF0101418);
         LinearLayout cp = new LinearLayout(this);
+        codeBody = cp;
         cp.setOrientation(LinearLayout.VERTICAL);
         cp.setPadding(dp(14), dp(14), dp(14), dp(14));
         LinearLayout head = new LinearLayout(this);
@@ -345,6 +350,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         codeTitle = text(16, true);
         head.addView(codeTitle, new LinearLayout.LayoutParams(0, -2, 1f));
         Button copy = pill("Copy", 0xFF2D7FF9);
+        codeCopy = copy;
         copy.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(ClipData.newPlainText("code", codeText.getText()));
@@ -363,6 +369,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.addView(codeText);
         ScrollView vs = new ScrollView(this);
+        codeScroll = vs;
         vs.addView(hs);
         cp.addView(vs, new LinearLayout.LayoutParams(-1, 0, 1f));
         codePanel.addView(cp);
@@ -1317,7 +1324,26 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         logEntry(new Entry(prefs.getString("name", "Emma"), "code", code, filename));
         runOnUiThread(() -> {
             codeTitle.setText(filename);
-            codeText.setText(code);
+            if ("Workspace".equals(filename)) {
+                if (workspaceBrowser == null) workspaceBrowser = new WorkspaceBrowser(this, tools.workspace(), features == null ? null : features.studio);
+                codeText.setText(code);
+                workspaceBrowser.showIn(codeBody, codeScroll, codeTitle, codeCopy);
+                codeCopy.setOnClickListener(v -> {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(ClipData.newPlainText("workspace", workspaceBrowser.listText()));
+                    status("Workspace list copied");
+                });
+            } else {
+                if (workspaceBrowser != null) workspaceBrowser.hide();
+                if (codeScroll != null) codeScroll.setVisibility(View.VISIBLE);
+                codeCopy.setText("Copy");
+                codeCopy.setOnClickListener(v -> {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(ClipData.newPlainText("code", codeText.getText()));
+                    status("Code copied");
+                });
+                codeText.setText(code);
+            }
             codePanel.setVisibility(View.VISIBLE);
         });
     }
