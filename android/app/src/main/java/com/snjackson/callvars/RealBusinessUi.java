@@ -140,6 +140,56 @@ final class RealBusinessUi {
                         {ConnectionAutoFetch.SF_CONSUMER_SECRET, "Consumer Secret", "1"}
                 });
 
+        LinearLayout scanBanner = cardBox();
+        scanBanner.addView(Ui.label(a, "\uD83C\uDFE6 Payment & Bank Accounts \u2014 pick a photo or screenshot of your payment QR code and CallVars reads it, saves it, and tests it live.", 13, 0xFF111111));
+        android.widget.Button scanAll = Ui.pill(a, "\uD83D\uDCF7 Scan Payment QR Pic to Auto-Connect", 0xFF7C3AED, v -> pickQrImage(""));
+        styleBtn(scanAll);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 52));
+        sp.setMargins(0, Ui.dp(a, 8), 0, 0);
+        scanBanner.addView(scanAll, sp);
+        root.addView(scanBanner, cardParams());
+
+        addPaymentCard(root, "Square Payments & POS", "square", biz.isSquareConnected(),
+                "Real Square locations & payments via Square API. QR uses your Square Payment Link URL.",
+                new String[][]{
+                        {RealBusinessConnectors.K_SQUARE_TOKEN, "Square Access Token", "1"},
+                        {RealBusinessConnectors.K_SQUARE_LOCATION, "Location ID (optional, auto-detected)", "0"},
+                        {RealBusinessConnectors.K_SQUARE_ENV, "Environment (production / sandbox)", "0"},
+                        {RealBusinessConnectors.K_SQUARE_PAY_URL, "Square Payment Link URL (for QR)", "0"}
+                });
+
+        addPaymentCard(root, "PayPal Business & Payouts", "paypal", biz.isPaypalConnected(),
+                "Real PayPal REST API login with Client ID & Secret, plus PayPal.Me QR payment link.",
+                new String[][]{
+                        {RealBusinessConnectors.K_PAYPAL_CLIENT_ID, "PayPal Client ID", "0"},
+                        {RealBusinessConnectors.K_PAYPAL_SECRET, "PayPal Client Secret", "1"},
+                        {RealBusinessConnectors.K_PAYPAL_ENV, "Environment (live / sandbox)", "0"},
+                        {RealBusinessConnectors.K_PAYPAL_ME, "PayPal.Me handle or link (for QR)", "0"}
+                });
+
+        addPaymentCard(root, "Cash App", "cashapp", biz.isCashAppConnected(),
+                "Receive payments via your verified $Cashtag QR link (and Square Cash App Pay when Square is connected).",
+                new String[][]{
+                        {RealBusinessConnectors.K_CASHAPP_TAG, "$Cashtag (e.g. $YourTag)", "0"},
+                        {RealBusinessConnectors.K_CASHAPP_NOTE, "Optional note / business name", "0"}
+                });
+
+        addPaymentCard(root, "Venmo", "venmo", biz.isVenmoConnected(),
+                "Receive payments via your verified Venmo @handle QR link (and PayPal Venmo checkout when PayPal is connected).",
+                new String[][]{
+                        {RealBusinessConnectors.K_VENMO_HANDLE, "Venmo @handle", "0"},
+                        {RealBusinessConnectors.K_VENMO_NOTE, "Optional note", "0"}
+                });
+
+        addPaymentCard(root, "Chime Banking", "chime", biz.isChimeConnected(),
+                "Chime has no public personal-bank API - connect Chime live balances via Plaid, save your encrypted Chime routing/payout details, or share your $ChimeSign QR link.",
+                new String[][]{
+                        {RealBusinessConnectors.K_CHIME_TAG, "$ChimeSign or Chime pay link", "0"},
+                        {RealBusinessConnectors.K_CHIME_ROUTING, "Routing number (9 digits)", "0"},
+                        {RealBusinessConnectors.K_CHIME_LAST4, "Account last 4", "0"},
+                        {RealBusinessConnectors.K_CHIME_ACCOUNT, "Full account number (optional, encrypted)", "1"}
+                });
+
         addConnCard(root, "Custom Multipart Upload Endpoint", "upload", biz.isCustomUploadConnected(),
                 "Upload any file via real multipart/form-data POST to your own server.",
                 new String[][]{
@@ -205,6 +255,103 @@ final class RealBusinessUi {
                 Ui.pill(a, "\uD83E\uDD16 Auto-Fetch Keys", 0xFF5856D6, v -> launchAutoFetch(id)),
                 Ui.pill(a, "\u2705 Test Live Connection", 0xFF34C759, v -> runLiveAction("Test " + title, () -> biz.testConnection(id)))));
         root.addView(card, cardParams());
+    }
+
+    private void addPaymentCard(LinearLayout root, String title, String id, boolean connected, String desc, String[][] fields) {
+        LinearLayout card = cardBox();
+        LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView tv = Ui.label(a, title, 14, 0xFF111111);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(badge(connected ? "CONNECTED" : "NOT CONNECTED", connected ? 0xFF34C759 : 0xFFF59E0B));
+        card.addView(row);
+        TextView d = Ui.label(a, desc, 12, 0xFF555555);
+        d.setPadding(0, Ui.dp(a, 3), 0, Ui.dp(a, 8));
+        card.addView(d);
+        LinearLayout buttons = stackedButtons(
+                Ui.pill(a, "Configure Keys", 0xFF2D7FF9, v -> openCredsDialog(title, id, fields)),
+                Ui.pill(a, "\uD83E\uDD16 Auto-Fetch Keys", 0xFF5856D6, v -> launchAutoFetch(id)),
+                Ui.pill(a, "\u2705 Test Live Connection", 0xFF34C759, v -> runLiveAction("Test " + title, () -> biz.testConnection(id))));
+        android.widget.Button qrBtn = Ui.pill(a, "\uD83D\uDCF1 Show Payment QR", 0xFF111827, v -> PaymentQrDialog.show(a, biz, id, title));
+        styleBtn(qrBtn);
+        LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(-1, Ui.dp(a, 48));
+        qp.setMargins(0, Ui.dp(a, 8), 0, 0);
+        buttons.addView(qrBtn, qp);
+        android.widget.Button upBtn = Ui.pill(a, "\uD83D\uDCF7 Upload QR Pic", 0xFF7C3AED, v -> pickQrImage(id));
+        styleBtn(upBtn);
+        buttons.addView(upBtn, new LinearLayout.LayoutParams(qp));
+        card.addView(buttons);
+        root.addView(card, cardParams());
+    }
+
+    static final int REQ_PAYMENT_QR = 4981;
+    private String pendingQrHint = "";
+
+    void pickQrImage(String hint) {
+        pendingQrHint = hint == null ? "" : hint;
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("image/*");
+            a.startActivityForResult(i, REQ_PAYMENT_QR);
+        } catch (Exception e) {
+            try {
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.setType("image/*");
+                a.startActivityForResult(Intent.createChooser(i, "Pick QR picture"), REQ_PAYMENT_QR);
+            } catch (Exception e2) {
+                Toast.makeText(a, "No image picker available on this phone.", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    /** Called from Features.onActivityResult. Returns true if this was the payment QR picker. */
+    boolean onActivityResult(int request, int result, Intent data) {
+        if (request != REQ_PAYMENT_QR) return false;
+        if (result != Activity.RESULT_OK || data == null || data.getData() == null) return true;
+        final Uri uri = data.getData();
+        final String hint = pendingQrHint;
+        Toast.makeText(a, "Reading QR code from picture\u2026", Toast.LENGTH_SHORT).show();
+        io.execute(() -> {
+            String decoded;
+            android.graphics.Bitmap bmp;
+            try {
+                bmp = PaymentQrScanner.load(a, uri);
+                decoded = PaymentQrScanner.decode(bmp);
+            } catch (Exception e) {
+                bmp = null;
+                decoded = null;
+            }
+            if (decoded == null) {
+                a.runOnUiThread(() -> new AlertDialog.Builder(a).setTitle("\uD83D\uDCF7 Payment QR")
+                        .setMessage("No QR code could be read from that picture. Try a clearer photo or a screenshot of the QR code.")
+                        .setPositiveButton("OK", null).show());
+                return;
+            }
+            PaymentQrParser.Parsed parsed = PaymentQrParser.parse(decoded, hint);
+            String provider = biz.savePaymentQr(parsed);
+            if (provider.isEmpty()) {
+                final String d = decoded;
+                a.runOnUiThread(() -> new AlertDialog.Builder(a).setTitle("\uD83D\uDCF7 Payment QR")
+                        .setMessage("Read the QR code, but it isn't a Cash App, Venmo, PayPal, Chime or Square payment link:\n\n" + d
+                                + "\n\nTo save it anyway, tap \uD83D\uDCF7 Upload QR Pic on the specific card it belongs to.")
+                        .setPositiveButton("OK", null).show());
+                return;
+            }
+            if (bmp != null) PaymentQrScanner.saveImage(a, bmp, provider);
+            String test = biz.testConnection(provider).formatted();
+            String msg = "\u2705 " + PaymentQrParser.providerName(provider) + " payment QR saved from your picture.\n"
+                    + (parsed.url.isEmpty() ? "" : parsed.url + "\n") + "\n" + test;
+            a.runOnUiThread(() -> {
+                onRefresh.run();
+                try { SpokenGuide.say(a, PaymentQrParser.providerName(provider) + " payment QR saved. " + test); } catch (Throwable ignored) { }
+                new AlertDialog.Builder(a).setTitle("\uD83D\uDCF7 " + PaymentQrParser.providerName(provider) + " Connected")
+                        .setMessage(msg).setPositiveButton("OK", null).show();
+            });
+        });
+        return true;
     }
 
     private void launchAutoFetch(String cardId) {

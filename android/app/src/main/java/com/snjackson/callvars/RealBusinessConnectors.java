@@ -67,6 +67,27 @@ final class RealBusinessConnectors {
     static final String K_VAPI_ASSISTANT_ID = "biz_vapi_assistant_id";
     static final String K_VAPI_PHONE_ID = "biz_vapi_phone_number_id";
     static final String K_GITHUB_TOKEN = Secrets.GITHUB_TOKEN; // "github_token"
+    // v4.9.8 payment rails
+    static final String K_SQUARE_TOKEN = "biz_square_access_token";
+    static final String K_SQUARE_LOCATION = "biz_square_location_id";
+    static final String K_SQUARE_ENV = "biz_square_env";
+    static final String K_SQUARE_PAY_URL = "biz_square_pay_url";
+    static final String K_PAYPAL_CLIENT_ID = "biz_paypal_client_id";
+    static final String K_PAYPAL_SECRET = "biz_paypal_client_secret";
+    static final String K_PAYPAL_ENV = "biz_paypal_env";
+    static final String K_PAYPAL_ME = "biz_paypal_me_handle";
+    static final String K_CASHAPP_TAG = "biz_cashapp_cashtag";
+    static final String K_CASHAPP_NOTE = "biz_cashapp_note";
+    static final String K_VENMO_HANDLE = "biz_venmo_handle";
+    static final String K_VENMO_NOTE = "biz_venmo_note";
+    static final String K_CHIME_TAG = "biz_chime_pay_tag";
+    static final String K_CHIME_ROUTING = "biz_chime_routing";
+    static final String K_CHIME_LAST4 = "biz_chime_account_last4";
+    static final String K_CHIME_ACCOUNT = "biz_chime_account";
+    static final String K_CASHAPP_QR_URL = "biz_cashapp_qr_url";
+    static final String K_VENMO_QR_URL = "biz_venmo_qr_url";
+    static final String K_PAYPAL_QR_URL = "biz_paypal_qr_url";
+    static final String K_CHIME_QR_URL = "biz_chime_qr_url";
 
     /** Credential store abstraction (SecureStore on Android, Map in unit tests). */
     interface Creds {
@@ -1324,11 +1345,253 @@ final class RealBusinessConnectors {
             }
             case "salesforce":
                 return salesforceTest();
+            case "square": return squareTest();
+            case "paypal": return paypalTest();
+            case "cashapp": return cashAppTest();
+            case "venmo": return venmoTest();
+            case "chime": return chimeTest();
             case "gmail":
             case "imap":
                 return new Result(false, true, 0, 0, "Gmail / IMAP Email", "Use Test Live Connection on the Gmail / IMAP Email card.", "");
             default:
                 return new Result(false, false, 0, 0, id, "Unknown connector: " + id, "");
+        }
+    }
+
+    // ---------- Payment rails (v4.9.8) ----------
+
+    boolean isSquareConnected() { return !creds.get(K_SQUARE_TOKEN).isEmpty() || !creds.get(K_SQUARE_PAY_URL).isEmpty(); }
+    boolean isPaypalConnected() { return (!creds.get(K_PAYPAL_CLIENT_ID).isEmpty() && !creds.get(K_PAYPAL_SECRET).isEmpty()) || !creds.get(K_PAYPAL_ME).isEmpty() || !creds.get(K_PAYPAL_QR_URL).isEmpty(); }
+    boolean isCashAppConnected() { return !PaymentLinks.cashTag(creds.get(K_CASHAPP_TAG)).isEmpty() || !creds.get(K_CASHAPP_QR_URL).isEmpty(); }
+    boolean isVenmoConnected() { return !PaymentLinks.venmoHandle(creds.get(K_VENMO_HANDLE)).isEmpty() || !creds.get(K_VENMO_QR_URL).isEmpty(); }
+    boolean isChimeConnected() {
+        return !creds.get(K_CHIME_QR_URL).isEmpty() || !creds.get(K_CHIME_TAG).isEmpty() || !creds.get(K_CHIME_ROUTING).isEmpty()
+                || !creds.get(K_CHIME_LAST4).isEmpty() || !creds.get(K_CHIME_ACCOUNT).isEmpty();
+    }
+
+    private boolean squareSandbox() { return "sandbox".equalsIgnoreCase(creds.get(K_SQUARE_ENV).trim()); }
+    private boolean paypalSandbox() { return "sandbox".equalsIgnoreCase(creds.get(K_PAYPAL_ENV).trim()); }
+
+    private static String squareErrorDetail(String body) {
+        try {
+            JSONArray errs = new JSONObject(body).optJSONArray("errors");
+            if (errs != null && errs.length() > 0) {
+                JSONObject e = errs.getJSONObject(0);
+                String d = e.optString("detail", "");
+                return (e.optString("code", "") + (d.isEmpty() ? "" : ": " + d)).trim();
+            }
+        } catch (Exception ignored) { }
+        return clip(body, 200);
+    }
+
+    Result squareTest() {
+        if (creds.get(K_SQUARE_TOKEN).isEmpty() && !creds.get(K_SQUARE_PAY_URL).isEmpty()) {
+            String link = PaymentLinks.squarePayUrl(creds.get(K_SQUARE_PAY_URL));
+            try {
+                HttpRes r = http("GET", link, null, null, null);
+                boolean ok = r.code >= 200 && r.code < 400;
+                return new Result(ok, true, r.code, r.ms, "Square Payments",
+                        (ok ? "Square payment link verified live: " : "Square payment link check failed: ") + link + " (HTTP " + r.code + "). "
+                                + "Add a Square Access Token for full Square API access.", "");
+            } catch (Exception e) {
+                return new Result(false, true, 0, 0, "Square Payments", "Could not reach " + link + ": " + e.getClass().getSimpleName(), "");
+            }
+        }
+        if (!isSquareConnected()) return Result.notConnected("Square Payments", "SQUARE_ACCESS_TOKEN");
+        String base = squareSandbox() ? "https://connect.squareupsandbox.com" : "https://connect.squareup.com";
+        try {
+            Map<String, String> h = new LinkedHashMap<>();
+            h.put("Authorization", "Bearer " + creds.get(K_SQUARE_TOKEN));
+            h.put("Square-Version", "2024-10-17");
+            h.put("Accept", "application/json");
+            HttpRes r = http("GET", base + "/v2/locations", null, null, h);
+            String env = squareSandbox() ? "Sandbox" : "Production";
+            if (!r.ok) return new Result(false, true, r.code, r.ms, "Square Payments",
+                    "Square " + env + " rejected the token (HTTP " + r.code + "): " + squareErrorDetail(r.body)
+                            + ". Check the Access Token and that Environment matches (production / sandbox).", "");
+            JSONArray locs = new JSONObject(r.body).optJSONArray("locations");
+            if (locs == null || locs.length() == 0) return new Result(true, true, r.code, r.ms, "Square Payments",
+                    "Square " + env + " token verified live (HTTP " + r.code + "), but the account has no locations yet.", "");
+            JSONObject chosen = null;
+            for (int i = 0; i < locs.length(); i++) {
+                JSONObject l = locs.getJSONObject(i);
+                if ("ACTIVE".equalsIgnoreCase(l.optString("status", "ACTIVE"))) { chosen = l; break; }
+            }
+            if (chosen == null) chosen = locs.getJSONObject(0);
+            String id = chosen.optString("id", ""), name = chosen.optString("name", "");
+            String extra = "";
+            if (creds.get(K_SQUARE_LOCATION).isEmpty() && !id.isEmpty()) {
+                creds.put(K_SQUARE_LOCATION, id);
+                extra = " Saved Location ID automatically.";
+            }
+            return new Result(true, true, r.code, r.ms, "Square Payments",
+                    "Square " + env + " live connection verified (HTTP " + r.code + ")! " + locs.length() + " location(s). First active: "
+                            + name + " (" + id + ")." + extra, "");
+        } catch (Exception e) {
+            return new Result(false, true, 0, 0, "Square Payments", "Could not reach Square: " + e.getClass().getSimpleName(), "");
+        }
+    }
+
+    Result paypalTest() {
+        String cid = creds.get(K_PAYPAL_CLIENT_ID), sec = creds.get(K_PAYPAL_SECRET);
+        String me = PaymentLinks.paypalMeUrl(creds.get(K_PAYPAL_ME), "");
+        if (me.isEmpty()) me = creds.get(K_PAYPAL_QR_URL);
+        if (cid.isEmpty() || sec.isEmpty()) {
+            if (!me.isEmpty()) {
+                try {
+                    HttpRes r = http("GET", me, null, null, null);
+                    boolean ok = r.code >= 200 && r.code < 400;
+                    return new Result(ok, true, r.code, r.ms, "PayPal",
+                            (ok ? "PayPal.Me link verified live: " : "PayPal.Me link check failed: ") + me + " (HTTP " + r.code + "). "
+                                    + "PayPal API Client ID and Secret are optional and only needed for full REST API / payouts.", "");
+                } catch (Exception e) {
+                    return new Result(false, true, 0, 0, "PayPal", "Could not reach " + me + ": " + e.getClass().getSimpleName(), "");
+                }
+            }
+            return Result.notConnected("PayPal", "PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET (or PAYPAL_ME_HANDLE)");
+        }
+        String base = paypalSandbox() ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com";
+        String env = paypalSandbox() ? "Sandbox" : "Live";
+        try {
+            Map<String, String> h = new LinkedHashMap<>();
+            String basic = Base64.getEncoder().encodeToString((cid + ":" + sec).getBytes(StandardCharsets.UTF_8));
+            h.put("Authorization", "Basic " + basic);
+            h.put("Accept", "application/json");
+            HttpRes r = http("POST", base + "/v1/oauth2/token", "application/x-www-form-urlencoded",
+                    "grant_type=client_credentials".getBytes(StandardCharsets.UTF_8), h);
+            if (!r.ok) {
+                String err = "", desc = "";
+                try { JSONObject o = new JSONObject(r.body); err = o.optString("error", ""); desc = o.optString("error_description", ""); } catch (Exception ignored) { }
+                return new Result(false, true, r.code, r.ms, "PayPal", "PayPal " + env + " rejected the credentials (HTTP " + r.code + ")"
+                        + (err.isEmpty() ? "" : ": " + err) + (desc.isEmpty() ? "" : " - " + desc)
+                        + ". Check Client ID / Secret and that Environment matches (live / sandbox).", "");
+            }
+            JSONObject o = new JSONObject(r.body);
+            if (o.optString("access_token", "").isEmpty()) return new Result(false, true, r.code, r.ms, "PayPal", "PayPal returned HTTP " + r.code + " but no access token.", "");
+            String scope = o.optString("scope", "");
+            int scopes = scope.isEmpty() ? 0 : scope.split("\\s+").length;
+            return new Result(true, true, r.code, r.ms, "PayPal", "PayPal " + env + " live connection verified (HTTP " + r.code + ")! App "
+                    + o.optString("app_id", "") + " with " + scopes + " API scope(s)."
+                    + (me.isEmpty() ? "" : " PayPal.Me link: " + me), "");
+        } catch (Exception e) {
+            return new Result(false, true, 0, 0, "PayPal", "Could not reach PayPal: " + e.getClass().getSimpleName(), "");
+        }
+    }
+
+    Result cashAppTest() {
+        String url = PaymentLinks.cashAppUrl(creds.get(K_CASHAPP_TAG), "");
+        if (url.isEmpty()) url = creds.get(K_CASHAPP_QR_URL);
+        if (url.isEmpty()) return Result.notConnected("Cash App", "CASHAPP_CASHTAG");
+        try {
+            HttpRes r = http("GET", url, null, null, null);
+            boolean ok = r.code >= 200 && r.code < 400;
+            return new Result(ok, true, r.code, r.ms, "Cash App",
+                    (ok ? "Cash App $Cashtag link verified live: " : "Cash App link check failed: ") + url + " (HTTP " + r.code + ")."
+                            + (isSquareConnected() ? " Square is connected, so Square Cash App Pay checkout is available too." : ""), "");
+        } catch (Exception e) {
+            return new Result(false, true, 0, 0, "Cash App", "Could not reach " + url + ": " + e.getClass().getSimpleName(), "");
+        }
+    }
+
+    Result venmoTest() {
+        String url = PaymentLinks.venmoUrl(creds.get(K_VENMO_HANDLE), "", "");
+        if (url.isEmpty()) url = creds.get(K_VENMO_QR_URL);
+        if (url.isEmpty()) return Result.notConnected("Venmo", "VENMO_HANDLE");
+        try {
+            HttpRes r = http("GET", url, null, null, null);
+            boolean ok = r.code >= 200 && r.code < 400;
+            return new Result(ok, true, r.code, r.ms, "Venmo",
+                    (ok ? "Venmo profile link verified live: " : "Venmo link check failed: ") + url + " (HTTP " + r.code + ")."
+                            + (isPaypalConnected() ? " PayPal is connected, so PayPal Venmo checkout is available too." : ""), "");
+        } catch (Exception e) {
+            return new Result(false, true, 0, 0, "Venmo", "Could not reach " + url + ": " + e.getClass().getSimpleName(), "");
+        }
+    }
+
+    Result chimeTest() {
+        if (!isChimeConnected()) return Result.notConnected("Chime Banking", "CHIME_PAY_TAG, CHIME_ROUTING or CHIME_ACCOUNT");
+        StringBuilder sb = new StringBuilder();
+        boolean ok = true;
+        int code = 0;
+        long ms = 0;
+        String routing = creds.get(K_CHIME_ROUTING).replaceAll("[^0-9]", "");
+        if (!routing.isEmpty()) {
+            boolean valid = PaymentLinks.validAbaRouting(routing);
+            ok &= valid;
+            String bank = "031101279".equals(routing) ? " (The Bancorp Bank)" : "103100195".equals(routing) ? " (Stride Bank)" : "";
+            sb.append(valid ? "Routing number " + routing + " passes the ABA checksum" + bank + ". "
+                    : "Routing number " + routing + " fails the ABA checksum; re-check the 9 digits. ");
+        }
+        String acct = !creds.get(K_CHIME_ACCOUNT).isEmpty() ? creds.get(K_CHIME_ACCOUNT) : creds.get(K_CHIME_LAST4);
+        if (!acct.isEmpty()) sb.append("Account saved encrypted, ending ").append(PaymentLinks.maskLast4(acct)).append(". ");
+        String link = PaymentLinks.chimeUrl(creds.get(K_CHIME_TAG));
+        if (link.isEmpty()) link = creds.get(K_CHIME_QR_URL);
+        if (!link.isEmpty()) {
+            try {
+                HttpRes r = http("GET", link, null, null, null);
+                code = r.code; ms = r.ms;
+                boolean lok = r.code >= 200 && r.code < 400;
+                ok &= lok;
+                sb.append(lok ? "Chime pay link verified live: " : "Chime pay link check failed: ").append(link).append(" (HTTP ").append(r.code).append("). ");
+            } catch (Exception e) {
+                ok = false;
+                sb.append("Could not reach ").append(link).append(". ");
+            }
+        }
+        sb.append(isPlaidConnected() ? "Plaid is connected, so live Chime balances can sync through Plaid."
+                : "Chime has no public personal-bank API; connect Plaid for live Chime balances.");
+        return new Result(ok, true, code, ms, "Chime Banking", sb.toString().trim(), "");
+    }
+
+    /** Saves a payment QR payload parsed from an uploaded picture. Returns the provider saved, or "" if unknown. */
+    String savePaymentQr(PaymentQrParser.Parsed p) {
+        if (p == null || !p.known()) return "";
+        String v = p.value == null ? "" : p.value;
+        String u = p.url == null ? "" : p.url;
+        switch (p.provider) {
+            case "cashapp":
+                if (!v.isEmpty()) creds.put(K_CASHAPP_TAG, v);
+                if (!u.isEmpty()) creds.put(K_CASHAPP_QR_URL, u);
+                break;
+            case "venmo":
+                if (!v.isEmpty()) creds.put(K_VENMO_HANDLE, v);
+                if (!u.isEmpty()) creds.put(K_VENMO_QR_URL, u);
+                break;
+            case "paypal":
+                if (!v.isEmpty()) creds.put(K_PAYPAL_ME, v);
+                if (!u.isEmpty()) creds.put(K_PAYPAL_QR_URL, u);
+                break;
+            case "chime":
+                if (!v.isEmpty()) creds.put(K_CHIME_TAG, v);
+                if (!u.isEmpty()) creds.put(K_CHIME_QR_URL, u);
+                break;
+            case "square":
+                if (!u.isEmpty()) creds.put(K_SQUARE_PAY_URL, u);
+                break;
+            default:
+                return "";
+        }
+        return p.provider;
+    }
+
+    /** Base payment/QR link for a payment card (no amount). Empty if not configured. */
+    String paymentLinkFor(String id) {
+        switch (id == null ? "" : id) {
+            case "square": return PaymentLinks.squarePayUrl(creds.get(K_SQUARE_PAY_URL));
+            case "paypal": { String u = PaymentLinks.paypalMeUrl(creds.get(K_PAYPAL_ME), ""); return u.isEmpty() ? creds.get(K_PAYPAL_QR_URL) : u; }
+            case "cashapp": { String u = PaymentLinks.cashAppUrl(creds.get(K_CASHAPP_TAG), ""); return u.isEmpty() ? creds.get(K_CASHAPP_QR_URL) : u; }
+            case "venmo": { String u = PaymentLinks.venmoUrl(creds.get(K_VENMO_HANDLE), "", creds.get(K_VENMO_NOTE)); return u.isEmpty() ? creds.get(K_VENMO_QR_URL) : u; }
+            case "chime": { String u = PaymentLinks.chimeUrl(creds.get(K_CHIME_TAG)); return u.isEmpty() ? creds.get(K_CHIME_QR_URL) : u; }
+            default: return "";
+        }
+    }
+
+    String paymentLinkFor(String id, String amount) {
+        switch (id == null ? "" : id) {
+            case "paypal": return PaymentLinks.paypalMeUrl(creds.get(K_PAYPAL_ME), amount);
+            case "cashapp": return PaymentLinks.cashAppUrl(creds.get(K_CASHAPP_TAG), amount);
+            case "venmo": return PaymentLinks.venmoUrl(creds.get(K_VENMO_HANDLE), amount, creds.get(K_VENMO_NOTE));
+            default: return paymentLinkFor(id);
         }
     }
 

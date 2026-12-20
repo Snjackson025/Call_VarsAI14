@@ -66,6 +66,16 @@ final class ConnectionAutoFetch {
                     "mail_pass", "mail_host"),
             new ProviderFetchSpec("salesforce", "Salesforce CRM", "https://login.salesforce.com/",
                     SF_DOMAIN, SF_CONSUMER_KEY, SF_CONSUMER_SECRET),
+            new ProviderFetchSpec("square", "Square Payments & POS", "https://developer.squareup.com/apps",
+                    RealBusinessConnectors.K_SQUARE_TOKEN, RealBusinessConnectors.K_SQUARE_LOCATION),
+            new ProviderFetchSpec("paypal", "PayPal", "https://developer.paypal.com/dashboard/applications/live",
+                    RealBusinessConnectors.K_PAYPAL_CLIENT_ID, RealBusinessConnectors.K_PAYPAL_SECRET, RealBusinessConnectors.K_PAYPAL_ME),
+            new ProviderFetchSpec("cashapp", "Cash App", "https://cash.app/",
+                    RealBusinessConnectors.K_CASHAPP_TAG),
+            new ProviderFetchSpec("venmo", "Venmo", "https://account.venmo.com/",
+                    RealBusinessConnectors.K_VENMO_HANDLE),
+            new ProviderFetchSpec("chime", "Chime", "https://app.chime.com/",
+                    RealBusinessConnectors.K_CHIME_TAG),
             new ProviderFetchSpec("webhook", "Custom Webhook / HTTP Flow", "https://zapier.com/app/zaps",
                     RealBusinessConnectors.K_WEBHOOK_URL)
     ));
@@ -88,6 +98,11 @@ final class ConnectionAutoFetch {
         if (q.contains("cloudinary")) return find("cloudinary");
         if (q.contains("gmail") || q.contains("imap") || q.contains("app_password")) return find("gmail");
         if (q.contains("salesforce")) return find("salesforce");
+        if (q.contains("square")) return find("square");
+        if (q.contains("paypal")) return find("paypal");
+        if (q.contains("cash")) return find("cashapp");
+        if (q.contains("venmo")) return find("venmo");
+        if (q.contains("chime")) return find("chime");
         if (q.contains("webhook") || q.contains("zapier") || q.contains("make") || q.contains("n8n") || q.contains("upload")) return find("webhook");
         return null;
     }
@@ -114,6 +129,11 @@ final class ConnectionAutoFetch {
         if (host.endsWith("cloudinary.com")) return "cloudinary";
         if (host.equals("myaccount.google.com") && path.contains("apppasswords")) return "gmail";
         if (host.endsWith("salesforce.com") || host.endsWith("force.com")) return "salesforce";
+        if (host.endsWith("squareup.com") || host.endsWith("square.link") || host.endsWith("square.site")) return "square";
+        if (host.endsWith("paypal.com") || host.endsWith("paypal.me")) return "paypal";
+        if (host.endsWith("cash.app")) return "cashapp";
+        if (host.endsWith("venmo.com")) return "venmo";
+        if (host.endsWith("chime.com")) return "chime";
         return fallback;
     }
 
@@ -248,6 +268,41 @@ final class ConnectionAutoFetch {
                     out.put("mail_pass", Tools.cleanMailPassword(grouped));
                     out.put("mail_host", "gmail.com");
                 }
+                break;
+            }
+            case "square": {
+                String tok = first(text, "\\b(EAAA[A-Za-z0-9_-]{20,})\\b", 1);
+                if (tok != null) out.put(RealBusinessConnectors.K_SQUARE_TOKEN, tok);
+                String loc = first(text, "\\b(L[A-Z0-9]{10,14})\\b", 1);
+                if (loc != null) out.put(RealBusinessConnectors.K_SQUARE_LOCATION, loc);
+                String pay = first(text, "(https://(?:square\\.link|checkout\\.square\\.site)/[^\\s<>]+)", 1);
+                if (pay != null) out.put(RealBusinessConnectors.K_SQUARE_PAY_URL, pay);
+                break;
+            }
+            case "paypal": {
+                String cid = first(text, "(?i)client\\s*id[^A-Za-z0-9]{0,20}([A-Za-z0-9_-]{40,120})", 1);
+                if (cid != null) out.put(RealBusinessConnectors.K_PAYPAL_CLIENT_ID, cid);
+                String sec = first(text, "(?i)secret[^A-Za-z0-9]{0,20}([A-Za-z0-9_-]{40,120})", 1);
+                if (sec != null && !sec.equals(cid)) out.put(RealBusinessConnectors.K_PAYPAL_SECRET, sec);
+                String me = first(text, "(?i)paypal\\.me/([A-Za-z0-9_.-]{2,40})", 1);
+                if (me != null) out.put(RealBusinessConnectors.K_PAYPAL_ME, me);
+                break;
+            }
+            case "cashapp": {
+                String tag = first(text, "cash\\.app/\\$([A-Za-z0-9_]{1,20})", 1);
+                if (tag == null) tag = first(text, "\\$([A-Za-z][A-Za-z0-9_]{1,19})\\b", 1);
+                if (tag != null) out.put(RealBusinessConnectors.K_CASHAPP_TAG, tag);
+                break;
+            }
+            case "venmo": {
+                String h = first(text, "venmo\\.com/u/([A-Za-z0-9_-]{2,40})", 1);
+                if (h == null) h = first(text, "@([A-Za-z][A-Za-z0-9_-]{2,30})\\b", 1);
+                if (h != null) out.put(RealBusinessConnectors.K_VENMO_HANDLE, h);
+                break;
+            }
+            case "chime": {
+                String tag = first(text, "(?:chime\\.com/pay/)?\\$([A-Za-z][A-Za-z0-9_-]{1,30})", 1);
+                if (tag != null) out.put(RealBusinessConnectors.K_CHIME_TAG, "$" + tag);
                 break;
             }
             case "salesforce": {

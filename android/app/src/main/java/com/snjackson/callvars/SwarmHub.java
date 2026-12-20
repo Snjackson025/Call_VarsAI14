@@ -49,6 +49,7 @@ final class SwarmHub {
     private final RealBusinessConnectors biz;
     RealBusinessConnectors biz() { return biz; }
     private final RealBusinessUi bizUi;
+    boolean onPaymentQrResult(int request, int result, android.content.Intent data) { return bizUi.onActivityResult(request, result, data); }
     ActionApproval approval;
     Runnable hubspotSetupLauncher;
     ApiHub apiHub;

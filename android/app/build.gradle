@@ -32,8 +32,8 @@ android {
         manifestPlaceholders = [appLabel: callvars214 ? 'CallVarsAI214' : 'Call_Vars AI14']
         minSdk 26
         targetSdk 36
-        versionCode 38
-        versionName '4.9.7'
+        versionCode 39
+        versionName '4.9.8'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }
@@ -61,6 +61,7 @@ dependencies {
     implementation 'com.sun.mail:android-activation:1.6.7'
     // 3.6
     implementation 'com.google.android.play:app-update:2.1.0'          // self-upgrade through Google Play
+    implementation 'com.google.zxing:core:3.5.3'
     implementation 'androidx.core:core:1.13.1'                          // FileProvider for sharing backups and media
     implementation 'androidx.security:security-crypto:1.1.0'           // encrypted SSH credentials and Replicate token
     implementation 'com.github.mwiede:jsch:0.2.26'                      // SSH to the user's own machines

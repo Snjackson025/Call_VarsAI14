@@ -332,6 +332,7 @@ final class Features {
                 || social.onResult(request, result, data)
                 || fixIt.onResult(request, result, data) || offline.onResult(request, result, data)
                 || glasses.onResult(request, result, data)
+                || swarm.onPaymentQrResult(request, result, data)
                 || request == Updater.REQUEST;
     }
 
