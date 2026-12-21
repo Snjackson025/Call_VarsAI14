@@ -158,6 +158,7 @@ final class KeyInventoryUi {
                 });
             }).start();
         }));
+        if ("elevenlabs".equals(r.e.id)) card.addView(big(a, "\uD83D\uDD11 Enter / Replace ElevenLabs Key", 0xFF15803D, v -> ElevenKeyUi.dialog(a, rerender)));
         card.addView(big(a, "\u270F\uFE0F Label / Renew Date", 0xFF2D7FF9, v -> labelDialog(a, r, rerender)));
         if (!r.e.renewUrl.isEmpty()) card.addView(big(a, r.configured ? "\uD83D\uDD27 Open Setup / Renew" : "\uD83D\uDD27 Open Setup", 0xFF5856D6, v -> {
             try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(r.e.renewUrl))); }
