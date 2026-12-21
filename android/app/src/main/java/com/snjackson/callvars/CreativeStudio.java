@@ -614,6 +614,7 @@ final class CreativeStudio {
         AlertDialog prog = new AlertDialog.Builder(a).setTitle("Assembling on the phone").setMessage("Starting\u2026")
                 .setNegativeButton("Cancel", (d, w) -> { if (running != null) running.cancel(); }).show();
         File tmp = new File(projectDir, "final-tmp.mp4");
+        VideoFix.ensureMusicBed(project, projectDir);   // v4.9.24: free ambient bed when no music was added
         running = StudioAssembler.assemble(a, project, tmp, pct -> prog.setMessage(pct + "% \u00B7 drawing VFX and encoding 720p H.264"), (f, err) -> {
             prog.dismiss();
             running = null;

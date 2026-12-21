@@ -413,8 +413,12 @@ final class CreateGallery {
 
     // ------------------------------------------------------------------ Generation pipeline
 
+    final java.util.concurrent.atomic.AtomicBoolean generating = new java.util.concurrent.atomic.AtomicBoolean(false);
+
     void generate(String vision, AnimationStyles.Style style, JSONObject character, VoiceoverEngine.Preset voice, Template t, JSONObject remake, TextView prog) {
+        if (!generating.compareAndSet(false, true)) { say("A video is already being made. Please wait for it to finish."); return; }
         bg.execute(() -> {
+          try {
             try {
                 if (vision.isEmpty() && remake == null && t == null) { say("Describe your video first."); return; }
                 say("Planning the shots\u2026");
@@ -462,6 +466,7 @@ final class CreateGallery {
                         .put("script", plan.optString("narration")).put("created", System.currentTimeMillis()).put("shots", shots)
                         .put("music", new JSONObject().put("prompt", "")).put("voiceover_files", voFiles)
                         .put("style", style == null ? "" : style.id).put("voice_engine", engineUsed);
+                VideoFix.ensureMusicBed(project, dir);
                 try (FileOutputStream o = new FileOutputStream(new File(dir, "project.json"))) { o.write(project.toString(2).getBytes("UTF-8")); }
                 say("Assembling the video on the phone\u2026");
                 String eng = engineUsed;
@@ -475,6 +480,7 @@ final class CreateGallery {
                     });
                 });
             } catch (Exception e) { say("Couldn't make the video: " + e.getMessage()); }
+          } finally { generating.set(false); }
         });
     }
 
@@ -720,7 +726,9 @@ final class CreateGallery {
     }
 
     void produceFilm(final ScreenplayStudio.Script sc, final java.util.Map<String, ScreenplayStudio.Cast> cast, final AnimationStyles.Style style, final TextView prog) {
+        if (!generating.compareAndSet(false, true)) { prog.setText("A film is already being made. Please wait for it to finish."); return; }
         bg.execute(() -> {
+          try {
             try {
                 if (sc.scenes.isEmpty()) { a.runOnUiThread(() -> prog.setText("Nothing to film: paste a screenplay.")); return; }
                 String id = "movie-" + System.currentTimeMillis();
@@ -770,6 +778,7 @@ final class CreateGallery {
                 JSONObject project = new JSONObject().put("id", id).put("title", sc.title).put("aspect", "16:9").put("premise", sc.title)
                         .put("script", "").put("created", System.currentTimeMillis()).put("shots", shots).put("music", new JSONObject().put("prompt", ""))
                         .put("voiceover_files", vo);
+                VideoFix.ensureMusicBed(project, dir);
                 try (FileOutputStream o = new FileOutputStream(new File(dir, "project.json"))) { o.write(project.toString(2).getBytes("UTF-8")); }
                 StringBuilder eng = new StringBuilder();
                 for (java.util.Map.Entry<String, Integer> en : engines.entrySet()) eng.append(eng.length() > 0 ? ", " : "").append(en.getKey()).append(" \u00D7 ").append(en.getValue());
@@ -784,6 +793,7 @@ final class CreateGallery {
                     });
                 });
             } catch (Exception e) { a.runOnUiThread(() -> prog.setText("Couldn't make the film: " + e.getMessage())); }
+          } finally { generating.set(false); }
         });
     }
 }

@@ -666,7 +666,7 @@ final class AiClient {
     static String[] imageModels(String url) {
         String u = url == null ? "" : url.toLowerCase(java.util.Locale.ROOT);
         if (u.contains("x.ai")) return new String[]{"grok-2-image"};
-        return new String[]{"gpt-image-1", "dall-e-3", "dall-e-2"};
+        return VideoFix.imageModels(url);
     }
 
     static String dalleSize(String model, String size) {
@@ -699,6 +699,9 @@ final class AiClient {
                 boolean modelProblem = m.contains("does not exist") || m.contains("model_not_found") || m.contains("invalid_request_error")
                         || m.contains("not found") || m.contains("http 400") || m.contains("http 404");
                 if (!modelProblem) throw e;
+                // v4.9.24: a 4xx that is not "model unavailable" is about the request itself; do not spend another call.
+                int hc = VideoFix.httpCode(e.getMessage());
+                if (VideoFix.isClientError(hc) && !VideoFix.modelUnavailable(e.getMessage())) throw new Exception(VideoFix.explain("Image", hc, e.getMessage()));
             }
         }
         if (r == null) throw last != null ? last : new Exception("Image generation failed");

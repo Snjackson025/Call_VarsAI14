@@ -70,6 +70,8 @@ final class MediaGen {
     String video(String prompt) throws Exception {
         String err = notReady();
         if (err != null) return err;
+        String bad = VideoFix.preflightReplicate(token(), videoModel(), prompt);
+        if (bad != null) return bad;
         if (!Approvals.ask(a, "Make a video with Replicate?", "Model: " + videoModel() + "\nPrompt: " + prompt
                 + "\n\nThis uses your Replicate credits and can take a few minutes.", "Generate"))
             return "The user didn't approve it, so nothing was generated or charged.";
@@ -110,8 +112,14 @@ final class MediaGen {
     }
 
     private File makeVideo(String prompt) throws Exception {
-        JSONObject in = new JSONObject().put("prompt", prompt);
-        return download(run(videoModel(), in, 900), "video", ".mp4");
+        String bad = VideoFix.preflightReplicate(token(), videoModel(), prompt);
+        if (bad != null) throw new Exception(bad);
+        JSONObject in = VideoFix.replicateVideoInput(videoModel(), prompt, null);
+        File f = download(run(videoModel(), in, 900), "video", ".mp4");
+        String[] note = {""};
+        File withSound = VideoFix.addSoundIfSilent(a, f, note);   // v4.9.24: Replicate video models return silent MP4s
+        host.status(note[0]);
+        return withSound;
     }
 
     /** Runs a Replicate model and returns the first output URL. */
@@ -136,6 +144,9 @@ final class MediaGen {
             try {
                 pred = new JSONObject(http("POST", API + "/models/" + model + "/predictions", new JSONObject().put("input", input)));
             } catch (Exception e) {
+                // v4.9.24: never resend after a 4xx (bad request, key, credit) - only when the model needs a version id.
+                int hc = VideoFix.httpCode(e.getMessage());
+                if (VideoFix.isClientError(hc) && hc != 404) throw e;
                 // Community models need a version id.
                 JSONObject m = new JSONObject(http("GET", API + "/models/" + model, null));
                 JSONObject latest = m.optJSONObject("latest_version");
@@ -208,7 +219,7 @@ final class MediaGen {
             in.close();
         }
         String text = out.toString("UTF-8");
-        if (code >= 400) throw new Exception("Replicate HTTP " + code + ": " + Ui.clip(text, 200));
+        if (code >= 400) throw new Exception(VideoFix.explain("Replicate", code, text));
         return text;
     }
 

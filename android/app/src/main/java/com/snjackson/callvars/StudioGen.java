@@ -70,9 +70,10 @@ final class StudioGen {
 
     /** A video shot (text-to-video, or image-to-video from a picture URL when given). */
     File video(String prompt, String firstFrameUrl, File out) throws Exception {
+        String bad = VideoFix.preflightReplicate(SecureStore.replicateToken(a), media.videoModel(), prompt);
+        if (bad != null) throw new Exception(bad);
         if (!approve("a video shot", media.videoModel(), prompt, estimate("video", 6))) throw new Exception(notApproved());
-        JSONObject in = new JSONObject().put("prompt", prompt).put("prompt_optimizer", true);
-        if (firstFrameUrl != null && !firstFrameUrl.isEmpty()) in.put("first_frame_image", firstFrameUrl);
+        JSONObject in = VideoFix.replicateVideoInput(media.videoModel(), prompt, firstFrameUrl);
         return MediaGen.downloadTo(media.run(media.videoModel(), in, 900), out);
     }
 
