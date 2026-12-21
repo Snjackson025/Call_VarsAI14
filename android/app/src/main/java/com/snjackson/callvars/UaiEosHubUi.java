@@ -213,6 +213,7 @@ final class UaiEosHubUi {
         box.addView(inputRow("Custom domain (optional)", "example.com", domain), top());
         box.addView(inputRow("Workspace file or folder (HTML / ZIP / folder; empty = starter page)", "site/index.html", src), top());
         if (sourcePath != null) src[0].setText(sourcePath);
+        if (!pendingSlug.isEmpty()) { name[0].setText(pendingSlug); pendingSlug = ""; }
         ScrollView sv = new ScrollView(a); sv.addView(box);
         AlertDialog dlg = new AlertDialog.Builder(a).setTitle("Deploy free site to GitHub Pages").setView(sv)
                 .setPositiveButton("\uD83D\uDE80 Deploy", (d, w) -> {
@@ -350,6 +351,7 @@ final class UaiEosHubUi {
     }
 
     void switchboardTab() {
+        getDomainSection();
         header("Engine 003 \u00B7 Domain Switchboard", "Move a website between hosts without breaking email. Four separate layers:");
         final EditText[] dom = new EditText[1];
         body.addView(inputRow("Domain", "example.com", dom), top());
@@ -417,6 +419,111 @@ final class UaiEosHubUi {
             out.setText(sb.toString());
         }), top());
         body.addView(out, top());
+    }
+
+
+    String pendingSlug = "";
+    String pendingQuery = "";
+    String pendingWire = "";
+    LinearLayout domainResults;
+
+    void getDomainSection() {
+        header("\uD83C\uDF10 Get a Domain", "Check live if a name is free, use a free subdomain, or register at cost.");
+        final EditText[] q = new EditText[1];
+        body.addView(inputRow("Name or domain", "mybrand or mybrand.com", q), top());
+        if (!pendingQuery.isEmpty()) { q[0].setText(pendingQuery); pendingQuery = ""; }
+        domainResults = new LinearLayout(a);
+        domainResults.setOrientation(LinearLayout.VERTICAL);
+        body.addView(button("\uD83D\uDD0E Check Availability (live RDAP + DNS)", 0xFF15803D, v -> {
+            String in = q[0].getText().toString();
+            if (DomainGet.normalize(in).isEmpty()) { toast("Type a name first."); return; }
+            runDomainCheck(in);
+        }), top());
+        body.addView(domainResults, top());
+        body.addView(tv("1-Tap Auto-Wire DNS (Porkbun / Cloudflare)", 18, 0xFF38BDF8, true), top());
+        final EditText[] wd = new EditText[1];
+        body.addView(inputRow("Domain you own", "mybrand.com", wd), top());
+        if (!pendingWire.isEmpty()) { wd[0].setText(pendingWire); pendingWire = ""; }
+        final TextView wout = tv("Only adds A and www CNAME records for GitHub Pages. Existing MX / email records are never touched.", 16, 0xFFE5E7EB, false);
+        body.addView(button("\uD83D\uDD17 Auto-Wire DNS to GitHub Pages", 0xFF7C3AED, v -> {
+            String d = wd[0].getText().toString();
+            if (DomainGet.normalize(d).isEmpty()) { toast("Type your domain first."); return; }
+            wout.setText("Wiring DNS\u2026");
+            work(() -> { String r = DomainGet.autoWire(a, d); ui(() -> wout.setText(r)); });
+        }), top());
+        body.addView(wout, top());
+        body.addView(tv("Porkbun API keys (optional, for live prices and auto-wire)", 18, 0xFF38BDF8, true), top());
+        final TextView kst = tv(DomainGet.porkbunReady(a) ? "Porkbun keys saved." : "No Porkbun keys saved. Get them at porkbun.com/account/api", 16, 0xFFE5E7EB, false);
+        final EditText[] pk = new EditText[1], ps = new EditText[1];
+        body.addView(inputRow("Porkbun API key", "pk1_...", pk), top());
+        body.addView(inputRow("Porkbun secret key", "sk1_...", ps), top());
+        body.addView(button("\uD83D\uDCBE Save & Test Porkbun Keys", 0xFF15803D, v -> {
+            String k1 = pk[0].getText().toString().trim(), k2 = ps[0].getText().toString().trim();
+            try {
+                if (!k1.isEmpty()) SecureStore.get(a).edit().putString("porkbun_api_key", k1).apply();
+                if (!k2.isEmpty()) SecureStore.get(a).edit().putString("porkbun_secret_key", k2).apply();
+            } catch (Exception ex) { toast(ex.getMessage()); }
+            pk[0].setText(""); ps[0].setText("");
+            kst.setText("Testing Porkbun\u2026");
+            work(() -> { String r = DomainGet.porkbunPing(a); ui(() -> kst.setText(r)); });
+        }), top());
+        body.addView(button("Open porkbun.com/account/api", 0xFF2563EB, v -> open("https://porkbun.com/account/api")), top());
+        body.addView(kst, top());
+        body.addView(tv("", 8, Color.WHITE, false), top());
+    }
+
+    void runDomainCheck(String in) {
+        final LinearLayout box = domainResults;
+        box.removeAllViews();
+        box.addView(tv("Checking live registries\u2026", 17, Color.WHITE, true));
+        final String slug = DomainGet.baseLabel(in);
+        work(() -> {
+            List<String> list = DomainGet.expand(in);
+            List<DomainGet.Result> res = new ArrayList<>();
+            boolean pb = DomainGet.porkbunReady(a);
+            for (String d : list) {
+                DomainGet.Result r = DomainGet.check(d);
+                if (pb) r.porkbun = DomainGet.porkbunCheck(a, d);
+                res.add(r);
+            }
+            String gh = "";
+            try { gh = UaiEosHub.ghLogin(a); } catch (Exception ignored) { }
+            final String user = gh.isEmpty() ? "<your-github-user>" : gh;
+            ui(() -> showDomainResults(box, slug, user, res, pb));
+        });
+    }
+
+    void showDomainResults(LinearLayout box, String slug, String user, List<DomainGet.Result> res, boolean pb) {
+        box.removeAllViews();
+        for (DomainGet.Result r : res) {
+            LinearLayout c = card();
+            int col = DomainGet.AVAILABLE.equals(r.status) ? 0xFF22C55E : DomainGet.TAKEN.equals(r.status) ? 0xFFEF4444 : 0xFFF59E0B;
+            c.addView(tv(r.domain, 20, Color.WHITE, true));
+            TextView badge = tv("  " + r.status + "  ", 18, 0xFF000000, true);
+            GradientDrawable g = new GradientDrawable(); g.setColor(col); g.setCornerRadius(dp(8));
+            badge.setBackground(g);
+            c.addView(badge, top());
+            c.addView(tv(r.detail, 15, 0xFFD1D5DB, false));
+            if (!r.porkbun.isEmpty()) c.addView(tv(r.porkbun, 16, 0xFFA7F3D0, true));
+            if (!DomainGet.TAKEN.equals(r.status)) {
+                c.addView(tv("Register at cost:", 16, Color.WHITE, true), top());
+                c.addView(button("Cloudflare Registrar (at-cost)", 0xFFF97316, v -> open("https://dash.cloudflare.com/?to=/:account/domains/register")), top());
+                c.addView(button("Porkbun: " + r.domain, 0xFF2563EB, v -> open(DomainGet.registerLinks(r.domain))), top());
+                c.addView(button("Namecheap: " + r.domain, 0xFF2563EB, v -> open("https://www.namecheap.com/domains/registration/results/?domain=" + UaiEosEngines.enc(r.domain))), top());
+            }
+            box.addView(c, top());
+        }
+        if (!pb) box.addView(tv("Save your Porkbun API key and secret key to see live registration and renewal prices here.", 15, 0xFFD1D5DB, false), top());
+        LinearLayout f = card();
+        f.addView(tv("\uD83C\uDD93 Free addresses for \"" + slug + "\"", 19, Color.WHITE, true));
+        f.addView(tv("https://" + user + ".github.io/" + slug + "/", 17, 0xFFA7F3D0, true), top());
+        final TextView hout = tv("", 16, 0xFFE5E7EB, false);
+        f.addView(button("\uD83D\uDE80 Use Free GitHub Pages", 0xFF15803D, v -> { pendingSlug = slug; tab = "1 Hosting"; refresh.run(); deployFlow(null, false, hout); body.addView(hout, top()); }), top());
+        f.addView(tv(slug + ".pages.dev  (Cloudflare Pages)\n" + slug + ".netlify.app  (Netlify)\n" + slug + ".vercel.app  (Vercel)", 16, 0xFFE5E7EB, false), top());
+        f.addView(button("Cloudflare Pages", 0xFF1E3A5F, v -> open("https://dash.cloudflare.com/?to=/:account/pages")), top());
+        f.addView(button("Netlify", 0xFF1E3A5F, v -> open("https://app.netlify.com/drop")), top());
+        f.addView(button("Vercel", 0xFF1E3A5F, v -> open("https://vercel.com/new")), top());
+        box.addView(f, top());
     }
 
     UaiEosEngines.Scan lastScan;
@@ -619,6 +726,16 @@ final class UaiEosHubUi {
 
     String fromTool(String action, String arg) {
         String act = action == null ? "" : action.toLowerCase(Locale.ROOT);
+        if (act.contains("domain_check") || act.contains("get_domain") || act.contains("domain_dns_wire") || act.contains("wire")) {
+            final boolean wire = act.contains("wire");
+            final String q = arg == null ? "" : arg.trim();
+            ui(() -> {
+                if (wire) pendingWire = q; else pendingQuery = q;
+                show("3 Switchboard");
+                if (!wire && !q.isEmpty() && domainResults != null) runDomainCheck(q);
+            });
+            return wire ? "Opened Domain Switchboard > Get a Domain > Auto-Wire DNS." : "Opened Domain Switchboard > Get a Domain" + (q.isEmpty() ? "." : " and started a live availability check for " + q + ". Results appear on screen.");
+        }
         String t = TABS[0];
         if (act.contains("host")) t = "1 Hosting";
         else if (act.contains("rescue") || act.contains("lifeline")) t = "2 Digital Lifeline";
