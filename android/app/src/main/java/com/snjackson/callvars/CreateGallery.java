@@ -283,6 +283,7 @@ final class CreateGallery {
         };
         rebuild[0].run();
         d.setContentView(Ui.safe(page));
+        ElevenKeyUi.keyboardFriendly(d.getWindow());   // v4.9.21: the keyboard always opens for text lines
         d.show();
     }
 
@@ -658,9 +659,7 @@ final class CreateGallery {
     void screenplayTab(String initial) {
         grid.removeAllViews();
         grid.addView(tv("Screenplay to Film", 20, Color.WHITE, true), lpTop());
-        boolean hasKey = !VoiceoverEngine.elevenKey(a).isEmpty();
-        grid.addView(pill(hasKey ? "\uD83C\uDF99 ElevenLabs Ready" : "\uD83D\uDD11 Add ElevenLabs Key", hasKey ? 0xFF1F7A3A : 0xFFB45309, Color.WHITE,
-                v -> { if (VoiceoverEngine.elevenKey(a).isEmpty()) addElevenKeyDialog(); }), lpTop());
+        grid.addView(ElevenKeyUi.card(a, null), lpTop());   // v4.9.21: key line right on the page
         grid.addView(tv("Paste a screenplay (INT./EXT. scenes, character names, dialogue) or a simple script. Each character gets its own ElevenLabs voice.", 13, 0xFFBBBBBB, false), lpTop());
         final EditText box = field("Paste your screenplay here\u2026", initial == null ? "" : initial);
         box.setMinLines(6);
@@ -710,13 +709,7 @@ final class CreateGallery {
     }
 
     void addElevenKeyDialog() {
-        final EditText e = field("Paste your ElevenLabs key (starts with sk_)", "");
-        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        new AlertDialog.Builder(a).setTitle("Add ElevenLabs Key").setView(e).setPositiveButton("Save", (d, w) -> {
-            String k = e.getText().toString().trim();
-            if (!k.isEmpty()) SecureStore.get(a).edit().putString("api_elevenlabs_key", k).apply();
-            screenplayTab(pendingScreenplay);
-        }).setNegativeButton("Cancel", null).show();
+        ElevenKeyUi.dialog(a, () -> { if ("Screenplay".equals(tab)) screenplayTab(pendingScreenplay); });
     }
 
     static long audioMs(File f) {

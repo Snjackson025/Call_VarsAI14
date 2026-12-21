@@ -454,7 +454,19 @@ final class ApiHub {
         String curKey = "openai".equals(p.id) ? Secrets.read(host.prefs(), Secrets.OPENAI_KEY)
                 : "gemini".equals(p.id) ? Secrets.read(host.prefs(), Secrets.GEMINI_KEY)
                 : biz.creds().get(p.storeKey);
-        EditText keyEd = Ui.field(form, p.name + " API Key", curKey, true);
+        EditText keyEd;
+        if ("elevenlabs".equals(p.id)) {
+            // v4.9.21: big bordered key line with a bright underline, plus Paste.
+            form.addView(ElevenKeyUi.label(a, "\uD83D\uDD11 ELEVENLABS API KEY", 16, 0xFF111111, true));
+            form.addView(ElevenKeyUi.label(a, "Paste your sk_... key on the line below:", 13, 0xFF444444, false));
+            keyEd = ElevenKeyUi.keyField(a);
+            form.addView(keyEd, new LinearLayout.LayoutParams(-1, -2));
+            final EditText kf = keyEd;
+            form.addView(ElevenKeyUi.bigButton(a, "\uD83D\uDCCB Paste Key", 0xFF2563EB, v -> {
+                String k = ElevenKeyUi.clipboard(a);
+                if (!k.isEmpty()) { kf.setText(k); kf.setSelection(k.length()); }
+            }), new LinearLayout.LayoutParams(-1, -2));
+        } else keyEd = Ui.field(form, p.name + " API Key", curKey, true);
         EditText baseEd = p.baseUrlStoreKey.isEmpty() ? null
                 : Ui.field(form, "Custom Base URL (optional)", biz.creds().get(p.baseUrlStoreKey).isEmpty() ? p.baseUrl : biz.creds().get(p.baseUrlStoreKey), false);
         new AlertDialog.Builder(a)
