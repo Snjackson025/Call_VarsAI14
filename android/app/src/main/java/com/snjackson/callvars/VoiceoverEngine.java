@@ -64,7 +64,7 @@ final class VoiceoverEngine {
         c.setDoOutput(true);
         c.setConnectTimeout(20000);
         c.setReadTimeout(120000);
-        c.setRequestProperty("xi-api-key", key);
+        c.setRequestProperty("xi-api-key", key == null ? "" : key.trim());
         c.setRequestProperty("Content-Type", "application/json");
         c.setRequestProperty("Accept", "audio/mpeg");
         JSONObject body = new JSONObject().put("text", text).put("model_id", "eleven_multilingual_v2")
@@ -85,6 +85,58 @@ final class VoiceoverEngine {
         int n;
         while ((n = in.read(b)) > 0) o.write(b, 0, n);
         return o.toByteArray();
+    }
+
+    static final String ELEVEN_MODEL = "eleven_multilingual_v2";
+
+    /** v4.9.20: speaks one screenplay line in a cast voice, directly by built-in voice ID (never needs voices_read). */
+    static byte[] elevenLabsVoice(String key, String voiceId, String text, double stability, double similarity, double style) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("https://api.elevenlabs.io/v1/text-to-speech/" + voiceId + "?output_format=mp3_44100_128").openConnection();
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(120000);
+        c.setRequestProperty("xi-api-key", key == null ? "" : key.trim());
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Accept", "audio/mpeg");
+        JSONObject body = new JSONObject().put("text", text).put("model_id", ELEVEN_MODEL)
+                .put("voice_settings", new JSONObject().put("stability", stability).put("similarity_boost", similarity).put("style", style).put("use_speaker_boost", true));
+        try (OutputStream o = c.getOutputStream()) { o.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+        int code = c.getResponseCode();
+        if (code >= 400) {
+            String err = "";
+            try (InputStream e = c.getErrorStream()) { if (e != null) err = new String(read(e), StandardCharsets.UTF_8); } catch (Exception ignored) { }
+            throw new Exception("ElevenLabs HTTP " + code + (err.isEmpty() ? "" : ": " + err.substring(0, Math.min(160, err.length()))));
+        }
+        try (InputStream in = c.getInputStream()) { return read(in); } finally { c.disconnect(); }
+    }
+
+    /** One dialogue line: ElevenLabs in the cast voice, else OpenAI tts-1-hd onyx, else phone TTS. Reports the engine honestly. */
+    static Result renderLine(Activity a, AiClient ai, String text, ScreenplayStudio.Cast cast, String delivery, File outBase) throws Exception {
+        outBase.getParentFile().mkdirs();
+        StringBuilder notes = new StringBuilder();
+        String key = elevenKey(a);
+        if (!key.isEmpty()) {
+            try {
+                double[] ds = ScreenplayStudio.deliverySettings(delivery, 0.5, 0.35);
+                byte[] b = elevenLabsVoice(key, cast.voiceId, text, ds[0], 0.8, ds[1]);
+                if (b.length > 500) {
+                    File f = new File(outBase.getPath() + ".mp3");
+                    try (FileOutputStream o = new FileOutputStream(f)) { o.write(b); }
+                    return new Result(f, "ElevenLabs eleven_multilingual_v2 \u00B7 " + cast.label, "");
+                }
+            } catch (Exception e) { notes.append("ElevenLabs failed (").append(e.getMessage()).append("). "); }
+        } else notes.append("No ElevenLabs key saved. ");
+        try {
+            byte[] mp3 = ai.speechHd(text, cast.female ? "nova" : "onyx");
+            if (mp3 != null && mp3.length > 500) {
+                File f = new File(outBase.getPath() + ".mp3");
+                try (FileOutputStream o = new FileOutputStream(f)) { o.write(mp3); }
+                return new Result(f, OPENAI, notes.toString());
+            }
+        } catch (Exception e) { notes.append("OpenAI voice unavailable. "); }
+        File f = StudioGen.speakToFile(a, text, new File(outBase.getPath() + ".wav"));
+        return new Result(f, PHONE, notes.toString());
     }
 
     static Result render(Activity a, AiClient ai, String text, Preset p, File outBase) throws Exception {

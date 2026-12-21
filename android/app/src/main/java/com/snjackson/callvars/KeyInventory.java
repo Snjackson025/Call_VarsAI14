@@ -418,6 +418,8 @@ final class KeyInventory {
             }
             default: k.msg = "No automatic live check for this one yet."; return k;
         }
+        key = key == null ? "" : key.trim();   // v4.9.20
+        if (id.equals("elevenlabs")) return elevenLabsCheck(key);
         int[] r = http(url, header, header == null ? null : prefix + key, id.equals("anthropic") || id.equals("runway"));
         k.ran = true;
         int code = r[0];
@@ -428,6 +430,66 @@ final class KeyInventory {
         else if (code == 429) k.msg = "HTTP 429 \u2014 key accepted but out of credit or rate limited.";
         else k.msg = "HTTP " + code + " \u2014 the provider did not accept this check.";
         return k;
+    }
+
+    /** v4.9.20: scoped sk_ keys can speak (text_to_speech) but get 401 missing_permissions on /v1/user. Probe real TTS before calling a key broken. */
+    private static Check elevenLabsCheck(String key) throws Exception {
+        Check k = new Check();
+        k.ran = true;
+        String[] u = getWithBody("https://api.elevenlabs.io/v1/user", key);
+        int code = Integer.parseInt(u[0]);
+        if (code >= 200 && code < 300) { k.ok = true; k.msg = "Verified live (HTTP " + code + ")."; return k; }
+        if (ScreenplayStudio.scopedPermissionDenied(code, u[1]) || code == 401) {
+            int tts = ttsProbe(key);
+            if (tts >= 200 && tts < 300) {
+                k.ok = true;
+                k.msg = ScreenplayStudio.scopedPermissionDenied(code, u[1])
+                        ? "WORKING (Scoped TTS key): text-to-speech answered HTTP " + tts + ". The key isn't allowed to read the account or voice list, which voiceovers don't need."
+                        : "WORKING: text-to-speech answered HTTP " + tts + ".";
+                return k;
+            }
+            k.ok = false;
+            String hint = ScreenplayStudio.invalidKeyHint(key, u[1]);
+            k.msg = hint != null ? hint : "HTTP " + code + " and the text-to-speech probe answered HTTP " + tts + " - key expired, revoked, or wrong.";
+            if (tts == 429) { k.ok = true; k.msg = "Key accepted but out of credit or rate limited (HTTP 429)."; }
+            return k;
+        }
+        k.ok = false;
+        k.msg = code == 429 ? "HTTP 429 - key accepted but out of credit or rate limited." : "HTTP " + code + " - the provider did not accept this check.";
+        return k;
+    }
+
+    private static String[] getWithBody(String url, String key) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        h.setConnectTimeout(10000); h.setReadTimeout(10000);
+        h.setRequestProperty("xi-api-key", key);
+        int code = h.getResponseCode();
+        String body = readBody(code >= 400 ? h.getErrorStream() : h.getInputStream());
+        h.disconnect();
+        return new String[]{String.valueOf(code), body};
+    }
+
+    private static int ttsProbe(String key) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL("https://api.elevenlabs.io/v1/text-to-speech/pNInz6obpgDQGcFmaJgB").openConnection();
+        h.setRequestMethod("POST"); h.setDoOutput(true);
+        h.setConnectTimeout(15000); h.setReadTimeout(30000);
+        h.setRequestProperty("xi-api-key", key);
+        h.setRequestProperty("Content-Type", "application/json");
+        h.setRequestProperty("Accept", "audio/mpeg");
+        try (java.io.OutputStream o = h.getOutputStream()) { o.write("{\"text\":\"Ok.\",\"model_id\":\"eleven_multilingual_v2\"}".getBytes("UTF-8")); }
+        int code = h.getResponseCode();
+        h.disconnect();
+        return code;
+    }
+
+    private static String readBody(java.io.InputStream in) {
+        if (in == null) return "";
+        try (java.io.InputStream i = in) {
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[4096]; int n;
+            while ((n = i.read(b)) > 0 && o.size() < 20000) o.write(b, 0, n);
+            return o.toString("UTF-8");
+        } catch (Exception e) { return ""; }
     }
 
     private static int[] http(String url, String header, String value) throws Exception { return http(url, header, value, false); }
