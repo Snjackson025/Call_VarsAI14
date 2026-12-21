@@ -180,7 +180,7 @@ public class ConnectionAutoFetchTest {
     @Test public void versionIs492() throws Exception {
         String gradle = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("../app/build.gradle")));
         if (!new java.io.File("../app/build.gradle").exists()) gradle = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("app/build.gradle")));
-        assertTrue(gradle.contains("versionCode 52"));
-        assertTrue(gradle.contains("versionName '4.9.21'"));
+        assertTrue(gradle.contains("versionCode 53"));
+        assertTrue(gradle.contains("versionName '4.9.22'"));
     }
 }

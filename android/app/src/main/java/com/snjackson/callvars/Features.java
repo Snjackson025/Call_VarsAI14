@@ -194,6 +194,9 @@ final class Features {
 
     // ---------- The ⋯ menu ----------
 
+    UaiEosHubUi uai;
+    UaiEosHubUi uaiHub() { if (uai == null) uai = new UaiEosHubUi(a, host.tools().workspace()); return uai; }
+
     void moreMenu() {
         String[] items = {
                 (screen.running() && !coach.running() ? "Stop sharing my screen" : "Share my screen"),
@@ -222,6 +225,7 @@ final class Features {
                 (liveStudio.isLive() ? "\uD83D\uDD34 Live Studio (LIVE now)" : "\uD83D\uDD34 Live Studio (stream with her)"),
                 (tracker.running() ? "\uD83D\uDCDD Conversation tracker (listening)" : "\uD83D\uDCDD Conversation tracker (sit in)"),
                 "\u2691 Report AI output or a problem",
+                "\uD83C\uDF10 UAI-EOS Hosting & Ecosystem Hub",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -253,6 +257,7 @@ final class Features {
                 case 24: if (tracker.running()) tracker.page(); else tracker.start(); break;
                 case 25: new AlertDialog.Builder(a).setTitle("Report").setItems(new String[]{"Report her last reply", "Report a problem with the app", "My reports"},
                         (d2, w2) -> { if (w2 == 0) host.reportLastReply(); else if (w2 == 1) AiReport.problem(a); else AiReport.showLog(a); }).show(); break;
+                case 26: uaiHub().show(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -484,6 +489,10 @@ final class Features {
         web.schema(t);
         liveStudio.schema(t);
         tracker.schema(t);
+        t.put(Tools.fn("uai_eos_hub", "Open the UAI-EOS Hosting & Ecosystem Hub: free website hosting on GitHub Pages, Digital Lifeline website rescue checks, "
+                + "Domain Switchboard, Universal Data Architect, Nson code converter, Omni Weaver ecosystems, Memory & Knowledge vault.",
+                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, data, nson, omni or knowledge"),
+                        "domain", Tools.str("Domain to check live, for lifeline")), (String[]) null));
         fixIt.schema(t);
         machines.schema(t);
         offline.schema(t);
@@ -503,6 +512,7 @@ final class Features {
     /** Runs one of the 3.6 tools; null when the name isn't ours. */
     String run(String name, JSONObject a) throws Exception {
         switch (name) {
+            case "uai_eos_hub": return uaiHub().fromTool(a.optString("engine", ""), a.optString("domain", ""));
             case "open_key_inventory":
             case "manage_keys": {
                 String act = name.equals("open_key_inventory") ? "open_screen" : a.optString("action", "list").trim().toLowerCase(java.util.Locale.ROOT);
