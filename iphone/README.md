@@ -2,7 +2,9 @@
 
 A web app version of the Android app that runs in Safari on iPhone.
 
-Open: https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-3.9/iphone/index.html
+Open: https://snjackson025.github.io/Call_VarsAI14/iphone/ (iPhone v4.9.24, served as a web page)
+
+Older link: https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-3.9/iphone/index.html (version 3.9)
 (the earlier 3.5 build stays at https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-app/iphone/index.html).
 Then in Safari tap Share, then Add to Home Screen. The version shows in Settings.
 
