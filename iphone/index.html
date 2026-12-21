@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>Call_Vars AI 3.9</title>
+<title>CallVarsAI214 iPhone v4.9.24</title>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -80,6 +80,44 @@ button.gray{background:#8E8E93}button.green{background:#34C759}button.red{backgr
 .camfull .out{color:#fff;padding:8px 12px;font-size:15px;background:#111;max-height:30vh;overflow:auto}
 .camfull .out:empty{display:none}
 #toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;padding:8px 14px;border-radius:16px;font-size:14px;display:none;z-index:30}
+
+/* v4.9.24 hubs */
+#pg:has(.v4hub){background:#000;color:#fff}
+#pg:has(.v4hub) .bar{background:#111;color:#fff}
+.v4hub{color:#fff;font-size:17px;padding-bottom:40px}
+.v4h{font-size:21px;font-weight:700;margin:18px 0 8px;color:#fff}
+.v4p{font-size:16px;color:#E5E7EB;line-height:1.4;margin:6px 0}
+.v4lab{display:block;font-size:17px;font-weight:700;color:#fff;margin:12px 0 6px}
+.v4row{display:flex;gap:6px;align-items:center}
+.v4in{flex:1;width:100%;font-size:18px!important;color:#fff!important;background:#000!important;border:2px solid #22D3EE!important;border-bottom:5px solid #22D3EE!important;border-radius:10px;padding:12px;min-height:50px}
+.v4in::placeholder{color:#9CA3AF}
+select.v4in{appearance:auto}
+.v4paste{background:#2563EB;color:#fff;font-size:16px;font-weight:700;padding:12px;border-radius:10px;white-space:nowrap}
+.v4btn{display:inline-block;background:#15803D;color:#fff;font-size:17px;font-weight:700;padding:13px 16px;border-radius:12px;margin:6px 6px 0 0;text-decoration:none;min-height:48px}
+.v4btn.blue{background:#2563EB}.v4btn.gray{background:#374151}.v4btn.red{background:#B91C1C}.v4btn.link{background:#1E3A5F}
+.v4acts{display:flex;flex-wrap:wrap;align-items:center}
+.v4card{background:#0B1220;border:2px solid #22D3EE;border-radius:14px;padding:12px;margin:10px 0;color:#fff}
+.v4card b{font-size:18px}
+.v4badge{display:inline-block;background:#374151;color:#fff;font-weight:700;padding:6px 12px;border-radius:8px;margin-top:6px;font-size:16px}
+.v4out,.v4pre{display:block;white-space:pre-wrap;word-break:break-word;background:#000;border:1px solid #334155;color:#fff;font:16px -apple-system,sans-serif;padding:10px;border-radius:10px;margin-top:8px}
+.v4out:empty,.v4pre:empty{display:none}
+.v4tabs{display:flex;gap:6px;overflow-x:auto;padding:6px 0}
+.v4tabs button{background:#1F2937;color:#E5E7EB;font-size:16px;font-weight:700;white-space:nowrap;border-radius:20px;padding:10px 14px}
+.v4tabs button.on{background:#38BDF8;color:#000}
+.v4grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.v4tile{background:linear-gradient(135deg,#1E3A5F,#111827);color:#fff;text-align:left;border-radius:14px;min-height:110px;display:flex;flex-direction:column;justify-content:flex-end;padding:10px;border:1px solid #38BDF8}
+.v4tile b{font-size:17px}.v4tile span{font-size:13px;color:#D1D5DB}
+.v4big{font-size:19px;font-weight:700;margin:6px 0}
+.v4warn{background:#7F1D1D;color:#FDE68A;border:2px solid #F59E0B;font-size:17px;font-weight:700;padding:10px;border-radius:10px;margin-top:8px}
+.v4menu{background:#0E7490!important}
+.v4float{position:fixed;z-index:35;background:rgba(0,0,0,.88);border:2px solid #22D3EE;border-radius:14px;width:190px;color:#fff;touch-action:none}
+.v4float .v4fh{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;font-weight:700;cursor:move}
+.v4float .v4fmin{background:#1F2937;padding:4px 12px;border-radius:8px}
+.v4float .v4fb{display:flex;flex-direction:column;gap:6px;padding:0 8px 8px;max-height:50vh;overflow:auto}
+.v4float .v4fb button{background:#0E7490;font-size:15px;text-align:left;padding:10px}
+.v4float.min .v4fb{display:none}
+.v4float.min{width:auto}
+
 </style>
 </head>
 <body>
@@ -137,7 +175,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "3.9";
+const CV_VERSION = "4.9.24";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -654,7 +692,7 @@ async function createImage(prompt, style, size) {
   const pre = { sketch: "Loose pencil sketch on white paper, hand-drawn lines and light shading: ", draft: "Rough concept draft, marker and pencil, with short handwritten labels: ",
     blueprint: "Technical blueprint, precise white line drawing on deep blue grid paper, dimension lines, labels, top and side views: ", diagram: "Clean labeled diagram, flat colors, white background: " }[String(style || "").toLowerCase()] || "";
   const base = cfg.url.includes("/chat/completions") ? cfg.url.replace("/chat/completions", "/images/generations") : "https://api.openai.com/v1/images/generations";
-  const r = await fetch(base, { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" }, body: JSON.stringify({ model: "gpt-image-1", prompt: pre + prompt, size: size || "1024x1024", n: 1 }) });
+  const r = await fetch(base, { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" }, body: JSON.stringify({ model: "gpt-image-2", prompt: pre + prompt, size: size || "1024x1024", n: 1 }) });
   const j = await r.json().catch(() => ({})); if (!r.ok) return "Drawing failed: " + ((j.error && j.error.message) || r.status);
   const d = j.data[0]; const src = d.b64_json ? "data:image/png;base64," + d.b64_json : d.url;
   logEntry({ who: cfg.name, kind: "image", text: prompt, extra: src }); showImage(src, prompt);
@@ -1279,6 +1317,7 @@ function openHelp(topic) {
       "<b>https vs http</b><p>This app runs on an https page, and Safari blocks plain http video and pictures inside it. Fixes: give go2rtc https (<code>tls_listen</code> with a certificate, or Tailscale HTTPS), or tap Apps &gt; Package, put that file in go2rtc's <code>static_dir</code>, and open <code>http://&lt;computer&gt;:1984/&lt;file&gt;</code> on the iPhone (then Add to Home Screen from there).</p>" +
       "<b>For \"what do you see\"</b><p>Safari only lets the app read a camera picture if the server allows it: in go2rtc set <code>api: origin: \"*\"</code>, or open the app from the bridge as above.</p></div>" : "") +
     "<div class='card'><b>iPhone vs Android (version " + CV_VERSION + ")</b>" +
+    "<p><b>New in iPhone v4.9.24:</b> My Keys &amp; Health / API Hub, Creative Studio (CREATE gallery, 14 styles, AI characters, Screenplay Studio with ElevenLabs voices, Watch &amp; Remake), Payment QR Hub, UAI-EOS Hosting &amp; Domain Hub (all 7 engines + Get a Domain), Business Automation, Live Studio (camera preview, local recording, saved stream setups), Workspace (view, edit, download, share), clickable links in chat, What's Next hints, movable Orchestrator and Call panels, and a consistent male voice (ElevenLabs Adam or OpenAI onyx).</p>" +
     "<p><b>On iPhone too:</b> call, chat, male voices, vision, GPS, weather, drawing, memory, app maker, Package; Response speed (Fast / Balanced / Thorough, wait after you stop talking, streaming replies spoken sentence by sentence, interrupt by talking, speaking speed, the &#9889; button); Smart glasses (headset audio, photos and videos from AIXcore via Photos, \"what am I looking at\"); Security cameras (snapshot, HLS, WebRTC, 4-up grid, what do you see, opt-in AI watch); Wyze page; Ring button; Watch my surroundings; Game coach with the camera; Backup; Check for updates; spoken help.</p>" +
     "<p><b>Not possible in an iPhone web app:</b></p><ul>" +
     "<li>Always listening / \"Hey Call Vars\" in the background: Safari stops the microphone when the app isn't on screen. Instead make a Siri Shortcut that opens this app's link, and say \"Hey Siri\" plus its name.</li>" +
@@ -1289,7 +1328,7 @@ function openHelp(topic) {
     "<li>Chromecast, HDMI and Miracast (use iPhone Screen Mirroring to an Apple TV or AirPlay TV).</li>" +
     "<li>Screen sharing and Game coach on a phone game (Safari can't capture the screen).</li>" +
     "<li>SSH remote machines (no raw network connections in Safari).</li>" +
-    "<li>AI video and music with Replicate (Replicate doesn't accept calls from web pages).</li>" +
+    "<li>AI video and music with Replicate (Replicate doesn't accept calls from web pages). Creative Studio on iPhone makes pictures and storyboard frames instead.</li><li>Sending RTMP live streams directly: Safari can't. Live Studio records locally and opens your streaming platform.</li><li>Some business APIs (for example Salesforce or banks) may block browser calls; the app shows the real error if so.</li>" +
     "<li>Opening other apps or sending them text by itself: she gives you a button (App Store page shows Open) or you use the Share sheet.</li>" +
     "<li>Play Store updates: this app updates when you reload it.</li></ul>" +
     "<p><b>Left out for now:</b> VR side-by-side mode and proposing changes to her own code.</p></div>");
@@ -1299,6 +1338,1221 @@ function openHelp(topic) {
 applyName(); loadFace();
 if (speechSynthesis) speechSynthesis.onvoiceschanged = () => {};
 if (!cfg.key) $("idleText").textContent = "Tap Set to add your AI key, then Call. In Safari: Share, Add to Home Screen.";
+// =====================================================================
+// v4.9.24 iPhone upgrade: My Keys & Health, Creative Studio, Screenplay,
+// Payment QR Hub, UAI-EOS Hub, Business Automation, Live Studio, Workspace,
+// chat links, What's Next, floating panels. Keys live in cv_v424_keys only.
+// =====================================================================
+const V424 = (() => {
+  const KEYS_STORE = "v424_keys";
+  const esc2 = (s) => esc(s == null ? "" : s);
+  const keys = () => S.get(KEYS_STORE, {});
+  function keyGet(id) {
+    const k = keys();
+    if (k[id]) return String(k[id]).trim();
+    if (id === "openai") return cfg.key || "";
+    if (id === "gemini") return cfg.gemini || "";
+    if (id === "github") return cfg.gh || "";
+    return "";
+  }
+  function keySet(id, v) {
+    const k = keys(); v = String(v || "").trim();
+    if (v) k[id] = v; else delete k[id];
+    S.set(KEYS_STORE, k);
+    if (id === "openai") { cfg.key = v; saveCfg(); }
+    if (id === "gemini") { cfg.gemini = v; saveCfg(); }
+    if (id === "github") { cfg.gh = v; saveCfg(); }
+  }
+
+  // ---------------- pure helpers (also tested in Node) ----------------
+  function normalizeDomain(in_) {
+    let s = String(in_ || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
+    s = s.replace(/[^a-z0-9.\-]/g, "").replace(/\.{2,}/g, ".").replace(/^[.\-]+|[.\-]+$/g, "");
+    return s;
+  }
+  const COMMON_TLDS = ["com", "org", "net", "io", "ai", "co"];
+  function expandDomains(in_) {
+    const s = normalizeDomain(in_); if (!s) return [];
+    if (s.includes(".")) {
+      const label = s.slice(0, s.indexOf(".")), tld = s.slice(s.lastIndexOf(".") + 1);
+      return [s].concat(COMMON_TLDS.filter(t => t !== tld).map(t => label + "." + t));
+    }
+    return COMMON_TLDS.map(t => s + "." + t);
+  }
+  function baseLabel(in_) { const s = normalizeDomain(in_); const l = s.includes(".") ? s.slice(0, s.indexOf(".")) : s; return l.replace(/[^a-z0-9-]+/g, "-").replace(/^-|-$/g, "") || "site"; }
+  function rdapUrl(d) {
+    const t = d.slice(d.lastIndexOf(".") + 1);
+    if (t === "com") return "https://rdap.verisign.com/com/v1/domain/" + d;
+    if (t === "net") return "https://rdap.verisign.com/net/v1/domain/" + d;
+    if (t === "org") return "https://rdap.publicinterestregistry.org/rdap/domain/" + d;
+    return "https://rdap.org/domain/" + d;
+  }
+  // rdapStatus: HTTP code from RDAP (or -1). dnsOk: DoH lookup succeeded. hasNs: NS answers found.
+  function availability(rdapStatus, dnsOk, hasNs) {
+    if (rdapStatus === 200 || hasNs) return "TAKEN";
+    if (rdapStatus === 404 && dnsOk && !hasNs) return "AVAILABLE";
+    return "VERIFY ON REGISTRAR";
+  }
+  function rdapDetails(o) {
+    const out = [];
+    try {
+      (o.entities || []).forEach(e => {
+        if ((e.roles || []).includes("registrar")) {
+          const props = e.vcardArray && e.vcardArray[1] || [];
+          const fn = props.find(p => p[0] === "fn");
+          if (fn) out.push("Registrar: " + fn[3]);
+        }
+      });
+      (o.events || []).forEach(ev => { if (ev.eventAction === "expiration") out.push("Expires: " + String(ev.eventDate).slice(0, 10)); });
+    } catch (e) {}
+    return out.join(" · ");
+  }
+  function porkbunPrice(j) {
+    if (!j || String(j.status).toUpperCase() !== "SUCCESS") return "Porkbun: " + ((j && j.message) || "request failed");
+    const r = j.response || {};
+    let s = "Porkbun: " + (String(r.avail).toLowerCase() === "yes" ? "available" : "not available");
+    if (r.price) s += " · register $" + r.price;
+    if (r.additional && r.additional.renewal && r.additional.renewal.price) s += " · renew $" + r.additional.renewal.price;
+    return s;
+  }
+  function githubPagesRecords(user) {
+    return ["A    @    185.199.108.153", "A    @    185.199.109.153", "A    @    185.199.110.153", "A    @    185.199.111.153", "CNAME  www  " + (user || "<your-github-user>") + ".github.io"].join("\n");
+  }
+  const HEADING = /^\s*(INT\.|EXT\.|INT\/EXT\.?|I\/E\.?)\s+/i;
+  const TRANSITION = /^\s*(FADE IN:|FADE OUT\.?|CUT TO:|DISSOLVE TO:|SMASH CUT TO:)\s*$/i;
+  const TITLE_CARD = /^\s*(TITLE CARD|Title card|Title Card)\s*:\s*(.*)$/;
+  function isSpeakerCue(line) {
+    const t = line.trim();
+    if (!t || t.length > 60 || HEADING.test(t) || TRANSITION.test(t) || TITLE_CARD.test(t)) return false;
+    const base = t.replace(/\(.*?\)/g, "").trim();
+    if (!base || !/[A-Z]/.test(base) || base !== base.toUpperCase()) return false;
+    if (!/^[A-Z0-9 .,'’\-#&/]+$/.test(base)) return false;
+    return base.split(/\s+/).length <= 6;
+  }
+  function parseScreenplay(text) {
+    const lines = String(text || "").replace(/\r/g, "").split("\n");
+    const script = { title: "", titleCard: "", scenes: [], characters: [] };
+    let scene = null, speaker = null, paren = "";
+    const newScene = (h) => { scene = { heading: h, action: [], lines: [] }; script.scenes.push(scene); };
+    for (let raw of lines) {
+      const t = raw.trim();
+      if (!t) { speaker = null; paren = ""; continue; }
+      const tc = t.match(TITLE_CARD);
+      if (tc) { script.titleCard = tc[2].trim(); speaker = null; continue; }
+      if (HEADING.test(t)) { newScene(t); speaker = null; continue; }
+      if (TRANSITION.test(t)) { speaker = null; continue; }
+      if (isSpeakerCue(t)) {
+        if (!scene) newScene("SCENE");
+        speaker = t.replace(/\(.*?\)/g, "").trim();
+        paren = (t.match(/\((.*?)\)/) || [])[1] || "";
+        if (!script.characters.includes(speaker)) script.characters.push(speaker);
+        continue;
+      }
+      if (/^\(.*\)$/.test(t)) { paren = t.slice(1, -1); continue; }
+      if (speaker) {
+        const L = scene.lines;
+        const last = L[L.length - 1];
+        if (last && last.speaker === speaker && last._open) { last.text += " " + t; last.delivery += paren ? " " + paren : ""; }
+        else L.push({ speaker, text: t, delivery: paren, _open: true });
+        paren = "";
+      } else if (scene) scene.action.push(t);
+      else if (!script.title && t.length < 80) script.title = t;
+    }
+    script.scenes.forEach(s => s.lines.forEach(l => delete l._open));
+    if (!script.title) script.title = "Screenplay";
+    return script;
+  }
+  const CAST = [
+    ["Deep Narrator (Adam)", "pNInz6obpgDQGcFmaJgB", false], ["Voice from Heaven (Callum)", "N2lVS1w4EtoT3dr4eOWO", false],
+    ["Commanding (Arnold)", "VR6AewLTigWG4xSOukaG", false], ["Reflective (Antoni)", "ErXwobaYiN019PkySvjV", false],
+    ["Deep (Brian)", "nPczCjzI2devNBz1zQrb", false], ["Warm Female (Sarah)", "EXAVITQu4vr4xnSDxMaL", true]
+  ];
+  function autoCast(chars) {
+    const map = {}; let m = 0;
+    const males = [0, 2, 3, 4, 1];
+    chars.forEach(c => {
+      if (/narrator/i.test(c)) map[c] = 0;
+      else if (/\b(god|heaven|voice)\b/i.test(c)) map[c] = 1;
+      else if (/(cleopatra|queen|princess|woman|girl|mother|lady|sister|goddess|priestess|mary|sarah|she)/i.test(c)) map[c] = 5;
+      else { map[c] = males[(m++ % (males.length - 1)) + 1]; }
+    });
+    return map;
+  }
+  function linkify(text) {
+    return esc2(text).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)"'])/g, (u) => '<a href="' + u + '" target="_blank" rel="noopener" style="color:#7CC4FF;text-decoration:underline">' + u + "</a>");
+  }
+  function classifyFile(name) {
+    const e = String(name).toLowerCase().split(".").pop();
+    if (/^(png|jpg|jpeg|gif|webp|heic|mp4|mov|m4v|mp3|wav|m4a|aac)$/.test(e)) return "Media";
+    if (/^(html|htm|css)$/.test(e)) return "Web/HTML";
+    if (/^(java|kt|py|js|ts|cpp|c|cs|swift|sql)$/.test(e)) return "Code";
+    if (/^(json|csv|xml|yaml|yml)$/.test(e)) return "Data/JSON";
+    if (/^(fountain|fdx)$/.test(e)) return "Scripts";
+    return "Docs";
+  }
+  function detectLanguage(name, code) {
+    const e = String(name || "").toLowerCase().split(".").pop();
+    const byExt = { java: "Java", kt: "Kotlin", py: "Python", js: "JavaScript", ts: "TypeScript", cpp: "C++", cc: "C++", cs: "C#", html: "HTML/CSS", css: "HTML/CSS", sql: "SQL", json: "JSON" };
+    if (name && name.includes(".") && byExt[e]) return byExt[e];
+    const c = String(code || "");
+    try { JSON.parse(c); return "JSON"; } catch (x) {}
+    if (/\busing\s+System\b|Console\.WriteLine/.test(c)) return "C#";
+    if (/#include\s*[<"]/.test(c) || /std::/.test(c)) return "C++";
+    if (/\bfun\s+\w+\s*\(|\bval\s+\w+\s*=/.test(c)) return "Kotlin";
+    if (/\b(public|private)\s+(static\s+)?(class|interface)\b|System\.out\.print/.test(c)) return "Java";
+    if (/^\s*(def|import|from)\s+\w+/m.test(c) && /:\s*$/m.test(c) || /\bprint\(/.test(c)) return "Python";
+    if (/interface\s+\w+|:\s*(string|number|boolean)\b/.test(c)) return "TypeScript";
+    if (/\b(function|const|let|=>)\b/.test(c)) return "JavaScript";
+    if (/<\/?[a-z][\s\S]*>/i.test(c)) return "HTML/CSS";
+    if (/\b(select|insert|create table)\b/i.test(c)) return "SQL";
+    return "Unknown";
+  }
+  function dependencies(lang, code) {
+    const out = []; const c = String(code || "");
+    const pats = [/^\s*import\s+(?:static\s+)?([\w.*]+)/gm, /^\s*from\s+([\w.]+)\s+import/gm, /^\s*#include\s*[<"]([^>"]+)/gm, /require\(\s*['"]([^'"]+)['"]\s*\)/gm, /^\s*using\s+([\w.]+)\s*;/gm, /from\s+['"]([^'"]+)['"]/gm];
+    pats.forEach(p => { let m; while ((m = p.exec(c))) if (!out.includes(m[1])) out.push(m[1]); });
+    return out;
+  }
+  function backupSafe(obj) {
+    const s = JSON.stringify(obj);
+    return !/"(key|gemini|gh|elevenlabs|porkbun_secret|stripe)"\s*:/.test(s);
+  }
+
+  // ---------------- workspace (IndexedDB blobs + local index) ----------------
+  const wsIndex = () => S.get("v424_ws", []);
+  async function wsSave(name, blob, kind) {
+    const id = "ws_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+    await DB.put(id, blob);
+    const idx = wsIndex(); idx.unshift({ id, name, kind: kind || classifyFile(name), type: blob.type || "", size: blob.size, date: Date.now() });
+    S.set("v424_ws", idx);
+    return id;
+  }
+
+  // ---------------- UI helpers ----------------
+  function field(label, placeholder, value, secret) {
+    const id = "f" + Math.random().toString(36).slice(2, 8);
+    return { id, html: "<label class='v4lab'>" + esc2(label) + "</label><div class='v4row'><input class='v4in' id='" + id + "' " + (secret ? "type='password' " : "") + "placeholder='" + esc2(placeholder || "") + "' value='" + esc2(value || "") + "' autocomplete='off' autocapitalize='off' spellcheck='false'><button class='v4paste' data-paste='" + id + "'>&#128203; Paste</button></div>" };
+  }
+  function wirePaste(root) {
+    root.querySelectorAll("[data-paste]").forEach(b => b.onclick = async () => {
+      const el = document.getElementById(b.dataset.paste);
+      try { const t = await navigator.clipboard.readText(); if (t) { el.value = t.trim(); } else toast("Clipboard is empty"); }
+      catch (e) { el.focus(); toast("Tap and hold the line, then Paste"); }
+    });
+  }
+  const btn = (label, cls, id) => "<button class='v4btn " + (cls || "") + "'" + (id ? " id='" + id + "'" : "") + ">" + label + "</button>";
+  const link = (label, url) => "<a class='v4btn link' target='_blank' rel='noopener' href='" + url + "'>" + label + "</a>";
+  function out(el, text) { el.textContent = text; el.style.display = text ? "block" : "none"; }
+  function hub(title, html) { const b = page(title, "<div class='v4hub'>" + html + "</div>"); wirePaste(b); return b; }
+  function tabs(b, names, render) {
+    const bar = document.createElement("div"); bar.className = "v4tabs";
+    const body = document.createElement("div");
+    b.querySelector(".v4hub").appendChild(bar); b.querySelector(".v4hub").appendChild(body);
+    names.forEach((n, i) => { const t = document.createElement("button"); t.textContent = n; t.onclick = () => { bar.querySelectorAll("button").forEach(x => x.classList.remove("on")); t.classList.add("on"); body.innerHTML = ""; render(i, body); wirePaste(body); }; bar.appendChild(t); });
+    bar.firstChild.click();
+    return body;
+  }
+  async function textChat(system, user) {
+    const m = await chat([{ role: "system", content: system }, { role: "user", content: user }], null);
+    return m.content || "";
+  }
+  async function genImage(prompt, size) {
+    if (!cfg.key && !cfg.gemini) throw new Error("Add your OpenAI API key in My Keys & Health first.");
+    const models = ["gpt-image-2.5-flare", "gpt-image-2"];
+    let last = "";
+    for (const model of models) {
+      const r = await fetch("https://api.openai.com/v1/images/generations", { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" }, body: JSON.stringify({ model, prompt, size: size || "1024x1024", n: 1 }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.data && j.data[0]) { const d = j.data[0]; return d.b64_json ? "data:image/png;base64," + d.b64_json : d.url; }
+      last = "HTTP " + r.status + ": " + ((j.error && j.error.message) || "");
+      const unavailable = /does not exist|not found|model_not_found|deprecated|no access/i.test(last) || r.status === 404;
+      if (r.status >= 400 && r.status < 500 && !unavailable) break; // never retry a rejected request
+    }
+    throw new Error("Image failed. " + last);
+  }
+  async function elevenTTS(text, voiceId) {
+    const k = keyGet("elevenlabs");
+    if (!k) throw new Error("Add your ElevenLabs API key first.");
+    const r = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + voiceId + "?output_format=mp3_44100_128", { method: "POST", headers: { "xi-api-key": k, "Content-Type": "application/json", Accept: "audio/mpeg" },
+      body: JSON.stringify({ text, model_id: "eleven_multilingual_v2", voice_settings: { stability: 0.5, similarity_boost: 0.8, style: 0.3, use_speaker_boost: true } }) });
+    if (!r.ok) { const t = await r.text(); throw new Error("ElevenLabs HTTP " + r.status + ": " + t.slice(0, 200)); }
+    return r.blob();
+  }
+  function nextStep(text) {
+    logEntry({ who: cfg.name, kind: "text", text: "What's next: " + text });
+    try { if (typeof speak === "function") speak("What's next: " + text); } catch (e) { console.warn(e); }
+  }
+  async function dnsRecords(name, type) {
+    const r = await fetch("https://cloudflare-dns.com/dns-query?name=" + encodeURIComponent(name) + "&type=" + type, { headers: { Accept: "application/dns-json" } });
+    if (!r.ok) return { ok: false, list: [] };
+    const j = await r.json();
+    if (j.Status !== 0 && j.Status !== 3) return { ok: false, list: [] };
+    return { ok: true, list: (j.Answer || []).filter(a => type !== "NS" || a.type === 2).map(a => a.data) };
+  }
+  function qrImg(url) { return "https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=" + encodeURIComponent(url); }
+
+  return { keys, keyGet, keySet, normalizeDomain, expandDomains, baseLabel, rdapUrl, availability, rdapDetails, porkbunPrice, githubPagesRecords, parseScreenplay, autoCast, CAST, linkify, classifyFile, detectLanguage, dependencies, backupSafe, wsIndex, wsSave, field, wirePaste, btn, link, out, hub, tabs, textChat, genImage, elevenTTS, nextStep, dnsRecords, qrImg, esc2 };
+})();
+window.V424 = V424;
+
+(() => {
+  const V = V424;
+  const { btn, link, field, hub, tabs } = V;
+  const FENCE = /^\x60\x60\x60(json)?|\x60\x60\x60$/g;
+
+  const KEY_DEFS = [
+    ["openai", "OpenAI API key", "Chat, call, drawing, Creative Studio pictures and AI characters.", "https://platform.openai.com/api-keys", 1],
+    ["elevenlabs", "ElevenLabs API key", "Her male voice (Adam) and Screenplay multi-voice cast. Scoped sk_ keys work.", "https://elevenlabs.io/app/settings/api-keys", 1],
+    ["gemini", "Google Gemini API key", "Ask Gemini.", "https://aistudio.google.com/app/apikey", 1],
+    ["xai", "xAI Grok API key", "Ask Grok.", "https://console.x.ai/", 1],
+    ["anthropic", "Anthropic Claude API key", "Ask Claude.", "https://console.anthropic.com/settings/keys", 1],
+    ["github", "GitHub token (PAT)", "Publish apps and deploy free sites to GitHub Pages.", "https://github.com/settings/tokens", 1],
+    ["cloudflare", "Cloudflare API token", "Check Cloudflare and manage DNS.", "https://dash.cloudflare.com/profile/api-tokens", 1],
+    ["cloudflare_account", "Cloudflare Account ID", "Used with the Cloudflare token.", "https://dash.cloudflare.com/", 0],
+    ["porkbun_key", "Porkbun API key", "Live domain prices in Get a Domain.", "https://porkbun.com/account/api", 1],
+    ["porkbun_secret", "Porkbun secret key", "Pairs with the Porkbun API key.", "https://porkbun.com/account/api", 1],
+    ["cloudinary_cloud", "Cloudinary cloud name", "Host images and videos.", "https://console.cloudinary.com/", 0],
+    ["cloudinary_preset", "Cloudinary upload preset (unsigned)", "Uploads media to Cloudinary.", "https://console.cloudinary.com/settings/upload", 0],
+    ["stripe", "Stripe secret key", "Check balance and payments.", "https://dashboard.stripe.com/apikeys", 1],
+    ["resend", "Resend API key", "Send campaign email.", "https://resend.com/api-keys", 1],
+    ["sendgrid", "SendGrid API key", "Send campaign email.", "https://app.sendgrid.com/settings/api_keys", 1],
+    ["hubspot", "HubSpot access token", "Sync CRM contacts.", "https://app.hubspot.com/", 1],
+    ["salesforce_url", "Salesforce instance URL", "https://yourdomain.my.salesforce.com", "https://login.salesforce.com/", 0],
+    ["salesforce_token", "Salesforce access token", "Sync CRM leads.", "https://login.salesforce.com/", 1],
+    ["twilio_sid", "Twilio Account SID", "Outbound calls and SMS.", "https://console.twilio.com/", 0],
+    ["twilio_token", "Twilio Auth Token", "Outbound calls and SMS.", "https://console.twilio.com/", 1],
+    ["twilio_from", "Twilio phone number", "+15551234567", "https://console.twilio.com/", 0],
+    ["vapi", "Vapi API key", "AI outbound calls.", "https://dashboard.vapi.ai/", 1],
+    ["vapi_phone", "Vapi phone number ID", "Caller ID for Vapi calls.", "https://dashboard.vapi.ai/", 0],
+    ["vapi_assistant", "Vapi assistant ID", "Assistant that talks on the call.", "https://dashboard.vapi.ai/", 0],
+    ["mercury", "Mercury API token", "Business checking balance.", "https://mercury.com/", 1],
+    ["plaid_client", "Plaid client ID", "Bank balances through Plaid.", "https://dashboard.plaid.com/", 0],
+    ["plaid_secret", "Plaid secret", "Bank balances through Plaid.", "https://dashboard.plaid.com/", 1],
+    ["plaid_token", "Plaid access token", "The linked bank account.", "https://dashboard.plaid.com/", 1]
+  ];
+  function st(r) { return r.ok ? "WORKING" : (r.status === 401 || r.status === 403 ? "INVALID (HTTP " + r.status + ")" : "HTTP " + r.status); }
+  async function probe(id) {
+    const v = V.keyGet(id);
+    const J = (url, opt) => fetch(url, opt);
+    try {
+      switch (id) {
+        case "openai": return st(await J("https://api.openai.com/v1/models", { headers: { Authorization: "Bearer " + v } }));
+        case "elevenlabs": {
+          const r = await J("https://api.elevenlabs.io/v1/text-to-speech/pNInz6obpgDQGcFmaJgB?output_format=mp3_44100_32", { method: "POST", headers: { "xi-api-key": v, "Content-Type": "application/json" }, body: JSON.stringify({ text: "Ok.", model_id: "eleven_multilingual_v2" }) });
+          return r.ok ? "WORKING" : "INVALID (HTTP " + r.status + ")";
+        }
+        case "gemini": return st(await J("https://generativelanguage.googleapis.com/v1beta/models", { headers: { "x-goog-api-key": v } }));
+        case "xai": return st(await J("https://api.x.ai/v1/models", { headers: { Authorization: "Bearer " + v } }));
+        case "anthropic": return st(await J("https://api.anthropic.com/v1/models", { headers: { "x-api-key": v, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" } }));
+        case "github": { const r = await J("https://api.github.com/user", { headers: { Authorization: "Bearer " + v } }); if (!r.ok) return "INVALID (HTTP " + r.status + ")"; const j = await r.json(); return "WORKING (" + j.login + ")"; }
+        case "cloudflare": { const r = await J("https://api.cloudflare.com/client/v4/user/tokens/verify", { headers: { Authorization: "Bearer " + v } }); const j = await r.json().catch(() => ({})); return r.ok && j.success ? "WORKING" : "INVALID (HTTP " + r.status + ")"; }
+        case "porkbun_key": {
+          const r = await J("https://api.porkbun.com/api/json/v3/ping", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apikey: v, secretapikey: V.keyGet("porkbun_secret") }) });
+          const j = await r.json().catch(() => ({})); return String(j.status).toUpperCase() === "SUCCESS" ? "WORKING" : "INVALID (" + (j.message || r.status) + ")";
+        }
+        case "stripe": return st(await J("https://api.stripe.com/v1/balance", { headers: { Authorization: "Bearer " + v } }));
+        case "resend": return st(await J("https://api.resend.com/domains", { headers: { Authorization: "Bearer " + v } }));
+        case "sendgrid": return st(await J("https://api.sendgrid.com/v3/scopes", { headers: { Authorization: "Bearer " + v } }));
+        case "hubspot": return st(await J("https://api.hubapi.com/crm/v3/objects/contacts?limit=1", { headers: { Authorization: "Bearer " + v } }));
+        case "salesforce_token": return st(await J(V.keyGet("salesforce_url").replace(/\/$/, "") + "/services/data/v59.0/limits", { headers: { Authorization: "Bearer " + v } }));
+        case "twilio_token": return st(await J("https://api.twilio.com/2010-04-01/Accounts/" + V.keyGet("twilio_sid") + ".json", { headers: { Authorization: "Basic " + btoa(V.keyGet("twilio_sid") + ":" + v) } }));
+        case "vapi": return st(await J("https://api.vapi.ai/assistant", { headers: { Authorization: "Bearer " + v } }));
+        case "mercury": return st(await J("https://api.mercury.com/api/v1/accounts", { headers: { Authorization: "Bearer " + v } }));
+        default: return "SAVED (no live test for this value)";
+      }
+    } catch (e) { return "COULD NOT REACH (browser blocked or offline)"; }
+  }
+
+  function openKeys() {
+    const b = hub("My Keys & Health", "<p class='v4p'>Keys stay on this iPhone only and are never put in backups. Each line has a Paste button.</p>");
+    const body = b.querySelector(".v4hub");
+    KEY_DEFS.forEach(([id, label, what, url, secret], i) => {
+      const f = field((i + 1) + ". " + label, secret ? "paste key" : "paste value", "", !!secret);
+      const card = document.createElement("div"); card.className = "v4card";
+      const saved = V.keyGet(id);
+      card.innerHTML = f.html + "<div class='v4p'>" + V.esc2(what) + "</div><div class='v4badge' id='kb_" + id + "'>" + (saved ? "SAVED" : "NOT SET") + "</div>" +
+        "<div class='v4acts'>" + btn("&#128190; Save", "", "ks_" + id) + btn("&#129658; Test", "blue", "kt_" + id) + link("Get key", url) + "</div>";
+      body.appendChild(card);
+      const inp = card.querySelector("#" + f.id);
+      if (saved) inp.placeholder = secret ? "saved (paste to replace)" : saved;
+      card.querySelector("#ks_" + id).onclick = () => { if (inp.value.trim()) V.keySet(id, inp.value); inp.value = ""; inp.placeholder = V.keyGet(id) ? "saved (paste to replace)" : ""; card.querySelector("#kb_" + id).textContent = V.keyGet(id) ? "SAVED" : "NOT SET"; toast("Saved"); };
+      card.querySelector("#kt_" + id).onclick = async () => { if (inp.value.trim()) V.keySet(id, inp.value); const bd = card.querySelector("#kb_" + id); if (!V.keyGet(id)) { bd.textContent = "NOT SET"; return; } bd.textContent = "TESTING..."; bd.textContent = await probe(id); };
+    });
+    V.wirePaste(b);
+  }
+
+  const STYLES = [
+    ["donghua", "Chinese Animation (Donghua / Guoman)", "Chinese donghua animation style, xianxia energy, flowing silk robes, volumetric mist, cinematic, ultra detailed"],
+    ["yinyang", "Yin / Yang & Ink-Wash Martial Arts", "yin and yang ink-wash shuimo martial arts painting, sumi-e brush strokes, rice paper texture"],
+    ["blackcomics", "Black Comics / Afrofuturism", "bold hand-inked graphic novel comic art, rich deep skin tones, halftone dots, Afrofuturist aesthetics"],
+    ["anime", "Japanese Anime (Shonen / Cinematic)", "Japanese cinematic anime, cel-shaded, vivid skies, crisp linework"],
+    ["stylized3d", "3D Stylized Character", "glossy 3D stylized character render, Octane render, Pixar-quality"],
+    ["darkluxury", "Dark Luxury / Cinematic Streetwear", "dark luxury cinematic streetwear, moody lighting, glossy blacks and gold"],
+    ["photoreal", "Photorealistic 8K IMAX Cinema", "photorealistic 8K IMAX cinema still, anamorphic lens, film grain"],
+    ["noir", "Comic Book Noir", "comic book noir, high contrast ink, dramatic shadows"],
+    ["cartoon90s", "90s Saturday Morning Cartoon", "1990s Saturday morning cartoon style, bold outlines, bright colors"],
+    ["claymation", "Stop-Motion / Claymation", "stop-motion claymation, handmade clay texture, miniature set"],
+    ["cyberpunk", "Cyberpunk Neon Anime", "cyberpunk neon anime, rain-soaked streets, glowing signs"],
+    ["oilpaint", "Fantasy Oil Painting", "fantasy oil painting, visible brush strokes, rich color"],
+    ["watercolor", "Watercolor Storybook", "watercolor storybook illustration, soft washes"],
+    ["synthwave", "Retro Pixel / Synthwave", "retro pixel art synthwave, neon grid sunset"]
+  ];
+  const TEMPLATES = [
+    ["Dynamic Transition", "Featured", "darkluxury"], ["8-Clip Viral Montage", "Featured", "photoreal"], ["Comic Noir Detective", "Featured", "noir"],
+    ["Dark Luxury Cinema", "Cinema", "darkluxury"], ["IMAX Travel Film", "Cinema", "photoreal"], ["Fantasy Oil Painting Tale", "Cinema", "oilpaint"],
+    ["Black Comics Hero", "Comics", "blackcomics"], ["Cinematic Anime Story", "Comics", "anime"], ["Donghua Xianxia Epic", "Comics", "donghua"], ["Yin / Yang Ink Martial Arts", "Comics", "yinyang"],
+    ["Commercial Voiceover", "Ads", "photoreal"], ["Product Luxury Ad", "Ads", "darkluxury"], ["90s Cartoon Adventure", "Ads", "cartoon90s"],
+    ["Music Video Visualizer", "Music", "cyberpunk"], ["Synthwave Retro Pixel", "Music", "synthwave"],
+    ["3D Streetwear Character", "Character", "stylized3d"], ["Claymation Short", "Character", "claymation"], ["Watercolor Storybook", "Character", "watercolor"],
+    ["Watch & Remake a Video", "Remake", "photoreal"]
+  ];
+  const TABS = ["Featured", "Cinema", "Comics", "Ads", "Music", "Character", "Remake"];
+  let chosenStyle = STYLES[6];
+
+  function stylePicker(body) {
+    const s = document.createElement("select"); s.className = "v4in";
+    STYLES.forEach((x, i) => { const o = document.createElement("option"); o.value = i; o.textContent = x[1]; if (x === chosenStyle) o.selected = true; s.appendChild(o); });
+    s.onchange = () => { chosenStyle = STYLES[+s.value]; };
+    const l = document.createElement("label"); l.className = "v4lab"; l.textContent = "Animation / cinema style (14)";
+    body.appendChild(l); body.appendChild(s);
+  }
+  async function showResult(body, src, name, prompt) {
+    const blob = await (await fetch(src)).blob();
+    await V.wsSave(name, blob, "Media");
+    const img = document.createElement("img"); img.src = src; img.style.cssText = "width:100%;border-radius:12px;margin-top:8px";
+    body.appendChild(img);
+    const row = document.createElement("div"); row.className = "v4acts";
+    row.innerHTML = btn("&#128228; Share / Save") + btn("&#128193; Workspace", "blue");
+    row.children[0].onclick = () => shareFile(new File([blob], name, { type: blob.type || "image/png" }));
+    row.children[1].onclick = () => V.ui.openWorkspace();
+    body.appendChild(row);
+    logEntry({ who: cfg.name, kind: "image", text: prompt, extra: src });
+  }
+
+  function openCreative(start) {
+    const b = hub("🎨 Creative Studio", "");
+    tabs(b, ["CREATE", "Characters", "Screenplay", "Watch & Remake"], (i, body) => [createTab, characterTab, screenplayTab, remakeTab][i](body));
+    if (start) { const bs = b.querySelectorAll(".v4tabs button"); if (bs[start]) bs[start].click(); }
+  }
+  function createTab(body) {
+    body.innerHTML = "<div class='v4h'>CREATE</div>";
+    const seg = document.createElement("div"); seg.className = "v4tabs";
+    const grid = document.createElement("div"); grid.className = "v4grid";
+    body.appendChild(seg); body.appendChild(grid);
+    const form = document.createElement("div"); body.appendChild(form);
+    TABS.forEach(t => { const x = document.createElement("button"); x.textContent = t; x.onclick = () => { seg.querySelectorAll("button").forEach(y => y.classList.remove("on")); x.classList.add("on"); grid.innerHTML = "";
+      TEMPLATES.filter(tp => tp[1] === t).forEach(tp => { const c = document.createElement("button"); c.className = "v4tile s_" + tp[2]; c.innerHTML = "<b>" + V.esc2(tp[0]) + "</b><span>" + V.esc2((STYLES.find(s => s[0] === tp[2]) || ["", ""])[1]) + "</span>";
+        c.onclick = () => { if (t === "Remake") { body.closest(".v4hub").querySelector(".v4tabs").children[3].click(); return; } chosenStyle = STYLES.find(s => s[0] === tp[2]) || chosenStyle; builder(form, tp[0]); }; grid.appendChild(c); });
+    }; seg.appendChild(x); });
+    seg.firstChild.click();
+    builder(form, "");
+  }
+  function builder(form, title) {
+    const f = field("Describe your video or picture", "e.g. a hero walks through a neon city", title ? title + ": " : "");
+    form.innerHTML = "<div class='v4h'>" + (title ? V.esc2(title) : "New creation") + "</div>" + f.html;
+    stylePicker(form);
+    form.insertAdjacentHTML("beforeend", "<div class='v4acts'>" + btn("&#127912; Make picture", "", "csPic") + btn("&#127916; Plan & draw storyboard", "blue", "csPlan") + "</div><div class='v4out' id='csOut'></div><div id='csRes'></div>");
+    V.wirePaste(form);
+    const o = form.querySelector("#csOut"), res = form.querySelector("#csRes");
+    form.querySelector("#csPic").onclick = async () => {
+      const p = form.querySelector("#" + f.id).value.trim(); if (!p) { o.textContent = "Describe it first."; return; }
+      o.textContent = "Drawing with gpt-image-2.5-flare..."; res.innerHTML = "";
+      try { const src = await V.genImage(p + ". " + chosenStyle[2], "1024x1536"); o.textContent = "Done. Saved to Workspace."; await showResult(res, src, "create-" + Date.now() + ".png", p); V.nextStep("plan a storyboard of shots, or share the picture."); }
+      catch (e) { o.textContent = e.message; }
+    };
+    form.querySelector("#csPlan").onclick = async () => {
+      const p = form.querySelector("#" + f.id).value.trim(); if (!p) { o.textContent = "Describe it first."; return; }
+      o.textContent = "Planning shots..."; res.innerHTML = "";
+      try {
+        const plan = await V.textChat("Plan a short video of 4-6 shots. Return ONLY JSON {\"title\",\"shots\":[{\"prompt\",\"vo\"}]}.", "Style: " + chosenStyle[1] + "\nIdea: " + p);
+        const j = JSON.parse(plan.replace(FENCE, "").trim());
+        o.textContent = (j.title || "Shot plan") + " - " + j.shots.length + " shots. Drawing storyboard...";
+        for (let i = 0; i < j.shots.length; i++) {
+          const src = await V.genImage(j.shots[i].prompt + ". " + chosenStyle[2], "1024x1536");
+          await showResult(res, src, "shot-" + (i + 1) + "-" + Date.now() + ".png", j.shots[i].prompt);
+          if (j.shots[i].vo) res.insertAdjacentHTML("beforeend", "<div class='v4p'>Voiceover " + (i + 1) + ": " + V.esc2(j.shots[i].vo) + "</div>");
+        }
+        o.textContent += " Done.";
+        V.nextStep("record the voiceover lines in the Screenplay tab, or share the storyboard frames from Workspace.");
+      } catch (e) { o.textContent = "Couldn't finish: " + e.message; }
+    };
+  }
+  function characterTab(body) {
+    const f = field("Describe your character", "e.g. a young inventor with a glowing backpack", "");
+    body.innerHTML = "<div class='v4h'>AI Character Generator</div>" + f.html;
+    stylePicker(body);
+    body.insertAdjacentHTML("beforeend", "<div class='v4acts'>" + btn("&#129489; Generate character", "", "chGo") + "</div><div class='v4out' id='chOut'></div><div id='chRes'></div><div class='v4h'>Saved characters</div><div id='chSaved'></div>");
+    V.wirePaste(body);
+    const draw = () => { const s = body.querySelector("#chSaved"); const list = S.get("v424_chars", []); s.innerHTML = list.length ? "" : "<div class='v4p'>None yet.</div>";
+      list.forEach(c => { const im = document.createElement("img"); im.src = c.src; im.style.cssText = "width:48%;border-radius:10px;margin:1%"; im.title = c.desc; s.appendChild(im); }); };
+    draw();
+    body.querySelector("#chGo").onclick = async () => {
+      const p = body.querySelector("#" + f.id).value.trim(); const o = body.querySelector("#chOut"); if (!p) { o.textContent = "Describe the character first."; return; }
+      o.textContent = "Generating...";
+      try { const src = await V.genImage("Character design sheet, full body. " + p + ". " + chosenStyle[2], "1024x1536");
+        const small = await shrinkData(src); const list = S.get("v424_chars", []); list.unshift({ desc: p, src: small }); S.set("v424_chars", list.slice(0, 12));
+        o.textContent = "Done."; await showResult(body.querySelector("#chRes"), src, "character-" + Date.now() + ".png", p); draw();
+        V.nextStep("use this character in a CREATE storyboard so every scene keeps the same look.");
+      } catch (e) { o.textContent = e.message; }
+    };
+  }
+  function shrinkData(src) {
+    return new Promise(res => { const im = new Image(); im.onload = () => { const c = document.createElement("canvas"); const k = 320 / im.width; c.width = 320; c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.8)); }; im.onerror = () => res(src); im.src = src; });
+  }
+
+  function screenplayTab(body) {
+    const k = field("🔑 ELEVENLABS API KEY", "paste your sk_... key", "", true);
+    body.innerHTML = "<div class='v4card'>" + k.html + "<div class='v4acts'>" + btn("&#128190; Save & Test Key", "", "spKey") + "</div><div class='v4badge' id='spKeySt'>" + (V.keyGet("elevenlabs") ? "SAVED" : "NOT SET") + "</div></div>" +
+      "<div class='v4h'>Screenplay Studio</div><label class='v4lab'>Paste your screenplay</label><textarea class='v4in' id='spText' rows='8' placeholder='INT. PALACE - NIGHT'></textarea>" +
+      "<div class='v4acts'>" + btn("&#127917; Read & cast voices", "blue", "spRead") + btn("&#127908; Record all lines", "", "spRec") + "</div><div class='v4out' id='spOut'></div><div id='spCast'></div><div id='spLines'></div>";
+    V.wirePaste(body);
+    body.querySelector("#spKey").onclick = async () => { const v = body.querySelector("#" + k.id).value.trim(); if (v) V.keySet("elevenlabs", v); const s = body.querySelector("#spKeySt"); if (!V.keyGet("elevenlabs")) { s.textContent = "NOT SET"; return; } s.textContent = "TESTING..."; s.textContent = await probe("elevenlabs"); };
+    let script = null, cast = {};
+    body.querySelector("#spRead").onclick = () => {
+      script = V.parseScreenplay(body.querySelector("#spText").value); cast = V.autoCast(script.characters);
+      const n = script.scenes.reduce((a, s) => a + s.lines.length, 0);
+      body.querySelector("#spOut").textContent = script.scenes.length + " scene(s), " + script.characters.length + " character(s), " + n + " spoken line(s)." + (script.titleCard ? " Title card: " + script.titleCard : "");
+      const c = body.querySelector("#spCast"); c.innerHTML = "";
+      script.characters.forEach(ch => { const sel = document.createElement("select"); sel.className = "v4in"; V.CAST.forEach((v, i) => { const o = document.createElement("option"); o.value = i; o.textContent = v[0]; if (cast[ch] === i) o.selected = true; sel.appendChild(o); });
+        sel.onchange = () => cast[ch] = +sel.value; const l = document.createElement("label"); l.className = "v4lab"; l.textContent = ch; c.appendChild(l); c.appendChild(sel); });
+    };
+    body.querySelector("#spRec").onclick = async () => {
+      if (!script) body.querySelector("#spRead").click();
+      const o = body.querySelector("#spOut"), L = body.querySelector("#spLines"); L.innerHTML = "";
+      if (!V.keyGet("elevenlabs")) { o.textContent = "Paste your ElevenLabs key in the box at the top first."; return; }
+      let n = 0, ok = 0;
+      for (const sc of script.scenes) for (const ln of sc.lines) {
+        n++; o.textContent = "Recording line " + n + " (" + ln.speaker + ")...";
+        try {
+          const blob = await V.elevenTTS(ln.text, V.CAST[cast[ln.speaker] == null ? 0 : cast[ln.speaker]][1]);
+          const name = "line-" + n + "-" + ln.speaker.replace(/\W+/g, "_") + ".mp3";
+          await V.wsSave(name, blob, "Audio");
+          const d = document.createElement("div"); d.className = "v4card"; d.innerHTML = "<b>" + n + ". " + V.esc2(ln.speaker) + "</b><div class='v4p'>" + V.esc2(ln.text) + "</div>";
+          const au = document.createElement("audio"); au.controls = true; au.src = URL.createObjectURL(blob); d.appendChild(au);
+          const sh = document.createElement("button"); sh.className = "v4btn"; sh.innerHTML = "&#128228; Share / Download"; sh.onclick = () => shareFile(new File([blob], name, { type: "audio/mpeg" })); d.appendChild(sh);
+          L.appendChild(d); ok++;
+        } catch (e) { L.insertAdjacentHTML("beforeend", "<div class='v4p'>Line " + n + " failed: " + V.esc2(e.message) + "</div>"); if (/HTTP 40[123]/.test(e.message)) { o.textContent = "Stopped: " + e.message; return; } }
+      }
+      o.textContent = "Recorded " + ok + " of " + n + " lines. Saved to Workspace.";
+      V.nextStep("play each line, or open Workspace to share the audio tracks.");
+    };
+  }
+
+  function remakeTab(body) {
+    body.innerHTML = "<div class='v4h'>Watch & Remake</div><p class='v4p'>Pick a video from Photos. The app grabs key frames, asks Vision AI what happens in each shot, and makes a remake plan plus new frames.</p>" +
+      btn("&#127916; Pick a video", "", "wrPick") + "<input type='file' id='wrFile' accept='video/*' hidden><div id='wrFrames' class='v4grid'></div><div class='v4out' id='wrOut'></div><div id='wrRes'></div>";
+    const file = body.querySelector("#wrFile");
+    body.querySelector("#wrPick").onclick = () => { file.value = ""; file.click(); };
+    file.onchange = async () => {
+      const f = file.files[0]; if (!f) return;
+      const o = body.querySelector("#wrOut"); o.textContent = "Extracting key frames...";
+      try {
+        const frames = await videoFrames(f, 6);
+        const urls = frames.map(fr => typeof fr === "string" ? fr : (fr.url || fr.src || fr.dataUrl || ""));
+        const g = body.querySelector("#wrFrames"); g.innerHTML = "";
+        urls.forEach(u => { const im = document.createElement("img"); im.src = u; im.style.width = "100%"; g.appendChild(im); });
+        o.textContent = "Analyzing " + urls.length + " frames with Vision AI...";
+        const content = [{ type: "text", text: "These are key frames from a video in order. Describe the style and each shot, then write a remake blueprint. Return ONLY JSON {\"style\",\"shots\":[{\"prompt\"}]}." }];
+        urls.forEach(u => content.push({ type: "image_url", image_url: { url: u } }));
+        const m = await chat([{ role: "user", content }], null);
+        const txt = m.content || "";
+        let j = null; try { j = JSON.parse(txt.replace(FENCE, "").trim()); } catch (e) {}
+        const res = body.querySelector("#wrRes"); res.innerHTML = "<pre class='v4pre'>" + V.esc2(j ? JSON.stringify(j, null, 1) : txt) + "</pre>";
+        await V.wsSave("remake-blueprint-" + Date.now() + ".txt", new Blob([j ? JSON.stringify(j, null, 1) : txt], { type: "text/plain" }), "Docs");
+        if (j && j.shots) {
+          const mk = document.createElement("button"); mk.className = "v4btn"; mk.textContent = "Make remake frames"; res.appendChild(mk);
+          mk.onclick = async () => { mk.disabled = true; for (let i = 0; i < Math.min(4, j.shots.length); i++) { o.textContent = "Drawing remake frame " + (i + 1) + "..."; try { const src = await V.genImage(j.shots[i].prompt + (j.style ? ". Style: " + j.style : ""), "1024x1536"); await showResult(res, src, "remake-" + (i + 1) + ".png", j.shots[i].prompt); } catch (e) { o.textContent = e.message; break; } } o.textContent = "Done."; mk.disabled = false; };
+        }
+        o.textContent = "Blueprint ready and saved to Workspace.";
+        V.nextStep("tap Make remake frames to draw new frames in the same style.");
+      } catch (e) { o.textContent = "Couldn't analyze: " + e.message; }
+    };
+  }
+
+  V.ui = { openKeys, openCreative, probe, STYLES };
+})();
+
+(() => {
+  const V = V424;
+  const { btn, link, field, hub } = V;
+
+  // ---------------- Payment QR Hub ----------------
+  const PAY = [
+    ["square", "Square", "https://square.link/u/... or your checkout link"],
+    ["paypal", "PayPal", "https://paypal.me/yourname"],
+    ["cashapp", "Cash App", "https://cash.app/$yourcashtag"],
+    ["venmo", "Venmo", "https://venmo.com/u/yourname"],
+    ["chime", "Chime", "your Chime pay link"]
+  ];
+  function parsePayment(text) {
+    const t = String(text || "").trim();
+    const low = t.toLowerCase();
+    let kind = "Link";
+    if (low.includes("paypal")) kind = "PayPal"; else if (low.includes("cash.app") || low.startsWith("$")) kind = "Cash App";
+    else if (low.includes("venmo")) kind = "Venmo"; else if (low.includes("square")) kind = "Square"; else if (low.includes("chime")) kind = "Chime";
+    let url = t;
+    if (/^\$[\w]+$/.test(t)) url = "https://cash.app/" + t;
+    else if (/^@[\w-]+$/.test(t)) url = "https://venmo.com/u/" + t.slice(1);
+    else if (!/^https?:\/\//i.test(t) && /^[\w.-]+\.[a-z]{2,}/i.test(t)) url = "https://" + t;
+    return { kind, url, raw: t };
+  }
+  async function decodeQrImage(file) {
+    const bmp = await createImageBitmap(file);
+    if ("BarcodeDetector" in window) {
+      try { const d = new BarcodeDetector({ formats: ["qr_code"] }); const r = await d.detect(bmp); if (r.length) return r[0].rawValue; } catch (e) {}
+    }
+    return null;
+  }
+  function openPay() {
+    const saved = S.get("v424_pay", {});
+    const b = hub("💳 Payment QR Hub", "<p class='v4p'>Save your payment links. Each one gets a QR code customers can scan, and a Share button.</p>");
+    const body = b.querySelector(".v4hub");
+    PAY.forEach(([id, name, hint]) => {
+      const f = field(name + " link", hint, saved[id] || "");
+      const c = document.createElement("div"); c.className = "v4card";
+      c.innerHTML = f.html + "<div class='v4acts'>" + btn("Save", "", "ps_" + id) + btn("Show QR", "blue", "pq_" + id) + btn("Share link", "gray", "ph_" + id) + "</div><div id='po_" + id + "'></div>";
+      body.appendChild(c);
+      c.querySelector("#ps_" + id).onclick = () => { const s = S.get("v424_pay", {}); const v = c.querySelector("#" + f.id).value.trim(); if (v) s[id] = parsePayment(v).url; else delete s[id]; S.set("v424_pay", s); toast(name + " saved"); };
+      c.querySelector("#pq_" + id).onclick = () => { const v = c.querySelector("#" + f.id).value.trim() || (S.get("v424_pay", {})[id] || ""); if (!v) { toast("Add the link first"); return; } const u = parsePayment(v).url; c.querySelector("#po_" + id).innerHTML = "<img alt='QR' style='width:240px;background:#fff;padding:8px;border-radius:10px;margin-top:8px' src='" + V.qrImg(u) + "'><div class='v4p'>" + V.esc2(u) + "</div>"; };
+      c.querySelector("#ph_" + id).onclick = async () => { const u = c.querySelector("#" + f.id).value.trim() || (S.get("v424_pay", {})[id] || ""); if (!u) return; if (navigator.share) { try { await navigator.share({ title: name, url: parsePayment(u).url }); } catch (e) {} } else copy(parsePayment(u).url); };
+    });
+    body.insertAdjacentHTML("beforeend", "<div class='v4h'>Scan a bank or payment QR photo</div>" + btn("&#128247; Pick QR photo", "", "payScan") + "<input type='file' id='payFile' accept='image/*' hidden><div class='v4out' id='payOut'></div><div id='payFound'></div>");
+    const fi = body.querySelector("#payFile");
+    body.querySelector("#payScan").onclick = () => { fi.value = ""; fi.click(); };
+    fi.onchange = async () => {
+      const f = fi.files[0]; if (!f) return;
+      const o = body.querySelector("#payOut"); o.textContent = "Reading QR...";
+      const val = await decodeQrImage(f);
+      if (!val) { o.textContent = "BarcodeDetector" in window ? "No QR code found in that photo." : "This Safari version can't scan QR codes from photos. Type or paste the payment link above instead."; return; }
+      const p = parsePayment(val);
+      o.textContent = "Found " + p.kind + ": " + p.url;
+      const box = body.querySelector("#payFound");
+      box.innerHTML = btn("Save as " + p.kind, "", "paySave");
+      box.querySelector("#paySave").onclick = () => { const s = S.get("v424_pay", {}); const k = p.kind.toLowerCase().replace(/\s/g, ""); s[PAY.some(x => x[0] === k) ? k : "other_" + Date.now()] = p.url; S.set("v424_pay", s); toast("Saved"); V.nextStep("tap Show QR on that payment to let customers scan it."); };
+    };
+    V.wirePaste(b);
+  }
+  V.parsePayment = parsePayment;
+
+  // ---------------- UAI-EOS ----------------
+  let hostingPrefill = "";
+  async function ghApi(method, path, body) {
+    const tok = V.keyGet("github");
+    const r = await fetch("https://api.github.com" + path, { method, headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json", "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (e) {}
+    return { code: r.status, j };
+  }
+  async function ghPut(owner, repo, path, text) {
+    const cur = await ghApi("GET", "/repos/" + owner + "/" + repo + "/contents/" + path);
+    const body = { message: "Deploy with CallVarsAI iPhone", content: b64(text) };
+    if (cur.code === 200 && cur.j.sha) body.sha = cur.j.sha;
+    return ghApi("PUT", "/repos/" + owner + "/" + repo + "/contents/" + path, body);
+  }
+  const sites = () => S.get("v424_sites", []);
+  async function deployPages(slug, html, domain) {
+    if (!V.keyGet("github")) throw new Error("Save your GitHub token in My Keys & Health first.");
+    const me = await ghApi("GET", "/user"); if (me.code !== 200) throw new Error("GitHub token check failed: HTTP " + me.code);
+    const owner = me.j.login; const repo = slug;
+    const ex = await ghApi("GET", "/repos/" + owner + "/" + repo);
+    if (ex.code === 404) { const c = await ghApi("POST", "/user/repos", { name: repo, auto_init: true, description: "Hosted with CallVarsAI iPhone" }); if (c.code !== 201) throw new Error("Creating repo failed: HTTP " + c.code + " " + (c.j.message || "")); await new Promise(r => setTimeout(r, 2500)); }
+    else if (ex.code !== 200) throw new Error("GitHub answered HTTP " + ex.code);
+    const p = await ghPut(owner, repo, "index.html", html); if (p.code >= 300) throw new Error("Uploading index.html failed: HTTP " + p.code + " " + (p.j.message || ""));
+    if (domain) await ghPut(owner, repo, "CNAME", V.normalizeDomain(domain) + "\n");
+    const pg = await ghApi("POST", "/repos/" + owner + "/" + repo + "/pages", { source: { branch: "main", path: "/" } });
+    const info = await ghApi("GET", "/repos/" + owner + "/" + repo + "/pages");
+    const url = (info.j && info.j.html_url) || ("https://" + owner.toLowerCase() + ".github.io/" + repo + "/");
+    return { url, repo: owner + "/" + repo, pages: pg.code === 201 ? "Pages enabled." : pg.code === 409 ? "Pages already enabled." : "Pages answered HTTP " + pg.code };
+  }
+  async function checkUp(url) {
+    const t0 = performance.now();
+    try { const r = await fetch(url, { method: "GET", cache: "no-store" }); return "HTTP " + r.status + " in " + Math.round(performance.now() - t0) + " ms"; }
+    catch (e) { return "Browser could not read the response (site may be offline, or it blocks cross-site reads). Try Open Live Site."; }
+  }
+
+  function openUai() {
+    const b = hub("🌐 UAI-EOS Hosting & Domain Hub", "<p class='v4p'>UAI-EOS Build 001 · CallVarsAI iPhone v4.9.24</p>");
+    V.tabs(b, ["Command Center", "1 Hosting", "2 Digital Lifeline", "3 Switchboard & Get a Domain", "4 Data Architect", "5 Nson", "6 Omni Weaver", "7 Knowledge"],
+      (i, body) => [command, hosting, lifeline, switchboard, dataArch, nson, omni, knowledge][i](body));
+  }
+  function command(body) {
+    const kn = S.get("v424_knowledge", []), eco = S.get("v424_eco", []);
+    body.innerHTML = "<div class='v4card'><div class='v4big'>&#127968; Hosted sites: " + sites().length + "</div><div class='v4big'>&#128737; Rescued sites: " + sites().filter(s => s.rescued).length + "</div>" +
+      "<div class='v4big'>&#128279; Connected services: " + eco.length + "</div><div class='v4big'>&#129504; Knowledge items: " + kn.length + "</div><div class='v4big'>&#128193; Workspace files: " + V.wsIndex().length + "</div></div>" +
+      "<p class='v4p'>Use the tabs above to open each engine: free hosting, website rescue, domains, data organizing, code conversion, connected services and your knowledge vault.</p>";
+  }
+  function hosting(body) {
+    const n = field("Site name (used in the web address)", "my-site", hostingPrefill); hostingPrefill = "";
+    const d = field("Custom domain (optional)", "example.com", "");
+    body.innerHTML = "<div class='v4h'>Engine 001 · Hosting Center (free GitHub Pages)</div>" + n.html + d.html +
+      "<label class='v4lab'>Site HTML (leave empty for a starter page)</label><textarea class='v4in' id='hHtml' rows='5'></textarea>" +
+      btn("&#128193; Load an HTML file", "gray", "hLoad") + "<input type='file' id='hFile' accept='.html,.htm,text/html' hidden>" +
+      "<div class='v4acts'>" + btn("&#128640; Deploy Free Site to GitHub Pages", "", "hGo") + "</div><div class='v4out' id='hOut'></div><div id='hRes'></div>" +
+      "<div class='v4h'>Other free / low-cost hosts</div><div class='v4acts'>" + link("Cloudflare Pages", "https://dash.cloudflare.com/?to=/:account/pages") + link("Netlify", "https://app.netlify.com/drop") + link("Vercel", "https://vercel.com/new") + link("Hostinger", "https://www.hostinger.com/") + link("DigitalOcean", "https://cloud.digitalocean.com/apps") + "</div>" +
+      "<div class='v4h'>Hosted sites</div><div id='hSites'></div>";
+    V.wirePaste(body);
+    const fi = body.querySelector("#hFile");
+    body.querySelector("#hLoad").onclick = () => { fi.value = ""; fi.click(); };
+    fi.onchange = async () => { if (fi.files[0]) body.querySelector("#hHtml").value = await fi.files[0].text(); };
+    const list = () => {
+      const box = body.querySelector("#hSites"); box.innerHTML = sites().length ? "" : "<div class='v4p'>No sites yet.</div>";
+      sites().forEach((s, i) => {
+        const c = document.createElement("div"); c.className = "v4card";
+        c.innerHTML = "<b>" + V.esc2(s.repo) + "</b><div class='v4p'>" + V.esc2(s.url) + "</div><div class='v4acts'>" + link("&#127760; Open Live Site", s.url) + btn("&#129658; Check", "blue") + btn("&#128241; QR & Share", "gray") + "</div><div class='v4out'></div>";
+        c.querySelectorAll("button")[0].onclick = async () => { const o = c.querySelector(".v4out"); o.textContent = "Checking..."; o.textContent = await checkUp(s.url); };
+        c.querySelectorAll("button")[1].onclick = () => { c.querySelector(".v4out").innerHTML = "<img alt='QR' style='width:220px;background:#fff;padding:8px' src='" + V.qrImg(s.url) + "'>"; if (navigator.share) navigator.share({ url: s.url }).catch(() => {}); };
+        box.appendChild(c);
+      });
+    };
+    list();
+    body.querySelector("#hGo").onclick = async () => {
+      const o = body.querySelector("#hOut");
+      const slug = V.baseLabel(body.querySelector("#" + n.id).value); if (!body.querySelector("#" + n.id).value.trim()) { o.textContent = "Type a site name."; return; }
+      let html = body.querySelector("#hHtml").value;
+      if (!html.trim()) html = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'><title>" + V.esc2(slug) + "</title></head><body style='font-family:sans-serif;text-align:center;padding:40px'><h1>" + V.esc2(slug) + "</h1><p>Hosted free with CallVarsAI.</p></body></html>";
+      o.textContent = "Deploying...";
+      try {
+        const r = await deployPages(slug, html, body.querySelector("#" + d.id).value);
+        const s = sites(); s.unshift({ repo: r.repo, url: r.url, rescued: false }); S.set("v424_sites", s);
+        o.textContent = "Deployed to " + r.repo + ". " + r.pages + " Live address: " + r.url + " (a new site can take a minute).";
+        body.querySelector("#hRes").innerHTML = "<img alt='QR' style='width:220px;background:#fff;padding:8px;margin-top:8px' src='" + V.qrImg(r.url) + "'>";
+        list(); V.nextStep("open the live site, or add a custom domain in Switchboard.");
+      } catch (e) { o.textContent = "Deploy failed: " + e.message; }
+    };
+  }
+  async function inspect(domain) {
+    const d = V.normalizeDomain(domain);
+    const types = ["A", "AAAA", "CNAME", "NS", "MX", "TXT"];
+    const rec = {};
+    for (const t of types) rec[t] = (await V.dnsRecords(d, t)).list;
+    let rdap = "RDAP: no answer", reg = "";
+    try { const r = await fetch(V.rdapUrl(d)); rdap = "RDAP HTTP " + r.status; if (r.ok) reg = V.rdapDetails(await r.json()); } catch (e) { rdap = "RDAP blocked or offline"; }
+    let wb = "";
+    try { const r = await fetch("https://archive.org/wayback/available?url=" + encodeURIComponent(d)); const j = await r.json(); const s = j.archived_snapshots && j.archived_snapshots.closest; wb = s ? "Wayback snapshot: " + s.url + " (" + s.timestamp + ")" : "No Wayback snapshot found."; } catch (e) { wb = "Wayback check failed."; }
+    const fp = fingerprint(rec.NS, rec.A, rec.CNAME);
+    return { d, rec, text: "Domain: " + d + "\n" + types.map(t => t + ": " + (rec[t].length ? rec[t].join(", ") : "none")).join("\n") + "\n" + rdap + (reg ? "\n" + reg : "") + "\nHosting provider (guess from DNS): " + fp + "\n" + wb + "\n(Wayback is for authorized owner recovery only.)" };
+  }
+  function fingerprint(ns, a, cn) {
+    const s = ns.concat(a, cn).join(" ").toLowerCase();
+    if (/github\.io|185\.199\.1/.test(s)) return "GitHub Pages";
+    if (/netlify/.test(s)) return "Netlify";
+    if (/vercel/.test(s)) return "Vercel";
+    if (/cloudflare/.test(s)) return "Cloudflare";
+    if (/hostinger|dns-parking/.test(s)) return "Hostinger";
+    if (/bluehost/.test(s)) return "Bluehost";
+    if (/domaincontrol|godaddy/.test(s)) return "GoDaddy";
+    if (/digitalocean/.test(s)) return "DigitalOcean";
+    if (/awsdns|amazonaws/.test(s)) return "AWS";
+    return "Unknown";
+  }
+  function lifeline(body) {
+    const d = field("Customer domain", "example.com", "");
+    body.innerHTML = "<div class='v4h'>Engine 002 · Digital Lifeline (authorized website rescue)</div>" + d.html + btn("&#128269; Inspect live", "", "llGo") + "<pre class='v4pre' id='llOut'></pre>" +
+      "<div class='v4h'>Import authorized backup</div>" + btn("&#128193; Pick backup HTML file", "blue", "llPick") + "<input type='file' id='llFile' accept='.html,.htm,text/html' hidden>" +
+      "<div class='v4acts'>" + btn("&#128640; Rescue & Deploy to Free Hosting", "", "llRescue") + "</div><div class='v4out' id='llRes'></div>";
+    V.wirePaste(body);
+    body.querySelector("#llGo").onclick = async () => { const o = body.querySelector("#llOut"); o.textContent = "Checking live DNS, RDAP and Wayback..."; try { o.textContent = (await inspect(body.querySelector("#" + d.id).value)).text; } catch (e) { o.textContent = e.message; } };
+    let backup = "";
+    const fi = body.querySelector("#llFile");
+    body.querySelector("#llPick").onclick = () => { fi.value = ""; fi.click(); };
+    fi.onchange = async () => { const f = fi.files[0]; if (!f) return; backup = await f.text(); body.querySelector("#llRes").textContent = /<html|<body|<h1|<div/i.test(backup) ? "Backup loaded: " + f.name + " (" + backup.length + " characters)." : "That file doesn't look like HTML."; };
+    body.querySelector("#llRescue").onclick = async () => {
+      const o = body.querySelector("#llRes"); if (!backup) { o.textContent = "Pick the authorized backup HTML first."; return; }
+      const slug = V.baseLabel(body.querySelector("#" + d.id).value || "rescued-site");
+      o.textContent = "Deploying rescue to GitHub Pages...";
+      try { const r = await deployPages(slug, backup, ""); const s = sites(); s.unshift({ repo: r.repo, url: r.url, rescued: true }); S.set("v424_sites", s); o.innerHTML = "Rescued: <a target='_blank' style='color:#7CC4FF' href='" + r.url + "'>" + r.url + "</a>"; V.nextStep("point the domain's A records to GitHub Pages in Switchboard."); }
+      catch (e) { o.textContent = "Rescue failed: " + e.message; }
+    };
+  }
+
+  async function checkDomain(d) {
+    let code = -1, details = "";
+    try { const r = await fetch(V.rdapUrl(d), { headers: { Accept: "application/rdap+json" } }); code = r.status; if (r.ok) details = V.rdapDetails(await r.json()); } catch (e) {}
+    const ns = await V.dnsRecords(d, "NS");
+    return { d, status: V.availability(code, ns.ok, ns.list.length > 0), info: "RDAP HTTP " + (code < 0 ? "no answer" : code) + " · NS: " + (!ns.ok ? "lookup failed" : ns.list.length ? "found" : "none") + (details ? "\n" + details : "") };
+  }
+  function switchboard(body) {
+    const g = field("Name or domain to check", "mybrand or mybrand.com", "");
+    const d = field("Domain you own (Switchboard)", "example.com", "");
+    body.innerHTML = "<div class='v4h'>&#127760; Get a Domain</div>" + g.html + btn("&#128269; Check Availability (live RDAP + DNS)", "", "gdGo") + "<div id='gdRes'></div>" +
+      "<div class='v4h'>Engine 003 · Domain Switchboard</div><p class='v4p'>Four separate layers: 1. Registrar · 2. DNS nameservers · 3. Website hosting (A/CNAME) · 4. Email hosting (MX/SPF/DMARC)</p>" + d.html +
+      btn("Show the 4 layers (live)", "blue", "sbGo") + "<div id='sbLayers'></div>" +
+      "<label class='v4lab'>Destination</label><select class='v4in' id='sbDest'><option>GitHub Pages</option><option>Cloudflare Pages</option><option>Netlify</option><option>Vercel</option></select>" +
+      "<div class='v4acts'>" + btn("&#128203; Destination DNS records & save rollback", "", "sbRec") + btn("&#9989; Verify live DNS", "blue", "sbVer") + btn("&#8617; Rollback plan", "gray", "sbRoll") + "</div><pre class='v4pre' id='sbOut'></pre>";
+    V.wirePaste(body);
+    body.querySelector("#gdGo").onclick = async () => {
+      const list = V.expandDomains(body.querySelector("#" + g.id).value); const box = body.querySelector("#gdRes");
+      if (!list.length) { box.textContent = "Type a name first."; return; }
+      box.innerHTML = "<div class='v4p'>Checking live registries...</div>";
+      const slug = V.baseLabel(body.querySelector("#" + g.id).value);
+      const res = [];
+      const pb = V.keyGet("porkbun_key") && V.keyGet("porkbun_secret");
+      for (const x of list) {
+        const r = await checkDomain(x);
+        if (pb) { try { const pr = await fetch("https://api.porkbun.com/api/json/v3/domain/checkDomain/" + x, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apikey: V.keyGet("porkbun_key"), secretapikey: V.keyGet("porkbun_secret") }) }); r.price = V.porkbunPrice(await pr.json()); } catch (e) { r.price = "Porkbun: browser could not reach it"; } }
+        res.push(r);
+      }
+      box.innerHTML = "";
+      res.forEach(r => {
+        const c = document.createElement("div"); c.className = "v4card";
+        const col = r.status === "AVAILABLE" ? "#22C55E" : r.status === "TAKEN" ? "#EF4444" : "#F59E0B";
+        c.innerHTML = "<b style='font-size:20px'>" + r.d + "</b><div class='v4badge' style='background:" + col + ";color:#000'>" + r.status + "</div><pre class='v4pre'>" + V.esc2(r.info + (r.price ? "\n" + r.price : "")) + "</pre>" +
+          (r.status !== "TAKEN" ? "<div class='v4acts'>" + link("Cloudflare Registrar", "https://dash.cloudflare.com/?to=/:account/domains/register") + link("Porkbun", "https://porkbun.com/checkout/search?q=" + encodeURIComponent(r.d)) + link("Namecheap", "https://www.namecheap.com/domains/registration/results/?domain=" + encodeURIComponent(r.d)) + "</div>" : "");
+        box.appendChild(c);
+      });
+      const f = document.createElement("div"); f.className = "v4card";
+      f.innerHTML = "<b>&#127381; Free addresses for " + V.esc2(slug) + "</b><div class='v4p'>https://&lt;your-github-user&gt;.github.io/" + slug + "/<br>" + slug + ".pages.dev (Cloudflare Pages)<br>" + slug + ".netlify.app (Netlify)<br>" + slug + ".vercel.app (Vercel)</div>" + btn("&#128640; Use Free GitHub Pages", "", "gdFree");
+      f.querySelector("#gdFree").onclick = () => { hostingPrefill = slug; body.closest(".v4hub").querySelector(".v4tabs").children[1].click(); };
+      box.appendChild(f);
+      V.nextStep("pick an available domain and register it, or use the free GitHub Pages address.");
+    };
+    let lastLayers = null;
+    body.querySelector("#sbGo").onclick = async () => {
+      const box = body.querySelector("#sbLayers"); box.textContent = "Checking...";
+      const x = await inspect(body.querySelector("#" + d.id).value); lastLayers = x;
+      const r = x.rec;
+      const card = (t, v) => "<div class='v4card'><b>" + t + "</b><div class='v4p'>" + V.esc2(v || "none") + "</div></div>";
+      box.innerHTML = card("1. Domain Registrar", x.text.split("\n").find(l => l.startsWith("Registrar")) || x.text.split("\n").find(l => l.startsWith("RDAP"))) +
+        card("2. DNS Nameservers", r.NS.join(", ")) + card("3. Website Hosting (A / CNAME)", r.A.concat(r.CNAME).join(", ") + " · " + fingerprint(r.NS, r.A, r.CNAME)) +
+        card("4. Email Hosting (MX / SPF / DMARC)", r.MX.concat(r.TXT.filter(t => /spf|dmarc/i.test(t))).join(", ")) +
+        (r.MX.length ? "<div class='v4warn'>&#9888; This domain has email (MX records). When you move the website, keep the MX, SPF and DMARC records unchanged so email keeps working.</div>" : "<div class='v4p'>No MX records found.</div>");
+    };
+    body.querySelector("#sbRec").onclick = async () => {
+      const dom = V.normalizeDomain(body.querySelector("#" + d.id).value); const dest = body.querySelector("#sbDest").value;
+      let user = "<your-github-user>"; try { const me = await ghApi("GET", "/user"); if (me.code === 200) user = me.j.login; } catch (e) {}
+      const recs = dest === "GitHub Pages" ? V.githubPagesRecords(user) : dest === "Netlify" ? "CNAME  www  <site>.netlify.app\nA  @  75.2.60.5" : dest === "Vercel" ? "A  @  76.76.21.21\nCNAME  www  cname.vercel-dns.com" : "CNAME  @  <project>.pages.dev";
+      const mig = S.get("v424_migrations", []);
+      mig.unshift({ domain: dom, destination: dest, before: lastLayers ? lastLayers.rec : null, date: new Date().toISOString() }); S.set("v424_migrations", mig);
+      body.querySelector("#sbOut").textContent = "Set these at your DNS provider for " + dest + ":\n" + recs + "\n\nDo NOT change MX records (email).\nA rollback record of the current DNS was saved.";
+    };
+    body.querySelector("#sbVer").onclick = async () => { const o = body.querySelector("#sbOut"); o.textContent = "Checking..."; const x = await inspect(body.querySelector("#" + d.id).value); o.textContent = x.text; };
+    body.querySelector("#sbRoll").onclick = () => {
+      const mig = S.get("v424_migrations", []); const o = body.querySelector("#sbOut");
+      if (!mig.length) { o.textContent = "No saved migration records yet."; return; }
+      o.textContent = mig.map(m => m.date.slice(0, 16).replace("T", " ") + " " + m.domain + " -> " + m.destination + (m.before ? "\n  Before: NS " + m.before.NS.join(", ") + " | A " + m.before.A.join(", ") + " | MX " + m.before.MX.join(", ") : "\n  (layers were not checked before saving)")).join("\n") + "\n\nTo roll back, set the DNS records back to the 'Before' values.";
+    };
+  }
+
+  async function sha256(buf) { const h = await crypto.subtle.digest("SHA-256", buf); return Array.from(new Uint8Array(h)).map(x => x.toString(16).padStart(2, "0")).join(""); }
+  function dataArch(body) {
+    body.innerHTML = "<div class='v4h'>Engine 004 · Universal Data Architect</div><p class='v4p'>Pick files from your iPhone. Nothing is changed; you get a preview and a manifest you can export.</p>" +
+      btn("&#128193; Choose files", "", "daPick") + "<input type='file' id='daFiles' multiple hidden><pre class='v4pre' id='daOut'></pre><div class='v4acts' id='daActs'></div>";
+    const fi = body.querySelector("#daFiles");
+    body.querySelector("#daPick").onclick = () => { fi.value = ""; fi.click(); };
+    fi.onchange = async () => {
+      const files = Array.from(fi.files || []); const o = body.querySelector("#daOut"); o.textContent = "Scanning " + files.length + " files...";
+      const rows = [];
+      for (const f of files) rows.push({ name: f.name, size: f.size, type: V.classifyFile(f.name), hash: await sha256(await f.arrayBuffer()) });
+      const groups = {}; rows.forEach(r => (groups[r.type] = groups[r.type] || []).push(r));
+      const byHash = {}; rows.forEach(r => (byHash[r.hash] = byHash[r.hash] || []).push(r.name));
+      const dups = Object.values(byHash).filter(x => x.length > 1);
+      let t = "Scanned " + rows.length + " files.\n\nBLUEPRINT PREVIEW (proposed folders):\n";
+      Object.keys(groups).sort().forEach(k => { t += "Organized/" + k + "/\n" + groups[k].map(r => "   " + r.name + " (" + r.size + " bytes)").join("\n") + "\n"; });
+      t += "\nExact duplicates (SHA-256): " + (dups.length ? dups.map(x => x.join(" = ")).join("; ") : "none");
+      o.textContent = t;
+      body.querySelector("#daActs").innerHTML = btn("&#128228; Export manifest", "blue", "daExp");
+      body.querySelector("#daExp").onclick = async () => { const blob = new Blob([JSON.stringify({ files: rows, duplicates: dups }, null, 1)], { type: "application/json" }); await V.wsSave("data-manifest-" + Date.now() + ".json", blob, "Data/JSON"); shareFile(new File([blob], "data-manifest.json", { type: "application/json" })); };
+    };
+  }
+  function nson(body) {
+    body.innerHTML = "<div class='v4h'>Engine 005 · Nson Conversion Engine</div><label class='v4lab'>Paste code</label><textarea class='v4in' id='nsCode' rows='7'></textarea>" +
+      btn("&#128193; Load a code file", "gray", "nsLoad") + "<input type='file' id='nsFile' hidden><label class='v4lab'>Target language</label><select class='v4in' id='nsTarget'><option>Python</option><option>JavaScript</option><option>TypeScript</option><option>Java</option><option>Kotlin</option><option>Swift</option><option>C++</option><option>C#</option></select>" +
+      btn("&#128260; Analyze & Convert", "", "nsGo") + "<div class='v4out' id='nsOut'></div><pre class='v4pre' id='nsRes'></pre><div id='nsActs'></div>";
+    const fi = body.querySelector("#nsFile"); let fname = "";
+    body.querySelector("#nsLoad").onclick = () => { fi.value = ""; fi.click(); };
+    fi.onchange = async () => { if (fi.files[0]) { fname = fi.files[0].name; body.querySelector("#nsCode").value = await fi.files[0].text(); } };
+    body.querySelector("#nsGo").onclick = async () => {
+      const code = body.querySelector("#nsCode").value; const o = body.querySelector("#nsOut"); if (!code.trim()) { o.textContent = "Paste code first."; return; }
+      const lang = V.detectLanguage(fname, code), deps = V.dependencies(lang, code), target = body.querySelector("#nsTarget").value;
+      o.textContent = "Detected: " + lang + "\nDependencies: " + (deps.join(", ") || "none") + "\nTarget: " + target + "\nConverting with AI...";
+      try {
+        let r = await V.textChat("You convert source code between languages. Output ONLY the converted code.", "Convert this " + lang + " code to " + target + ":\n\n" + code);
+        r = r.replace(/^\x60\x60\x60\w*\n?/, "").replace(/\x60\x60\x60\s*$/, "");
+        body.querySelector("#nsRes").textContent = r; o.textContent = o.textContent.replace("Converting with AI...", "Done.");
+        const blob = new Blob([r], { type: "text/plain" }); const name = "nson-" + Date.now() + ".txt"; await V.wsSave(name, blob, "Code");
+        body.querySelector("#nsActs").innerHTML = btn("&#128228; Share converted code");
+        body.querySelector("#nsActs button").onclick = () => shareFile(new File([blob], name, { type: "text/plain" }));
+      } catch (e) { o.textContent += "\nFailed: " + e.message; }
+    };
+  }
+  function omni(body) {
+    let eco = S.get("v424_eco", []);
+    if (!eco.length) { eco = ["CallVarsAI", "NsonEngine", "Omni Weaver", "MemNonAIME"].map(n => ({ name: n, url: "", read: true, write: false, automate: false })); S.set("v424_eco", eco); }
+    const n = field("Service name", "My service", ""), u = field("Health URL (https)", "https://...", "");
+    body.innerHTML = "<div class='v4h'>Engine 006 · Omni Weaver</div><p class='v4p'>Each service has its own Read / Write / Automate permissions.</p>" + n.html + u.html + btn("&#10133; Register service", "", "omAdd") + "<div id='omList'></div>";
+    V.wirePaste(body);
+    const draw = () => {
+      const L = body.querySelector("#omList"); L.innerHTML = "";
+      S.get("v424_eco", []).forEach((e, i) => {
+        const c = document.createElement("div"); c.className = "v4card";
+        c.innerHTML = "<b>" + V.esc2(e.name) + "</b><div class='v4p'>" + V.esc2(e.url) + "</div><div class='v4acts'>" + ["read", "write", "automate"].map(p => "<label class='v4p'><input type='checkbox' data-p='" + p + "'" + (e[p] ? " checked" : "") + "> " + p + "</label>").join(" ") + "</div>" + (e.url ? btn("&#129658; Check reachability", "blue") : "") + "<div class='v4out'></div>";
+        c.querySelectorAll("input").forEach(cb => cb.onchange = () => { const a = S.get("v424_eco", []); a[i][cb.dataset.p] = cb.checked; S.set("v424_eco", a); });
+        const bb = c.querySelector("button"); if (bb) bb.onclick = async () => { const o = c.querySelector(".v4out"); o.textContent = "Checking..."; const t0 = performance.now(); try { const r = await fetch(e.url, { cache: "no-store" }); o.textContent = "HTTP " + r.status + " in " + Math.round(performance.now() - t0) + " ms"; } catch (x) { try { await fetch(e.url, { mode: "no-cors", cache: "no-store" }); o.textContent = "Reachable (the server doesn't allow reading its reply from web apps)."; } catch (y) { o.textContent = "Not reachable."; } } };
+        L.appendChild(c);
+      });
+    };
+    draw();
+    body.querySelector("#omAdd").onclick = () => { const name = body.querySelector("#" + n.id).value.trim(); if (!name) return; const a = S.get("v424_eco", []); a.push({ name, url: body.querySelector("#" + u.id).value.trim(), read: true, write: false, automate: false }); S.set("v424_eco", a); draw(); };
+  }
+  function knowledge(body) {
+    const t = field("Title", "e.g. Hosting plan", ""), g = field("Tags", "hosting, client", "");
+    body.innerHTML = "<div class='v4h'>Engine 007 · Memory & Knowledge Engine</div>" + t.html + "<label class='v4lab'>Note</label><textarea class='v4in' id='knText' rows='4'></textarea>" + g.html +
+      "<label class='v4lab'>Permission</label><select class='v4in' id='knPerm'><option>Private</option><option>Ecosystem-Shared</option></select>" + btn("&#128190; Save note", "", "knSave") +
+      field("Search", "keyword", "").html + "<div id='knList'></div><div class='v4acts'>" + btn("&#128228; Export JSON", "blue", "knJ") + btn("&#128228; Export Markdown", "blue", "knM") + "</div>";
+    V.wirePaste(body);
+    const search = body.querySelectorAll("input.v4in")[2];
+    const draw = () => {
+      const qv = (search.value || "").toLowerCase(); const L = body.querySelector("#knList"); const all = S.get("v424_knowledge", []);
+      const hit = all.filter(k => !qv || (k.title + " " + k.text + " " + k.tags).toLowerCase().includes(qv));
+      L.innerHTML = hit.length ? "" : "<div class='v4p'>No notes.</div>";
+      hit.forEach(k => { const c = document.createElement("div"); c.className = "v4card"; c.innerHTML = "<b>" + V.esc2(k.title) + "</b><div class='v4p'>" + V.esc2(k.text) + "</div><div class='v4p'>#" + V.esc2(k.tags) + " · " + V.esc2(k.perm) + "</div>" + btn("Delete", "red");
+        c.querySelector("button").onclick = () => { S.set("v424_knowledge", S.get("v424_knowledge", []).filter(x => x !== k)); draw(); }; L.appendChild(c); });
+    };
+    search.oninput = draw; draw();
+    body.querySelector("#knSave").onclick = () => { const title = body.querySelector("#" + t.id).value.trim(); if (!title) return; const a = S.get("v424_knowledge", []); a.unshift({ title, text: body.querySelector("#knText").value, tags: body.querySelector("#" + g.id).value, perm: body.querySelector("#knPerm").value, date: Date.now() }); S.set("v424_knowledge", a); draw(); };
+    body.querySelector("#knJ").onclick = () => shareFile(new File([JSON.stringify(S.get("v424_knowledge", []), null, 1)], "knowledge.json", { type: "application/json" }));
+    body.querySelector("#knM").onclick = () => shareFile(new File(["# Knowledge vault\n\n" + S.get("v424_knowledge", []).map(k => "## " + k.title + "\n\n" + k.text + "\n\nTags: " + k.tags + " · " + k.perm + "\n").join("\n")], "knowledge.md", { type: "text/markdown" }));
+  }
+
+  Object.assign(V.ui, { openPay, openUai });
+})();
+
+(() => {
+  const V = V424;
+  const { btn, link, field, hub } = V;
+  const netErr = (e) => "Request failed: " + (e && e.message ? e.message : e) + ". If the service blocks web apps (CORS), use its dashboard link.";
+  async function resp(r) { const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {} return { ok: r.ok, code: r.status, t: t.slice(0, 400), j }; }
+
+  // ---------------- Business Automation ----------------
+  function openBusiness() {
+    const b = hub("🏢 Business Automation", "");
+    V.tabs(b, ["CRM", "Campaigns", "Email", "Calls & SMS", "Money"], (i, body) => [crm, campaigns, email, calls, money][i](body));
+  }
+  function crm(body) {
+    const n = field("Name", "Customer name", ""), e = field("Email", "name@example.com", ""), p = field("Phone", "+1...", ""), no = field("Notes", "", "");
+    body.innerHTML = "<div class='v4h'>CRM leads & customers</div>" + n.html + e.html + p.html + no.html + btn("&#10133; Add lead", "", "crmAdd") +
+      "<div class='v4acts'>" + btn("Sync to HubSpot", "blue", "crmHs") + btn("Sync to Salesforce", "blue", "crmSf") + btn("Pull from HubSpot", "gray", "crmPull") + "</div><div class='v4out' id='crmOut'></div><div id='crmList'></div>";
+    V.wirePaste(body);
+    const draw = () => { const L = body.querySelector("#crmList"); const a = S.get("v424_leads", []); L.innerHTML = a.length ? "" : "<div class='v4p'>No leads yet.</div>";
+      a.forEach((x, i) => { const c = document.createElement("div"); c.className = "v4card"; c.innerHTML = "<b>" + V.esc2(x.name) + "</b><div class='v4p'>" + V.esc2([x.email, x.phone, x.notes].filter(Boolean).join(" · ")) + (x.synced ? " · synced: " + V.esc2(x.synced) : "") + "</div>" + btn("Delete", "red"); c.querySelector("button").onclick = () => { const z = S.get("v424_leads", []); z.splice(i, 1); S.set("v424_leads", z); draw(); }; L.appendChild(c); }); };
+    draw();
+    body.querySelector("#crmAdd").onclick = () => { const name = body.querySelector("#" + n.id).value.trim(); if (!name) return; const a = S.get("v424_leads", []); a.unshift({ name, email: body.querySelector("#" + e.id).value.trim(), phone: body.querySelector("#" + p.id).value.trim(), notes: body.querySelector("#" + no.id).value.trim() }); S.set("v424_leads", a); draw(); };
+    const o = body.querySelector("#crmOut");
+    body.querySelector("#crmHs").onclick = async () => {
+      const k = V.keyGet("hubspot"); if (!k) { o.textContent = "Save your HubSpot token in My Keys & Health first."; return; }
+      const a = S.get("v424_leads", []); let ok = 0, fail = [];
+      for (const x of a) { if (!x.email) continue; o.textContent = "Syncing " + x.name + "...";
+        try { const parts = x.name.split(" "); const r = await resp(await fetch("https://api.hubapi.com/crm/v3/objects/contacts", { method: "POST", headers: { Authorization: "Bearer " + k, "Content-Type": "application/json" }, body: JSON.stringify({ properties: { email: x.email, firstname: parts[0], lastname: parts.slice(1).join(" "), phone: x.phone } }) }));
+          if (r.ok || r.code === 409) { ok++; x.synced = "HubSpot"; } else fail.push(x.name + ": HTTP " + r.code + " " + r.t); } catch (er) { fail.push(x.name + ": " + netErr(er)); break; } }
+      S.set("v424_leads", a); draw(); o.textContent = "HubSpot: " + ok + " synced." + (fail.length ? "\n" + fail.join("\n") : "");
+    };
+    body.querySelector("#crmSf").onclick = async () => {
+      const k = V.keyGet("salesforce_token"), u = V.keyGet("salesforce_url").replace(/\/$/, ""); if (!k || !u) { o.textContent = "Save your Salesforce instance URL and access token in My Keys & Health first."; return; }
+      const a = S.get("v424_leads", []); let ok = 0, fail = [];
+      for (const x of a) { try { const parts = x.name.split(" "); const r = await resp(await fetch(u + "/services/data/v59.0/sobjects/Lead", { method: "POST", headers: { Authorization: "Bearer " + k, "Content-Type": "application/json" }, body: JSON.stringify({ LastName: parts.slice(1).join(" ") || parts[0], FirstName: parts.length > 1 ? parts[0] : "", Company: x.notes || "CallVars lead", Email: x.email, Phone: x.phone }) }));
+          if (r.ok) { ok++; x.synced = "Salesforce"; } else fail.push(x.name + ": HTTP " + r.code + " " + r.t); } catch (er) { fail.push(x.name + ": " + netErr(er)); break; } }
+      S.set("v424_leads", a); draw(); o.textContent = "Salesforce: " + ok + " synced." + (fail.length ? "\n" + fail.join("\n") : "");
+    };
+    body.querySelector("#crmPull").onclick = async () => {
+      const k = V.keyGet("hubspot"); if (!k) { o.textContent = "Save your HubSpot token first."; return; }
+      try { const r = await resp(await fetch("https://api.hubapi.com/crm/v3/objects/contacts?limit=50&properties=firstname,lastname,email,phone", { headers: { Authorization: "Bearer " + k } }));
+        if (!r.ok) { o.textContent = "HubSpot HTTP " + r.code + ": " + r.t; return; }
+        const a = S.get("v424_leads", []); let add = 0;
+        (r.j.results || []).forEach(c => { const pr = c.properties || {}; const em = pr.email || ""; if (em && a.some(x => x.email === em)) return; a.push({ name: [pr.firstname, pr.lastname].filter(Boolean).join(" ") || em || "Contact", email: em, phone: pr.phone || "", synced: "HubSpot" }); add++; });
+        S.set("v424_leads", a); draw(); o.textContent = "Added " + add + " contacts from HubSpot.";
+      } catch (er) { o.textContent = netErr(er); }
+    };
+  }
+  function campaigns(body) {
+    const n = field("Campaign name", "Spring sale", ""), au = field("Audience", "e.g. past customers", "");
+    body.innerHTML = "<div class='v4h'>Campaign Manager</div>" + n.html + au.html + "<label class='v4lab'>Message</label><textarea class='v4in' id='cpMsg' rows='4'></textarea>" +
+      "<div class='v4acts'>" + btn("&#10133; Save campaign", "", "cpSave") + btn("&#10024; Write with AI", "blue", "cpAi") + "</div><div class='v4out' id='cpOut'></div><div id='cpList'></div>";
+    V.wirePaste(body);
+    const draw = () => { const L = body.querySelector("#cpList"); const a = S.get("v424_campaigns", []); L.innerHTML = a.length ? "" : "<div class='v4p'>No campaigns yet.</div>";
+      a.forEach((x, i) => { const c = document.createElement("div"); c.className = "v4card"; c.innerHTML = "<b>" + V.esc2(x.name) + "</b><div class='v4p'>Audience: " + V.esc2(x.audience) + "</div><div class='v4p'>" + V.esc2(x.msg) + "</div><div class='v4acts'>" + btn("Use in Email", "blue") + btn("Share", "gray") + btn("Delete", "red") + "</div>";
+        const bs = c.querySelectorAll("button"); bs[0].onclick = () => { S.set("v424_email_draft", x); body.closest(".v4hub").querySelector(".v4tabs").children[2].click(); }; bs[1].onclick = () => { if (navigator.share) navigator.share({ title: x.name, text: x.msg }).catch(() => {}); else copy(x.msg); };
+        bs[2].onclick = () => { const z = S.get("v424_campaigns", []); z.splice(i, 1); S.set("v424_campaigns", z); draw(); }; L.appendChild(c); }); };
+    draw();
+    body.querySelector("#cpSave").onclick = () => { const name = body.querySelector("#" + n.id).value.trim(); if (!name) return; const a = S.get("v424_campaigns", []); a.unshift({ name, audience: body.querySelector("#" + au.id).value.trim(), msg: body.querySelector("#cpMsg").value }); S.set("v424_campaigns", a); draw(); V.nextStep("open the campaign with Use in Email to send it."); };
+    body.querySelector("#cpAi").onclick = async () => { const o = body.querySelector("#cpOut"); o.textContent = "Writing..."; try { body.querySelector("#cpMsg").value = await V.textChat("Write a short marketing email.", "Campaign: " + body.querySelector("#" + n.id).value + "\nAudience: " + body.querySelector("#" + au.id).value); o.textContent = "Draft ready."; } catch (e) { o.textContent = e.message; } };
+  }
+  function email(body) {
+    const draft = S.get("v424_email_draft", {});
+    const from = field("From (verified sender)", "Sales <sales@example.com>", S.get("v424_email_from", "")), to = field("To", "customer@example.com", ""), su = field("Subject", draft.name || "", draft.name || "");
+    body.innerHTML = "<div class='v4h'>Send email (Resend or SendGrid)</div>" + from.html + to.html + su.html + "<label class='v4lab'>Message</label><textarea class='v4in' id='emMsg' rows='5'>" + V.esc2(draft.msg || "") + "</textarea>" +
+      "<div class='v4acts'>" + btn("Send with Resend", "", "emRe") + btn("Send with SendGrid", "blue", "emSg") + "</div><div class='v4out' id='emOut'></div><p class='v4p'>Real sends only. The From address must be verified in that service.</p>";
+    V.wirePaste(body);
+    const o = body.querySelector("#emOut");
+    const vals = () => { const f = body.querySelector("#" + from.id).value.trim(); S.set("v424_email_from", f); return { f, t: body.querySelector("#" + to.id).value.trim(), s: body.querySelector("#" + su.id).value.trim(), m: body.querySelector("#emMsg").value }; };
+    body.querySelector("#emRe").onclick = async () => {
+      const k = V.keyGet("resend"); if (!k) { o.textContent = "Save your Resend API key first."; return; }
+      const v = vals(); if (!v.f || !v.t) { o.textContent = "Fill in From and To."; return; }
+      o.textContent = "Sending...";
+      try { const r = await resp(await fetch("https://api.resend.com/emails", { method: "POST", headers: { Authorization: "Bearer " + k, "Content-Type": "application/json" }, body: JSON.stringify({ from: v.f, to: v.t.split(/[,;\s]+/), subject: v.s, text: v.m }) }));
+        o.textContent = r.ok ? "Sent with Resend. ID: " + (r.j && r.j.id) : "Resend HTTP " + r.code + ": " + r.t; } catch (e) { o.textContent = netErr(e); }
+    };
+    body.querySelector("#emSg").onclick = async () => {
+      const k = V.keyGet("sendgrid"); if (!k) { o.textContent = "Save your SendGrid API key first."; return; }
+      const v = vals(); if (!v.f || !v.t) { o.textContent = "Fill in From and To."; return; }
+      const m = v.f.match(/^(.*)<(.+)>$/);
+      o.textContent = "Sending...";
+      try { const r = await resp(await fetch("https://api.sendgrid.com/v3/mail/send", { method: "POST", headers: { Authorization: "Bearer " + k, "Content-Type": "application/json" }, body: JSON.stringify({ personalizations: [{ to: v.t.split(/[,;\s]+/).map(x => ({ email: x })) }], from: m ? { email: m[2].trim(), name: m[1].trim() } : { email: v.f }, subject: v.s, content: [{ type: "text/plain", value: v.m }] }) }));
+        o.textContent = r.ok ? "Sent with SendGrid (HTTP " + r.code + ")." : "SendGrid HTTP " + r.code + ": " + r.t; } catch (e) { o.textContent = netErr(e); }
+    };
+  }
+  function calls(body) {
+    const to = field("Customer phone", "+15551234567", ""), msg = field("SMS message / what the call says", "", "");
+    body.innerHTML = "<div class='v4h'>Calls & SMS</div>" + to.html + msg.html + "<div class='v4acts'>" + btn("&#128222; Twilio call", "", "clTw") + btn("&#128172; Twilio SMS", "blue", "clSms") + btn("&#129302; Vapi AI call", "blue", "clVapi") + "</div><div class='v4out' id='clOut'></div>" +
+      "<p class='v4p'>A Twilio call reads your message aloud. Only contact people who agreed to hear from you.</p>";
+    V.wirePaste(body);
+    const o = body.querySelector("#clOut");
+    const tw = async (kind) => {
+      const sid = V.keyGet("twilio_sid"), tok = V.keyGet("twilio_token"), from = V.keyGet("twilio_from");
+      if (!sid || !tok || !from) { o.textContent = "Save your Twilio SID, Auth Token and phone number first."; return; }
+      const dest = body.querySelector("#" + to.id).value.trim(), text = body.querySelector("#" + msg.id).value.trim();
+      if (!dest || !text) { o.textContent = "Fill in the phone and message."; return; }
+      const fd = new URLSearchParams({ To: dest, From: from });
+      if (kind === "sms") fd.set("Body", text); else fd.set("Twiml", "<Response><Say>" + text.replace(/[<>&]/g, " ") + "</Say></Response>");
+      o.textContent = "Sending...";
+      try { const r = await resp(await fetch("https://api.twilio.com/2010-04-01/Accounts/" + sid + "/" + (kind === "sms" ? "Messages" : "Calls") + ".json", { method: "POST", headers: { Authorization: "Basic " + btoa(sid + ":" + tok), "Content-Type": "application/x-www-form-urlencoded" }, body: fd.toString() }));
+        o.textContent = r.ok ? "Twilio accepted it. ID: " + (r.j && r.j.sid) + " status: " + (r.j && r.j.status) : "Twilio HTTP " + r.code + ": " + r.t; } catch (e) { o.textContent = netErr(e); }
+    };
+    body.querySelector("#clTw").onclick = () => tw("call");
+    body.querySelector("#clSms").onclick = () => tw("sms");
+    body.querySelector("#clVapi").onclick = async () => {
+      const k = V.keyGet("vapi"), ph = V.keyGet("vapi_phone"), as = V.keyGet("vapi_assistant");
+      if (!k || !ph || !as) { o.textContent = "Save your Vapi key, phone number ID and assistant ID first."; return; }
+      const dest = body.querySelector("#" + to.id).value.trim(); if (!dest) { o.textContent = "Fill in the phone."; return; }
+      o.textContent = "Calling...";
+      try { const r = await resp(await fetch("https://api.vapi.ai/call", { method: "POST", headers: { Authorization: "Bearer " + k, "Content-Type": "application/json" }, body: JSON.stringify({ assistantId: as, phoneNumberId: ph, customer: { number: dest } }) }));
+        o.textContent = r.ok ? "Vapi started the call. ID: " + (r.j && r.j.id) : "Vapi HTTP " + r.code + ": " + r.t; } catch (e) { o.textContent = netErr(e); }
+    };
+  }
+  function money(body) {
+    body.innerHTML = "<div class='v4h'>Money connectors</div><div class='v4acts'>" + btn("Stripe balance", "", "mnSt") + btn("Mercury accounts", "blue", "mnMe") + btn("Plaid balances", "blue", "mnPl") + "</div><pre class='v4pre' id='mnOut'></pre><div class='v4acts'>" + link("Payment QR Hub", "#") + "</div>";
+    body.querySelector("a.v4btn").onclick = (e) => { e.preventDefault(); V.ui.openPay(); };
+    const o = body.querySelector("#mnOut");
+    body.querySelector("#mnSt").onclick = async () => { const k = V.keyGet("stripe"); if (!k) { o.textContent = "Save your Stripe key first."; return; } o.textContent = "Loading...";
+      try { const r = await resp(await fetch("https://api.stripe.com/v1/balance", { headers: { Authorization: "Bearer " + k } })); if (!r.ok) { o.textContent = "Stripe HTTP " + r.code + ": " + r.t; return; }
+        const fmt = (a) => (a || []).map(x => (x.amount / 100).toFixed(2) + " " + x.currency.toUpperCase()).join(", "); o.textContent = "Available: " + fmt(r.j.available) + "\nPending: " + fmt(r.j.pending); } catch (e) { o.textContent = netErr(e); } };
+    body.querySelector("#mnMe").onclick = async () => { const k = V.keyGet("mercury"); if (!k) { o.textContent = "Save your Mercury token first."; return; } o.textContent = "Loading...";
+      try { const r = await resp(await fetch("https://api.mercury.com/api/v1/accounts", { headers: { Authorization: "Bearer " + k } })); if (!r.ok) { o.textContent = "Mercury HTTP " + r.code + ": " + r.t; return; }
+        o.textContent = (r.j.accounts || []).map(a => a.name + ": $" + Number(a.availableBalance != null ? a.availableBalance : a.currentBalance).toFixed(2)).join("\n") || "No accounts."; } catch (e) { o.textContent = netErr(e); } };
+    body.querySelector("#mnPl").onclick = async () => { const c = V.keyGet("plaid_client"), s = V.keyGet("plaid_secret"), t = V.keyGet("plaid_token"); if (!c || !s || !t) { o.textContent = "Save your Plaid client ID, secret and access token first."; return; } o.textContent = "Loading...";
+      try { const r = await resp(await fetch("https://production.plaid.com/accounts/balance/get", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client_id: c, secret: s, access_token: t }) })); if (!r.ok) { o.textContent = "Plaid HTTP " + r.code + ": " + r.t; return; }
+        o.textContent = (r.j.accounts || []).map(a => a.name + ": " + (a.balances.available != null ? a.balances.available : a.balances.current) + " " + (a.balances.iso_currency_code || "")).join("\n") || "No accounts."; } catch (e) { o.textContent = netErr(e); } };
+  }
+
+  // ---------------- Live Studio ----------------
+  let lsStream = null, lsRec = null, lsChunks = [];
+  function openLive() {
+    const b = hub("📡 Live Studio", "<video id='lsVid' playsinline muted autoplay style='width:100%;max-height:50vh;background:#111;border-radius:12px'></video>" +
+      "<div class='v4acts'>" + btn("Front camera", "blue", "lsFront") + btn("Back camera", "blue", "lsBack") + btn("Stop camera", "gray", "lsStop") + "</div>" +
+      "<div class='v4acts'>" + btn("&#9210; Record", "red", "lsRec") + btn("&#9209; Stop recording", "gray", "lsEnd") + "</div><div class='v4out' id='lsOut'></div><div id='lsRes'></div>" +
+      "<div class='v4h'>Stream setups</div><p class='v4p'>Safari can't send RTMP by itself. Save your stream settings here, then start the stream in the platform app or a streaming app such as Streamlabs.</p>", () => stopCamLs());
+    const v = b.querySelector("#lsVid"), o = b.querySelector("#lsOut");
+    const start = async (facing) => { stopCamLs(); try { lsStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing }, audio: true }); v.srcObject = lsStream; o.textContent = "Camera and mic are live."; } catch (e) { o.textContent = "Camera/mic not allowed: " + e.message; } };
+    b.querySelector("#lsFront").onclick = () => start("user");
+    b.querySelector("#lsBack").onclick = () => start("environment");
+    b.querySelector("#lsStop").onclick = () => { stopCamLs(); o.textContent = "Camera stopped."; };
+    b.querySelector("#lsRec").onclick = () => {
+      if (!lsStream) { o.textContent = "Start the camera first."; return; }
+      if (lsRec && lsRec.state === "recording") return;
+      lsChunks = [];
+      const types = ["video/mp4", "video/webm"];
+      const mt = types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+      try { lsRec = mt ? new MediaRecorder(lsStream, { mimeType: mt }) : new MediaRecorder(lsStream); } catch (e) { o.textContent = "Recording isn't supported: " + e.message; return; }
+      lsRec.ondataavailable = (e) => { if (e.data && e.data.size) lsChunks.push(e.data); };
+      lsRec.onstop = async () => {
+        const type = lsRec.mimeType || "video/mp4"; const blob = new Blob(lsChunks, { type });
+        const ext = type.includes("mp4") ? "mp4" : "webm"; const name = "live-recording-" + Date.now() + "." + ext;
+        await V.wsSave(name, blob, "Media");
+        const res = b.querySelector("#lsRes"); res.innerHTML = "";
+        const pv = document.createElement("video"); pv.controls = true; pv.playsInline = true; pv.src = URL.createObjectURL(blob); pv.style.width = "100%"; res.appendChild(pv);
+        const sh = document.createElement("button"); sh.className = "v4btn"; sh.textContent = "Share / Save recording"; sh.onclick = () => shareFile(new File([blob], name, { type })); res.appendChild(sh);
+        o.textContent = "Recording saved to Workspace (" + Math.round(blob.size / 1024) + " KB).";
+        V.nextStep("share the recording, or open Workspace to play it later.");
+      };
+      lsRec.start(1000); o.textContent = "Recording...";
+    };
+    b.querySelector("#lsEnd").onclick = () => { if (lsRec && lsRec.state !== "inactive") lsRec.stop(); };
+    const plats = [["YouTube", "https://studio.youtube.com/"], ["Twitch", "https://dashboard.twitch.tv/"], ["Facebook", "https://www.facebook.com/live/producer"], ["TikTok", "https://www.tiktok.com/studio"], ["Restream", "https://app.restream.io/"], ["Kick", "https://dashboard.kick.com/"]];
+    plats.forEach(([p, url]) => {
+      const saved = S.get("v424_streams", {})[p] || {};
+      const s = field(p + " RTMP server URL", "rtmp://...", saved.url || ""), k = field(p + " stream key", "stream key", "", true);
+      const c = document.createElement("div"); c.className = "v4card";
+      c.innerHTML = "<b>" + p + "</b>" + s.html + k.html + (saved.key ? "<div class='v4p'>Stream key saved.</div>" : "") + "<div class='v4acts'>" + btn("Save", "", "") + link("Open " + p, url) + "</div>";
+      c.querySelector("button").onclick = () => { const all = S.get("v424_streams", {}); const kv = c.querySelector("#" + k.id).value.trim(); all[p] = { url: c.querySelector("#" + s.id).value.trim(), key: kv || (all[p] && all[p].key) || "" }; S.set("v424_streams", all); toast(p + " saved"); };
+      b.querySelector(".v4hub").appendChild(c);
+    });
+    V.wirePaste(b);
+  }
+  function stopCamLs() { if (lsRec && lsRec.state === "recording") try { lsRec.stop(); } catch (e) {} if (lsStream) { lsStream.getTracks().forEach(t => t.stop()); lsStream = null; } }
+
+  // ---------------- Workspace ----------------
+  async function allItems() {
+    const items = V.wsIndex().map(x => ({ src: "ws", id: x.id, name: x.name, kind: x.kind, type: x.type, size: x.size }));
+    for (const a of apps) items.push({ src: "app", id: a.id, name: a.name + ".html", kind: "Web/HTML", type: "text/html" });
+    return items;
+  }
+  async function getBlob(it) {
+    if (it.src === "ws") return DB.get(it.id);
+    const html = await DB.get("app_" + it.id); return new Blob([html || ""], { type: "text/html" });
+  }
+  function openWorkspace() {
+    const b = hub("📁 Workspace", btn("&#11014; Import a file", "blue", "wsImp") + "<input type='file' id='wsFile' multiple hidden><div id='wsList'></div>");
+    const fi = b.querySelector("#wsFile");
+    b.querySelector("#wsImp").onclick = () => { fi.value = ""; fi.click(); };
+    fi.onchange = async () => { for (const f of Array.from(fi.files || [])) await V.wsSave(f.name, f); draw(); };
+    async function draw() {
+      const L = b.querySelector("#wsList"); L.innerHTML = "<div class='v4p'>Loading...</div>";
+      const items = await allItems();
+      L.innerHTML = items.length ? "" : "<div class='v4p'>Nothing saved yet. Pictures, audio, recordings, apps and imports show up here.</div>";
+      items.forEach(it => {
+        const c = document.createElement("div"); c.className = "v4card";
+        c.innerHTML = "<b>" + V.esc2(it.name) + "</b><div class='v4p'>" + V.esc2(it.kind) + (it.size ? " · " + Math.round(it.size / 1024) + " KB" : "") + "</div><div class='v4acts'>" + btn("&#9654; Play / View", "", "") + btn("&#9998; Edit", "blue") + btn("&#11015; Download", "gray") + btn("&#128228; Share", "gray") + (it.src === "ws" ? btn("Delete", "red") : "") + "</div><div class='wsPrev'></div>";
+        const bs = c.querySelectorAll("button"), prev = c.querySelector(".wsPrev");
+        bs[0].onclick = async () => {
+          const blob = await getBlob(it); if (!blob) { toast("File missing"); return; }
+          const url = URL.createObjectURL(blob); prev.innerHTML = "";
+          const t = blob.type || "";
+          if (t.startsWith("image/")) { const im = document.createElement("img"); im.src = url; im.style.width = "100%"; prev.appendChild(im); }
+          else if (t.startsWith("audio/")) { const au = document.createElement("audio"); au.controls = true; au.src = url; prev.appendChild(au); }
+          else if (t.startsWith("video/")) { const vi = document.createElement("video"); vi.controls = true; vi.playsInline = true; vi.src = url; vi.style.width = "100%"; prev.appendChild(vi); }
+          else if (it.src === "app" || /html/.test(t) || /\.html?$/.test(it.name)) { const fr = document.createElement("iframe"); fr.style.cssText = "width:100%;height:300px;background:#fff;border-radius:8px"; fr.sandbox = "allow-scripts"; fr.srcdoc = await blob.text(); prev.appendChild(fr); }
+          else { const pre = document.createElement("pre"); pre.className = "v4pre"; pre.textContent = (await blob.text()).slice(0, 20000); prev.appendChild(pre); }
+        };
+        bs[1].onclick = async () => {
+          const blob = await getBlob(it); const t = (blob && blob.type) || "";
+          if (!blob || /image|audio|video/.test(t)) { toast("Only text files and apps can be edited"); return; }
+          const ta = document.createElement("textarea"); ta.className = "v4in"; ta.rows = 12; ta.value = await blob.text(); prev.innerHTML = ""; prev.appendChild(ta);
+          const sv = document.createElement("button"); sv.className = "v4btn"; sv.textContent = "Save changes"; prev.appendChild(sv);
+          sv.onclick = async () => { const nb = new Blob([ta.value], { type: t || "text/plain" }); if (it.src === "app") await DB.put("app_" + it.id, ta.value); else { await DB.put(it.id, nb); const idx = V.wsIndex(); const x = idx.find(y => y.id === it.id); if (x) x.size = nb.size; S.set("v424_ws", idx); } toast("Saved"); };
+        };
+        bs[2].onclick = async () => { const blob = await getBlob(it); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = it.name; document.body.appendChild(a); a.click(); a.remove(); };
+        bs[3].onclick = async () => { const blob = await getBlob(it); shareFile(new File([blob], it.name, { type: blob.type || "application/octet-stream" })); };
+        if (bs[4]) bs[4].onclick = async () => { if (!confirm("Delete " + it.name + "?")) return; await DB.del(it.id); S.set("v424_ws", V.wsIndex().filter(x => x.id !== it.id)); draw(); };
+        L.appendChild(c);
+      });
+    }
+    draw();
+  }
+
+  Object.assign(V.ui, { openBusiness, openLive, openWorkspace });
+})();
+
+(() => {
+  const V = V424;
+  // Save generated pictures/drawings into Workspace
+  const origLog = logEntry;
+  logEntry = function (e) {
+    origLog(e);
+    if (e && e.kind === "image" && e.extra && /^(data:|blob:)/.test(e.extra)) {
+      fetch(e.extra).then(r => r.blob()).then(b => V.wsSave("image-" + Date.now() + ".png", b, "Media")).catch(() => {});
+    }
+  };
+  // Clickable links in chat bubbles
+  const origView = entryView;
+  entryView = function (e) {
+    const d = origView(e);
+    if (!e.kind || e.kind === "text") {
+      const b = d.querySelector(".bub");
+      if (b && /https?:\/\//.test(e.text || "")) b.innerHTML = V.linkify(e.text);
+    }
+    return d;
+  };
+  // What's Next when a reply says it's done
+  const origSay = say;
+  let lastNext = 0;
+  say = function (t) {
+    origSay(t);
+    const s = String(t || "");
+    if (Date.now() - lastNext > 20000 && /\b(done|finished|ready|here('s| is) (your|the)|saved|published|created)\b/i.test(s) && !/^What's next/.test(s)) {
+      lastNext = Date.now();
+      const hint = "Say what you'd like next, or open More to use Creative Studio, Workspace, Business Automation or the Hosting & Domain Hub.";
+      setTimeout(() => { origLog({ who: cfg.name, kind: "text", text: "What's next: " + hint }); try { speak("What's next: " + hint); } catch (e) { console.warn(e); } }, 300);
+    }
+  };
+
+  // Consistent male voice: ElevenLabs Adam when key set, else OpenAI tts-1-hd
+  aiVoice = function () { return !!V.keyGet("elevenlabs") || (!!cfg.key && (MALE.includes(cfg.voice) || FEMALE.includes(cfg.voice))); };
+  const origTts = ttsFetch;
+  ttsFetch = async function (text) {
+    const ek = V.keyGet("elevenlabs");
+    const male = MALE.includes(cfg.voice) || !FEMALE.includes(cfg.voice);
+    if (ek && male) {
+      try { return await V.elevenTTS(text, "pNInz6obpgDQGcFmaJgB"); } catch (e) { console.warn(e); }
+    }
+    if (!cfg.key) throw new Error("no voice key");
+    const base = cfg.url.includes("/chat/completions") ? cfg.url.replace("/chat/completions", "/audio/speech") : "https://api.openai.com/v1/audio/speech";
+    const r = await fetch(base, { method: "POST", headers: { Authorization: "Bearer " + cfg.key, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "tts-1-hd", voice: male ? "onyx" : cfg.voice, input: text, speed: cfg.rate }) });
+    if (!r.ok) return origTts(text);
+    return r.blob();
+  };
+
+  // Drawing uses current image models
+  createImage = async function (prompt, style, size) {
+    const pre = { sketch: "Loose pencil sketch on white paper, hand-drawn lines and light shading: ", draft: "Rough concept draft, marker and pencil, with short handwritten labels: ",
+      blueprint: "Technical blueprint, precise white line drawing on deep blue grid paper, dimension lines, labels, top and side views: ", diagram: "Clean labeled diagram, flat colors, white background: " }[String(style || "").toLowerCase()] || "";
+    try { const src = await V.genImage(pre + prompt, size || "1024x1024"); logEntry({ who: cfg.name, kind: "image", text: prompt, extra: src }); showImage(src, prompt); return "Shown on screen and in the chat. Say in a sentence what you drew."; }
+    catch (e) { return "Drawing failed: " + e.message; }
+  };
+
+  // More menu and Settings entries
+  const ENTRIES = [
+    ["keys", "&#128273; My Keys & Health / API Hub", () => V.ui.openKeys()],
+    ["studio", "&#127912; Creative Studio", () => V.ui.openCreative(0)],
+    ["screen", "&#127916; Screenplay Studio", () => V.ui.openCreative(2)],
+    ["pay", "&#128179; Payment QR Hub", () => V.ui.openPay()],
+    ["uai", "&#127760; UAI-EOS Hosting & Domain Hub", () => V.ui.openUai()],
+    ["biz", "&#127970; Business Automation", () => V.ui.openBusiness()],
+    ["live", "&#128225; Live Studio", () => V.ui.openLive()],
+    ["ws", "&#128193; Workspace", () => V.ui.openWorkspace()]
+  ];
+  const origMore = $("bMore").onclick;
+  $("bMore").onclick = () => {
+    origMore();
+    const body = $("pgBody");
+    ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.className = "big v4menu"; x.innerHTML = label; x.onclick = fn; body.insertBefore(x, body.firstChild); });
+    // keep order
+    const nodes = Array.from(body.querySelectorAll(".v4menu")).reverse(); nodes.forEach(n => body.insertBefore(n, body.firstChild));
+  };
+  const origSettings = openSettings;
+  openSettings = function () {
+    origSettings();
+    const f = $("setForm");
+    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.24 hubs";
+    const more = Array.from(f.querySelectorAll("h3")).find(x => x.textContent === "More");
+    (more || f).insertAdjacentElement(more ? "beforebegin" : "beforeend", h);
+    ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.className = "big v4menu"; x.innerHTML = label; x.onclick = () => { closeSheet("settings"); fn(); }; h.insertAdjacentElement("afterend", x); });
+  };
+
+  // Floating Orchestrator panel (movable + minimizable) and movable call controls
+  function makeFloat(id, title, top) {
+    const p = document.createElement("div"); p.id = id; p.className = "v4float"; p.style.top = top;
+    p.innerHTML = "<div class='v4fh'><span>" + title + "</span><button class='v4fmin' aria-label='Minimize'>&#8211;</button></div><div class='v4fb'></div>";
+    document.body.appendChild(p);
+    const head = p.querySelector(".v4fh");
+    let sx, sy, ox, oy, drag = false;
+    head.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; drag = true; sx = e.clientX; sy = e.clientY; const r = p.getBoundingClientRect(); ox = r.left; oy = r.top; head.setPointerCapture(e.pointerId); });
+    head.addEventListener("pointermove", (e) => { if (!drag) return; p.style.left = Math.max(0, Math.min(window.innerWidth - 60, ox + e.clientX - sx)) + "px"; p.style.top = Math.max(0, Math.min(window.innerHeight - 40, oy + e.clientY - sy)) + "px"; p.style.right = "auto"; });
+    head.addEventListener("pointerup", () => drag = false);
+    p.querySelector(".v4fmin").onclick = () => { p.classList.toggle("min"); p.querySelector(".v4fmin").innerHTML = p.classList.contains("min") ? "&#43;" : "&#8211;"; };
+    return p;
+  }
+  const orch = makeFloat("v4Orch", "Orchestrator", "calc(env(safe-area-inset-top) + 150px)");
+  orch.style.left = "8px";
+  ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.innerHTML = label; x.onclick = fn; orch.querySelector(".v4fb").appendChild(x); });
+  orch.classList.add("min"); orch.querySelector(".v4fmin").innerHTML = "&#43;";
+  const callPanel = makeFloat("v4CallPanel", "Call", "calc(env(safe-area-inset-top) + 200px)");
+  callPanel.style.right = "8px";
+  [["Chat", () => $("bChat").click()], ["Call", () => $("bCall").click()], ["Apps", () => $("bApps").click()], ["Settings", () => $("bSet").click()], ["More", () => $("bMore").click()]].forEach(([l, fn]) => { const x = document.createElement("button"); x.textContent = l; x.onclick = fn; callPanel.querySelector(".v4fb").appendChild(x); });
+  callPanel.classList.add("min"); callPanel.querySelector(".v4fmin").innerHTML = "&#43;";
+
+  document.title = "CallVarsAI214 iPhone v4.9.24";
+})();
+
+
 </script>
 </body>
 </html>

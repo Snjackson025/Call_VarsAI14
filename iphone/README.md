@@ -1,4 +1,4 @@
-# Call_Vars AI for iPhone (version 3.9)
+# CallVarsAI214 for iPhone (version 4.9.24)
 
 A web app version of the Android app that runs in Safari on iPhone.
 
@@ -11,6 +11,22 @@ camera vision, GPS, weather, ask ChatGPT or Gemini, drawing (sketches, drafts, b
 memory, and an app maker: she builds single-file apps you can open, publish as a link
 (to apps/ on the branch set in Settings) or share as a file. Package sends the whole app as one file.
 Keys stay on the phone (localStorage) and are never in backups.
+
+## New in iPhone v4.9.24 (full upgrade to match Android v4.9.24)
+
+Open the **⋯ More** menu or **Settings**. Both list these hubs:
+
+- **🔑 My Keys & Health / API Hub**: 28 keys, each with a large cyan-underlined box, a Paste button, Save, a live Test with a status badge, an explanation and a Get key link. Keys are stored only on this iPhone and are never put in backups. ElevenLabs scoped keys are tested by making a short speech clip.
+- **🎨 Creative Studio**: a CREATE gallery with 19 templates in 2 columns (Featured, Cinema, Comics, Ads, Music, Character, Remake) and 14 animation styles, an AI Character Generator, and Watch & Remake (pulls frames from a video, describes them with Vision AI, and draws remake frames). Pictures use gpt-image-2.5-flare, then gpt-image-2. Creative Studio makes pictures and storyboard frames, not rendered video.
+- **🎬 Screenplay Studio**: an ElevenLabs key box at the top, a screenplay parser (scenes, speakers, delivery notes), automatic casting across the built-in voices (Adam, Callum, Arnold, Antoni, Brian, Sarah) that you can change per character, and Play / Download for each line's audio. Audio is saved to Workspace.
+- **💳 Payment QR Hub**: Square, PayPal, Cash App, Venmo and Chime links, each with a QR code and Share. It can also scan a payment QR from a photo when the browser supports BarcodeDetector.
+- **🌐 UAI-EOS Hosting & Domain Hub**: Command Center plus all 7 engines (Hosting on GitHub Pages, Digital Lifeline, Domain Switchboard with Get a Domain and live RDAP/DNS availability checks, Data Architect, Nson, Omni Weaver, Knowledge).
+- **🏢 Business Automation & Agent Swarm**: CRM leads and customers saved on the phone, with HubSpot and Salesforce sync when keys are set; Campaign Manager; real Resend / SendGrid email sends; Twilio calls and SMS and Vapi calls; Stripe, Mercury and Plaid balances. Every result is the real API response or the real error. Some services may refuse calls made directly from a browser.
+- **📡 Live Studio**: front/back camera and mic preview, recording with MediaRecorder, and saved stream setups for RTMP / Restream / YouTube / Twitch / Facebook / TikTok Live with one-tap links. Safari cannot send RTMP itself, so the stream is started from the platform's app or Restream.
+- **📁 Workspace**: every saved picture, audio clip, recording, script, app, import and backup, with Play / View, Edit (text and apps), Download, Share (iOS share sheet, or download if sharing isn't available) and Delete.
+- **Chat & call polish**: links in chat are clickable; a "What's next" hint is posted and spoken when a workflow finishes; one consistent male voice (ElevenLabs Adam when an ElevenLabs key is set, otherwise OpenAI tts-1-hd onyx); movable, minimizable floating Orchestrator and Call panels.
+
+All earlier 3.9 features still work.
 
 ## New in 3.9 (ported from the Android 3.6-3.9 features, as far as iPhone Safari allows)
 
