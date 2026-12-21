@@ -17,7 +17,7 @@ final class ToolRouter {
     private ToolRouter() {}
 
     static final String[] CORE = {
-            "web_search", "get_weather", "read_page", "remember", "forget", "manage_keys", "navigate_app", "list_files",
+            "web_search", "get_weather", "read_page", "remember", "forget", "manage_keys", "navigate_app", "uai_eos_hub", "list_files",
             "read_file", "share_link", "app_help", "where_am_i", "look_around", "inspect_app_state", "list_calendar_events",
             "create_calendar_event", "ask_ai", "open_page"};
 
