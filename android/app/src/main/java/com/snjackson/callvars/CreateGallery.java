@@ -39,7 +39,7 @@ import java.util.concurrent.Executors;
 /** v4.9.19: the visual CREATE gallery (2-column template cards), AI Character studio, Watch & Remake, studio voiceovers. */
 final class CreateGallery {
     static final int REQ_VOICE = 7411, REQ_VIDEO = 7412;
-    static final String[] TABS = {"For You", "Viral", "Animation Styles", "AI Characters", "Watch & Remake", "Commercial", "Music Video"};
+    static final String[] TABS = {"For You", "Viral", "Animation Styles", "AI Characters", "Watch & Remake", "Screenplay", "Commercial", "Music Video"};
 
     static final class Template {
         final String title, tab, style, badge, aspect; final int clips, seconds;
@@ -78,6 +78,9 @@ final class CreateGallery {
     Dialog dialog;
     LinearLayout grid;
     String tab = TABS[0];
+    String pendingScreenplay = "";
+    ScreenplayStudio.Script script;
+    java.util.Map<String, ScreenplayStudio.Cast> castMap;
     java.util.function.Consumer<String> voiceSink;
     java.util.function.Consumer<Uri> videoSink;
     EditText watchLink;
@@ -298,6 +301,7 @@ final class CreateGallery {
         grid.removeAllViews();
         if ("AI Characters".equals(tab)) { charactersTab(); return; }
         if ("Watch & Remake".equals(tab)) { watchTab(); return; }
+        if ("Screenplay".equals(tab)) { screenplayTab(pendingScreenplay); return; }
         List<Template> list = new ArrayList<>();
         for (Template t : TEMPLATES) if ("For You".equals(tab) || t.tab.equals(tab) || ("For You".equals(tab))) list.add(t);
         if ("For You".equals(tab)) { /* all templates, featured order */ }
@@ -631,6 +635,11 @@ final class CreateGallery {
     String fromChat(String request, String styleHint) {
         String q = request == null ? "" : request;
         AnimationStyles.Style st = AnimationStyles.match(styleHint == null || styleHint.isEmpty() ? q : styleHint + " " + q);
+        if (ScreenplayStudio.HEADING.matcher("").matches() || q.matches("(?s).*(?m)^\\s*(INT\\.|EXT\\.).*") || (q.toLowerCase(java.util.Locale.ROOT).contains("screenplay") && q.length() > 200)) {
+            pendingScreenplay = q;
+            a.runOnUiThread(() -> show("Screenplay"));
+            return "Opened the Screenplay tab with your script. Check the cast voices, pick a style, and tap Produce Film from Screenplay.";
+        }
         String url = VideoWatcher.firstUrl(q);
         if (url != null) { a.runOnUiThread(() -> openWatch(url, null)); return "Opening Watch & Remake for that link; it watches the video and shows the shot breakdown with a Remake button."; }
         if (q.toLowerCase(Locale.ROOT).matches(".*\\bcharacter\\b.*") && !q.toLowerCase(Locale.ROOT).matches(".*\\b(video|movie|film|clip)\\b.*")) {
@@ -642,5 +651,146 @@ final class CreateGallery {
         generate(q, st, null, VoiceoverEngine.preset(q), null, null, null);
         return "Making the video now: planning shots, drawing each scene with text-to-image" + (st == null ? "" : " in " + st.name)
                 + ", recording the " + VoiceoverEngine.preset(q).name + " voiceover, then assembling the MP4. It plays when done.";
+    }
+
+    // ------------------------------------------------------------------ Screenplay-to-Film (v4.9.20)
+
+    void screenplayTab(String initial) {
+        grid.removeAllViews();
+        grid.addView(tv("Screenplay to Film", 20, Color.WHITE, true), lpTop());
+        boolean hasKey = !VoiceoverEngine.elevenKey(a).isEmpty();
+        grid.addView(pill(hasKey ? "\uD83C\uDF99 ElevenLabs Ready" : "\uD83D\uDD11 Add ElevenLabs Key", hasKey ? 0xFF1F7A3A : 0xFFB45309, Color.WHITE,
+                v -> { if (VoiceoverEngine.elevenKey(a).isEmpty()) addElevenKeyDialog(); }), lpTop());
+        grid.addView(tv("Paste a screenplay (INT./EXT. scenes, character names, dialogue) or a simple script. Each character gets its own ElevenLabs voice.", 13, 0xFFBBBBBB, false), lpTop());
+        final EditText box = field("Paste your screenplay here\u2026", initial == null ? "" : initial);
+        box.setMinLines(6);
+        box.setGravity(Gravity.TOP);
+        grid.addView(box, lpTop());
+        final LinearLayout castBox = new LinearLayout(a);
+        castBox.setOrientation(LinearLayout.VERTICAL);
+        final AnimationStyles.Style[] style = {AnimationStyles.byId("photoreal")};
+        final TextView styleBtn = pill("Style: " + style[0].name, 0xFF1C1C1E, Color.WHITE, null);
+        styleBtn.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle("Animation / cinema style").setItems(AnimationStyles.names(), (dd, w) -> {
+            style[0] = AnimationStyles.ALL[w]; styleBtn.setText("Style: " + style[0].name); }).show());
+        final TextView prog = tv("", 13, 0xFFBBBBBB, false);
+        grid.addView(pill("\uD83C\uDFAD Read screenplay & cast voices", 0xFF2D7FF9, Color.WHITE, v -> {
+            String t = box.getText().toString();
+            script = ScreenplayStudio.parseScreenplay(t);
+            castMap = ScreenplayStudio.cast(script.characters);
+            showCast(castBox);
+            prog.setText(script.allLines().isEmpty() ? "No dialogue found. Paste the screenplay first." : "Found " + script.scenes.size() + " scene(s), "
+                    + script.characters.size() + " character(s), " + script.allLines().size() + " spoken line(s).");
+        }), lpTop());
+        grid.addView(castBox, lpTop());
+        grid.addView(styleBtn, lpTop());
+        grid.addView(pill("\uD83C\uDFAC Produce Film from Screenplay", 0xFFE0245E, Color.WHITE, v -> {
+            String t = box.getText().toString();
+            if (t.trim().isEmpty()) { prog.setText("Paste the screenplay first."); return; }
+            if (script == null || !t.equals(lastParsed)) { script = ScreenplayStudio.parseScreenplay(t); castMap = ScreenplayStudio.cast(script.characters); lastParsed = t; showCast(castBox); }
+            produceFilm(script, castMap, style[0], prog);
+        }), lpTop());
+        grid.addView(prog, lpTop());
+        if (script != null) showCast(castBox);
+    }
+
+    String lastParsed = "";
+
+    void showCast(LinearLayout castBox) {
+        castBox.removeAllViews();
+        if (script == null || castMap == null) return;
+        castBox.addView(tv("Cast (tap a character to change the voice)", 15, Color.WHITE, true));
+        for (final String ch : script.characters) {
+            final TextView row = pill(ch + "  \u2192  " + castMap.get(ch).label, 0xFF1C1C1E, Color.WHITE, null);
+            row.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle("Voice for " + ch).setItems(ScreenplayStudio.castLabels(), (dd, w) -> {
+                castMap.put(ch, ScreenplayStudio.ALL_CAST[w]);
+                row.setText(ch + "  \u2192  " + castMap.get(ch).label);
+            }).show());
+            castBox.addView(row, lpTop());
+        }
+    }
+
+    void addElevenKeyDialog() {
+        final EditText e = field("Paste your ElevenLabs key (starts with sk_)", "");
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        new AlertDialog.Builder(a).setTitle("Add ElevenLabs Key").setView(e).setPositiveButton("Save", (d, w) -> {
+            String k = e.getText().toString().trim();
+            if (!k.isEmpty()) SecureStore.get(a).edit().putString("api_elevenlabs_key", k).apply();
+            screenplayTab(pendingScreenplay);
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    static long audioMs(File f) {
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try { r.setDataSource(f.getPath()); String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION); return d == null ? 0 : Long.parseLong(d); }
+        catch (Exception e) { return 0; }
+        finally { try { r.release(); } catch (Exception ignored) { } }
+    }
+
+    void produceFilm(final ScreenplayStudio.Script sc, final java.util.Map<String, ScreenplayStudio.Cast> cast, final AnimationStyles.Style style, final TextView prog) {
+        bg.execute(() -> {
+            try {
+                if (sc.scenes.isEmpty()) { a.runOnUiThread(() -> prog.setText("Nothing to film: paste a screenplay.")); return; }
+                String id = "movie-" + System.currentTimeMillis();
+                File dir = new File(root(), id); new File(dir, "media").mkdirs();
+                JSONArray shots = new JSONArray(), vo = new JSONArray();
+                java.util.Map<String, Integer> engines = new java.util.LinkedHashMap<>();
+                long at = 0; int n = 0;
+                for (int si = 0; si < sc.scenes.size(); si++) {
+                    ScreenplayStudio.Scene scene = sc.scenes.get(si);
+                    a.runOnUiThread(() -> prog.setText("Drawing scene art\u2026"));
+                    StringBuilder act = new StringBuilder(scene.heading.replaceAll("(?i)^(INT\\.|EXT\\.|INT/EXT\\.?)\\s*", ""));
+                    for (String x : scene.action) act.append(". ").append(x);
+                    if (act.toString().trim().isEmpty()) for (ScreenplayStudio.Line l : scene.lines) act.append(l.text).append(' ');
+                    String prompt = AnimationStyles.apply("Cinematic film still. " + act.toString().trim(), style) + ". No text, no watermark.";
+                    File img = new File(dir, "media/scene-" + si + ".png");
+                    byte[] png = host.ai().image(prompt, "1536x1024");
+                    try (FileOutputStream o = new FileOutputStream(img)) { o.write(png); }
+                    List<ScreenplayStudio.Line> lines = new ArrayList<>(scene.lines);
+                    if (lines.isEmpty()) {
+                        shots.put(new JSONObject().put("kind", "ai_image").put("file", img.getPath()).put("duration", 4).put("move", "ken_burns").put("transition", "fade"));
+                        at += 4000;
+                        continue;
+                    }
+                    for (ScreenplayStudio.Line l : lines) {
+                        n++;
+                        final int nn = n;
+                        a.runOnUiThread(() -> prog.setText("Recording line " + nn + " (" + l.speaker + ")\u2026"));
+                        ScreenplayStudio.Cast c = cast.get(l.speaker);
+                        if (c == null) c = ScreenplayStudio.NARRATOR;
+                        double dur = 4;
+                        try {
+                            VoiceoverEngine.Result vr = VoiceoverEngine.renderLine(a, host.ai(), l.text, c, l.delivery, new File(dir, "media/line-" + n));
+                            engines.put(vr.engine, engines.containsKey(vr.engine) ? engines.get(vr.engine) + 1 : 1);
+                            long ms = audioMs(vr.file);
+                            dur = Math.max(3, ms / 1000.0 + 0.8);
+                            vo.put(new JSONObject().put("file", vr.file.getPath()).put("at_ms", at + 300));
+                        } catch (Exception e) { /* keep the picture even if a line fails */ }
+                        String sub = ScreenplayStudio.subtitle(l);
+                        shots.put(new JSONObject().put("kind", "ai_image").put("file", img.getPath()).put("duration", dur).put("move", "ken_burns").put("transition", "none")
+                                .put("title", new JSONObject().put("text", sub).put("style", "bold").put("position", "lower")));
+                        at += Math.round(dur * 1000);
+                    }
+                }
+                String card = sc.titleCard.isEmpty() ? sc.title : sc.titleCard;
+                shots.put(new JSONObject().put("kind", "title_card").put("duration", 4).put("transition", "fade")
+                        .put("title", new JSONObject().put("text", card).put("style", "cinematic")));
+                JSONObject project = new JSONObject().put("id", id).put("title", sc.title).put("aspect", "16:9").put("premise", sc.title)
+                        .put("script", "").put("created", System.currentTimeMillis()).put("shots", shots).put("music", new JSONObject().put("prompt", ""))
+                        .put("voiceover_files", vo);
+                try (FileOutputStream o = new FileOutputStream(new File(dir, "project.json"))) { o.write(project.toString(2).getBytes("UTF-8")); }
+                StringBuilder eng = new StringBuilder();
+                for (java.util.Map.Entry<String, Integer> en : engines.entrySet()) eng.append(eng.length() > 0 ? ", " : "").append(en.getKey()).append(" \u00D7 ").append(en.getValue());
+                final String summary = eng.toString();
+                a.runOnUiThread(() -> {
+                    prog.setText("Assembling the film\u2026");
+                    File out = new File(dir, "final.mp4");
+                    StudioAssembler.assemble(a, project, out, pct -> prog.setText("Assembling " + pct + "%"), (f, err) -> {
+                        if (err != null) { prog.setText("Assembly failed: " + err); return; }
+                        prog.setText("Film ready: " + sc.title + (summary.isEmpty() ? "" : "\nVoices: " + summary));
+                        studio.play(f);
+                    });
+                });
+            } catch (Exception e) { a.runOnUiThread(() -> prog.setText("Couldn't make the film: " + e.getMessage())); }
+        });
     }
 }

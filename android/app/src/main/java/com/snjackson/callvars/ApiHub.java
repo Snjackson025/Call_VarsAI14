@@ -356,6 +356,18 @@ final class ApiHub {
             c.setRequestMethod("GET");
             c.setConnectTimeout(10000);
             c.setReadTimeout(10000);
+            key = key.trim();   // v4.9.20
+            if ("elevenlabs".equals(p.id)) {
+                // Scoped ElevenLabs keys speak but can't list voices: test the real text-to-speech endpoint.
+                c.disconnect();
+                try {
+                    VoiceoverEngine.elevenLabsVoice(key, "pNInz6obpgDQGcFmaJgB", "Ok.", 0.5, 0.75, 0.0);
+                    return "LIVE OK (ElevenLabs text-to-speech answered with audio, " + (System.currentTimeMillis() - t0) + "ms)";
+                } catch (Exception e) {
+                    String hint = ScreenplayStudio.invalidKeyHint(key, String.valueOf(e.getMessage()));
+                    return hint != null ? hint : "ElevenLabs text-to-speech failed: " + e.getMessage();
+                }
+            }
             c.setRequestProperty("Authorization", "Bearer " + key);
             if ("anthropic".equals(p.id)) {
                 c.setRequestProperty("x-api-key", key);
