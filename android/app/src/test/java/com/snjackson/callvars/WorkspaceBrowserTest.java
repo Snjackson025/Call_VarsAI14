@@ -53,7 +53,7 @@ public class WorkspaceBrowserTest {
 
     @Test public void imageModelFallbackOrder() {
         assertArrayEquals(new String[]{"grok-2-image"}, AiClient.imageModels("https://api.x.ai/v1/images/generations"));
-        assertArrayEquals(new String[]{"gpt-image-1", "dall-e-3", "dall-e-2"}, AiClient.imageModels("https://api.openai.com/v1/images/generations"));
+        assertArrayEquals(new String[]{"gpt-image-2.5-flare", "gpt-image-2"}, AiClient.imageModels("https://api.openai.com/v1/images/generations"));
         assertEquals("1024x1024", AiClient.dalleSize("dall-e-2", "1792x1024"));
     }
 }
