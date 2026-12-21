@@ -89,6 +89,7 @@ final class KeyInventory {
         c.add(e("twilio", "Twilio phone & SMS", C2, "s:biz_twilio_account_sid,s:biz_twilio_auth_token,s:biz_twilio_from_number,s:biz_twilio_twiml_url", "Sends text messages (SMS) and makes phone calls from your Twilio number.", "sms,phone_calls", "Rotate the Auth Token in Twilio if calls or texts start failing; rotate every 90 days as a habit.", "https://console.twilio.com/", "biz:twilio"));
         c.add(e("vapi", "Vapi AI phone answering", C2, "s:biz_vapi_api_key,s:biz_vapi_assistant_id,s:biz_vapi_phone_number_id", "Lets an AI assistant answer and place phone calls.", "phone_calls,ai_answering", ROTATE, "https://dashboard.vapi.ai/api-keys", "biz:vapi"));
         c.add(e("github", "GitHub", C2, "s:github_token", "Lists repos, files issues, and commits files to your GitHub.", "code_repo", "GitHub tokens expire on the date you chose (or never). Make a new one if GitHub says it expired.", "https://github.com/settings/tokens", "biz:github"));
+        c.add(e("porkbun", "Porkbun domain registrar", C2, "s:porkbun_api_key,s:porkbun_secret_key", "Shows live domain prices and auto-wires DNS to GitHub Pages in UAI-EOS Get a Domain.", "domains,dns", "Make new API keys in Porkbun if they stop working. Turn on API access for each domain.", "https://porkbun.com/account/api", "porkbun"));
         c.add(e("webhook", "Business webhook", C2, "s:biz_webhook_url,s:biz_webhook_auth_header", "Sends events to your own automation (Zapier, Make, your server).", "automation,webhook", "Change it if the webhook URL or its secret changes.", "", "biz:webhook"));
         // 3. Email & Media
         c.add(e("gmail", "Gmail / IMAP email", C3, "p:mail_user,s:mail_pass,p:mail_host", "Reads your inbox and sends email from your account.", "email_read,email_send", "Re-verify if your password or 2-step verification changes, or if Google revokes the app password.", "https://myaccount.google.com/apppasswords", "mail"));
@@ -333,6 +334,11 @@ final class KeyInventory {
                 k.ok = r.ok;
                 k.msg = (r.httpCode > 0 ? "HTTP " + r.httpCode + " \u2014 " : "") + r.summary;
                 if (id.equals("cloudinary")) { k = cloudinary(c); }
+            } else if (t.equals("porkbun")) {
+                String r = DomainGet.porkbunPing(c);
+                k.ran = true;
+                k.ok = r.startsWith("Porkbun connected");
+                k.msg = r;
             } else if (t.equals("mail")) {
                 String r = Tools.testSavedEmail(c);
                 k.ran = true;
