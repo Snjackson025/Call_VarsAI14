@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>CallVarsAI214 iPhone v4.9.24</title>
+<title>CallVarsAI214 iPhone v4.9.25</title>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -175,7 +175,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "4.9.24";
+const CV_VERSION = "4.9.25";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -1628,7 +1628,9 @@ window.V424 = V424;
     ["mercury", "Mercury API token", "Business checking balance.", "https://mercury.com/", 1],
     ["plaid_client", "Plaid client ID", "Bank balances through Plaid.", "https://dashboard.plaid.com/", 0],
     ["plaid_secret", "Plaid secret", "Bank balances through Plaid.", "https://dashboard.plaid.com/", 1],
-    ["plaid_token", "Plaid access token", "The linked bank account.", "https://dashboard.plaid.com/", 1]
+    ["plaid_token", "Plaid access token", "The linked bank account.", "https://dashboard.plaid.com/", 1],
+    ["callvars_backend_url", "CallVars Backend URL (Load Balancer / CDN)", "Address of your own CallVars Cloud Stack (infra/). Used by the Control Plane in UAI-EOS 001.", "https://github.com/Snjackson025/Call_VarsAI14/blob/master/infra/README.md", 0],
+    ["callvars_backend_token", "CallVars Backend Bearer Token", "Lets the app run compute jobs on your CallVars Cloud Stack.", "https://github.com/Snjackson025/Call_VarsAI14/blob/master/infra/README.md", 1]
   ];
   function st(r) { return r.ok ? "WORKING" : (r.status === 401 || r.status === 403 ? "INVALID (HTTP " + r.status + ")" : "HTTP " + r.status); }
   async function probe(id) {
@@ -1658,6 +1660,8 @@ window.V424 = V424;
         case "twilio_token": return st(await J("https://api.twilio.com/2010-04-01/Accounts/" + V.keyGet("twilio_sid") + ".json", { headers: { Authorization: "Basic " + btoa(V.keyGet("twilio_sid") + ":" + v) } }));
         case "vapi": return st(await J("https://api.vapi.ai/assistant", { headers: { Authorization: "Bearer " + v } }));
         case "mercury": return st(await J("https://api.mercury.com/api/v1/accounts", { headers: { Authorization: "Bearer " + v } }));
+        case "callvars_backend_url": { const b = V.cloud.normalizeBase(v); if (!b) return "INVALID URL"; const r = await J(b + "/health", { cache: "no-store" }); const j = await r.json().catch(() => ({})); return r.ok && j.serverId ? "WORKING (" + j.serverId + ", v" + j.version + ")" : "HTTP " + r.status; }
+        case "callvars_backend_token": { const b = V.cloud.normalizeBase(V.keyGet("callvars_backend_url")); if (!b) return "SAVED (add the backend URL to test)"; return "SAVED (checked when a backend job runs; a wrong token gets HTTP 401)"; }
         default: return "SAVED (no live test for this value)";
       }
     } catch (e) { return "COULD NOT REACH (browser blocked or offline)"; }
@@ -1970,9 +1974,9 @@ window.V424 = V424;
   }
 
   function openUai() {
-    const b = hub("🌐 UAI-EOS Hosting & Domain Hub", "<p class='v4p'>UAI-EOS Build 001 · CallVarsAI iPhone v4.9.24</p>");
-    V.tabs(b, ["Command Center", "1 Hosting", "2 Digital Lifeline", "3 Switchboard & Get a Domain", "4 Data Architect", "5 Nson", "6 Omni Weaver", "7 Knowledge"],
-      (i, body) => [command, hosting, lifeline, switchboard, dataArch, nson, omni, knowledge][i](body));
+    const b = hub("🌐 UAI-EOS Hosting & Domain Hub", "<p class='v4p'>UAI-EOS Build 001 · CallVarsAI iPhone v4.9.25</p>");
+    V.tabs(b, ["Command Center", "1 Hosting", "2 Digital Lifeline", "3 Switchboard & Get a Domain", "4 Data Architect", "5 Nson", "6 Omni Weaver", "7 Knowledge", "🧠 General Orchestrator"],
+      (i, body) => [command, hosting, lifeline, switchboard, dataArch, nson, omni, knowledge, (bd) => V.cloud.orchestrator(bd)][i](body));
   }
   function command(body) {
     const kn = S.get("v424_knowledge", []), eco = S.get("v424_eco", []);
@@ -2003,6 +2007,7 @@ window.V424 = V424;
         box.appendChild(c);
       });
     };
+    V.cloud.controlPlane(body);
     list();
     body.querySelector("#hGo").onclick = async () => {
       const o = body.querySelector("#hOut");
@@ -2521,7 +2526,7 @@ window.V424 = V424;
   openSettings = function () {
     origSettings();
     const f = $("setForm");
-    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.24 hubs";
+    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.25 hubs";
     const more = Array.from(f.querySelectorAll("h3")).find(x => x.textContent === "More");
     (more || f).insertAdjacentElement(more ? "beforebegin" : "beforeend", h);
     ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.className = "big v4menu"; x.innerHTML = label; x.onclick = () => { closeSheet("settings"); fn(); }; h.insertAdjacentElement("afterend", x); });
@@ -2549,9 +2554,259 @@ window.V424 = V424;
   [["Chat", () => $("bChat").click()], ["Call", () => $("bCall").click()], ["Apps", () => $("bApps").click()], ["Settings", () => $("bSet").click()], ["More", () => $("bMore").click()]].forEach(([l, fn]) => { const x = document.createElement("button"); x.textContent = l; x.onclick = fn; callPanel.querySelector(".v4fb").appendChild(x); });
   callPanel.classList.add("min"); callPanel.querySelector(".v4fmin").innerHTML = "&#43;";
 
-  document.title = "CallVarsAI214 iPhone v4.9.24";
+  document.title = "CallVarsAI214 iPhone v4.9.25";
 })();
 
+
+// =====================================================================
+// v4.9.25: Compute & Infrastructure Control Plane (UAI-EOS 001) and Autonomous General Orchestrator.
+// Shows only real responses from the user's own infra/ stack. Nothing simulated.
+// =====================================================================
+(() => {
+  const V = V424;
+  const NOT_CONNECTED = "Not Connected \u2014 deploy infra/ stack on your host and paste your Load Balancer / CDN URL";
+  const INFRA_README = "https://github.com/Snjackson025/Call_VarsAI14/blob/master/infra/README.md";
+  function normalizeBase(inn) {
+    let s = String(inn || "").trim();
+    if (!s) return null;
+    if (!/^https?:\/\//i.test(s)) s = "https://" + s;
+    s = s.replace(/\/+$/, "");
+    try { const u = new URL(s); if (!u.hostname || u.username || u.password) return null; } catch (e) { return null; }
+    return s;
+  }
+  function base() { return normalizeBase(V.keyGet("callvars_backend_url")); }
+  function fmtBytes(b) { return b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : Math.round(b / 1048576) + " MB"; }
+  function uptime(s) { s = +s || 0; const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return (d ? d + "d " : "") + h + "h " + m + "m " + (s % 60) + "s"; }
+  function lbCard(b, status, ms, hd) {
+    const g = (k) => hd.get(k) || "";
+    let s = "URL: " + b + "\nHTTP " + status + " in " + ms + " ms";
+    s += "\nLoad balancer: " + (g("x-load-balancer") || "no X-Load-Balancer header visible (direct server, or the browser cannot read this header)");
+    s += "\nUpstream server: " + (g("x-upstream-server") || g("x-served-by") || "not reported");
+    if (g("cf-ray") || g("cf-cache-status")) s += "\nCDN: Cloudflare" + (g("cf-ray") ? " \u00B7 CF-Ray " + g("cf-ray") : "") + (g("cf-cache-status") ? " \u00B7 CF-Cache-Status " + g("cf-cache-status") : "");
+    else s += "\nCDN: no Cloudflare headers visible (not behind the CDN, or headers hidden by the browser)";
+    if (!/^https:/i.test(b)) s += "\nWarning: this URL is http. iPhone Safari blocks http from this https page; put Cloudflare in front for HTTPS.";
+    return s;
+  }
+  function serverCard(h) {
+    if (!h) return "No data";
+    let s = (h.serverId || "?") + " \u00B7 host " + (h.hostname || "?") + " \u00B7 v" + (h.version || "?");
+    if (h.cpu) { s += "\nCPU: " + h.cpu.cores + " cores \u00B7 " + (h.cpu.model || ""); if (Array.isArray(h.cpu.loadavg)) s += "\nLoad average: " + h.cpu.loadavg.join(", "); }
+    if (h.memory) s += "\nRAM free: " + fmtBytes(h.memory.freeBytes) + " of " + fmtBytes(h.memory.totalBytes);
+    s += "\nUptime: " + uptime(h.uptimeSec);
+    return s;
+  }
+  function dbCard(health, w, r) {
+    const t = health && health.dbTopology; let s = "";
+    if (!t) s = "No dbTopology in /health.";
+    else { s = "Primary: " + t.primary + "\nRead replica: " + t.replica; (t.shards || []).forEach(x => { s += "\n" + x.name + " on " + x.host; }); }
+    if (w) s += "\nRoute test 'test' write -> " + w.target + " (" + w.shard + ")";
+    if (r) s += "\nRoute test 'test' read -> " + r.target + " (" + r.targetRole + ", fallback " + r.fallback + ")";
+    return s;
+  }
+  async function getJson(url) {
+    const t0 = Date.now();
+    const r = await fetch(url, { cache: "no-store" });
+    const text = await r.text();
+    let j = null; try { j = JSON.parse(text); } catch (e) {}
+    return { status: r.status, headers: r.headers, json: j, text, ms: Date.now() - t0 };
+  }
+  function card(title, text) { return "<div class='v4card'><div class='v4h'>" + V.esc2(title) + "</div><pre class='v4pre' style='white-space:pre-wrap'>" + V.esc2(text) + "</pre></div>"; }
+  function notConnectedHtml() { return "<div class='v4card'><div style='font-size:18px;color:#FDE68A;font-weight:700'>" + V.esc2(NOT_CONNECTED) + "</div><div class='v4acts'>" + V.link("\uD83D\uDCD6 Open infra/README.md on GitHub", INFRA_README) + "</div></div>"; }
+
+  function controlPlane(body) {
+    const u = V.field("CallVars Backend URL (Load Balancer / CDN URL)", "https://api.your-domain.com", V.keyGet("callvars_backend_url"));
+    const t = V.field("Backend Bearer Token", V.keyGet("callvars_backend_token") ? "saved (paste to replace)" : "CALLVARS_BACKEND_TOKEN from infra/.env", "", true);
+    const wrap = document.createElement("div");
+    wrap.innerHTML = "<div class='v4h'>\uD83D\uDDA5\uFE0F Compute &amp; Infrastructure Control Plane</div><p class='v4p'>Live status of your own CallVars Cloud Stack: NGINX load balancer, 2 servers with CPU / RAM, PostgreSQL primary + read replica + shard, and CDN. Nothing here is simulated. Settings are also in My Keys &amp; Health.</p>" +
+      u.html + t.html + "<div class='v4acts'>" + V.btn("\uD83D\uDCBE Save Backend Settings", "blue", "cpSaveB") + V.btn("\uD83D\uDCE1 Probe Live Cluster", "", "cpProbe") + "</div><div id='cpRes'></div>" +
+      "<div class='v4h'>Run a compute job on your backend</div>" + V.field("Text to audit (SHA-256) or domains to check (comma separated)", "hello  /  example.com, example.org", "").html.replace("class='v4in'", "class='v4in' data-job='1'") +
+      "<div class='v4acts'>" + V.btn("SHA-256 job", "blue", "cpSha") + V.btn("Domain check job", "blue", "cpDom") + "</div><pre class='v4pre' id='cpJob' style='white-space:pre-wrap'></pre>";
+    body.appendChild(wrap);
+    V.wirePaste(wrap);
+    const res = wrap.querySelector("#cpRes");
+    const showState = () => { res.innerHTML = base() ? "<p class='v4p'>Backend URL saved: " + V.esc2(base()) + ". Tap Probe Live Cluster to read live status.</p>" : notConnectedHtml(); };
+    showState();
+    wrap.querySelector("#cpSaveB").onclick = () => {
+      const b = wrap.querySelector("#" + u.id).value.trim();
+      if (b && !normalizeBase(b)) { toast("That backend URL isn't valid."); return; }
+      V.keySet("callvars_backend_url", b);
+      const tv = wrap.querySelector("#" + t.id).value.trim(); if (tv) V.keySet("callvars_backend_token", tv);
+      wrap.querySelector("#" + t.id).value = "";
+      toast("Saved on this iPhone."); showState();
+    };
+    wrap.querySelector("#cpProbe").onclick = async () => {
+      const b = base();
+      if (!b) { showState(); return; }
+      res.innerHTML = "<p class='v4p'>Probing " + V.esc2(b) + "\u2026</p>";
+      try {
+        const h = await getJson(b + "/health");
+        const [m, w, r] = await Promise.all([getJson(b + "/metrics").catch(() => null), getJson(b + "/api/shard/route?key=test&op=write").catch(() => null), getJson(b + "/api/shard/route?key=test&op=read").catch(() => null)]);
+        let srv = serverCard(h.json);
+        if (m && m.status === 200 && m.json) { const rq = m.json.requests || {}, jb = m.json.jobs || {}; srv += "\nMetrics: requests " + rq.total + " \u00B7 jobs completed " + jb.completed + (m.json.memory ? " \u00B7 process RAM " + fmtBytes(m.json.memory.processRssBytes) : ""); }
+        else if (m) srv += "\n/metrics: HTTP " + m.status;
+        srv += "\nEach probe is answered by one of the 2 servers chosen by the load balancer. Probe again to see the other one.";
+        res.innerHTML = card("\u2696\uFE0F Load Balancer & CDN", lbCard(b, h.status, h.ms, h.headers)) + card("\uD83D\uDDA5\uFE0F Server answering this probe + CPU / RAM", h.json ? srv : "HTTP " + h.status + ": " + h.text.slice(0, 300)) +
+          card("\uD83D\uDDC4\uFE0F Database Topology", dbCard(h.json, w && w.status === 200 ? w.json : null, r && r.status === 200 ? r.json : null));
+      } catch (e) { res.innerHTML = card("Status", "Could not reach " + b + ": " + e.message + "\nCheck the URL, that the stack is running, and that it uses HTTPS."); }
+    };
+    const jobInput = wrap.querySelector("input[data-job]");
+    const runJob = async (type) => {
+      const out = wrap.querySelector("#cpJob"); const b = base();
+      if (!b) { out.textContent = NOT_CONNECTED; return; }
+      const text = jobInput.value.trim(); if (!text) { out.textContent = "Type something first."; return; }
+      out.textContent = "Sending job to backend\u2026";
+      try {
+        const bodyJ = { type }; if (type === "sha256") bodyJ.text = text; else bodyJ.domains = text;
+        const hd = { "Content-Type": "application/json" }; const tok = V.keyGet("callvars_backend_token"); if (tok) hd.Authorization = "Bearer " + tok;
+        const t0 = Date.now();
+        const r = await fetch(b + "/api/jobs", { method: "POST", headers: hd, body: JSON.stringify(bodyJ) });
+        out.textContent = "HTTP " + r.status + " in " + (Date.now() - t0) + " ms\n" + (await r.text());
+      } catch (e) { out.textContent = "Job failed: " + e.message; }
+    };
+    wrap.querySelector("#cpSha").onclick = () => runJob("sha256");
+    wrap.querySelector("#cpDom").onclick = () => runJob("domain_check");
+  }
+
+  // ---------------- Autonomous General Orchestrator ----------------
+  function planSystem(backend) {
+    return "You are the planner of the CallVars Autonomous General Orchestrator, a multi-model planning and verification orchestrator that uses connected AI models and tools. It is not sentient AGI. " +
+      "Break the user's goal into 2 to 6 ordered steps. For each step pick the best tool: reasoning (think, write, research with the chat model), code (write or transform code/JSON), image (create a picture), voice (write a script to be spoken), hosting (website hosting or domain steps), backend (compute on the user's CallVars backend server: hashing, JSON/code transforms, domain checks; backend " + (backend ? "is connected" : "is NOT connected, so do not choose backend") + "). " +
+      "Reply ONLY with JSON: {\"steps\":[{\"title\":\"...\",\"tool\":\"reasoning|code|image|voice|hosting|backend\",\"instruction\":\"...\"}]}";
+  }
+  function parsePlan(raw, backend) {
+    const s = String(raw || ""); const a = s.indexOf("{"), b = s.lastIndexOf("}");
+    if (a < 0 || b <= a) throw new Error("The planner did not return a plan.");
+    const o = JSON.parse(s.slice(a, b + 1));
+    if (!Array.isArray(o.steps) || !o.steps.length) throw new Error("The plan has no steps.");
+    const out = [];
+    o.steps.slice(0, 8).forEach((x, i) => {
+      if (!x || !String(x.instruction || "").trim()) return;
+      let tool = String(x.tool || "reasoning").toLowerCase().trim();
+      if (!/^(reasoning|code|image|voice|hosting|backend)$/.test(tool)) tool = "reasoning";
+      if (tool === "backend" && !backend) tool = "code";
+      out.push({ title: String(x.title || "Step " + (i + 1)).trim(), tool, instruction: String(x.instruction).trim(), status: "pending", output: "", verify: "", attempts: 0 });
+    });
+    if (!out.length) throw new Error("The plan has no usable steps.");
+    return out;
+  }
+  function execSystem(tool) {
+    if (tool === "code") return "You are the code engine of an orchestrator. Produce the code or structured data the step asks for. Be correct and complete.";
+    if (tool === "voice") return "You are the script writer of an orchestrator. Write the spoken script the step asks for, natural and concise.";
+    if (tool === "hosting") return "You are the hosting and domain helper of an orchestrator. Give exact, real steps and records. Never invent prices or availability.";
+    return "You are the reasoning engine of an orchestrator. Complete the step carefully and concretely. Never invent facts; say when something is unknown.";
+  }
+  const VERIFY_SYS = "You verify one step of an orchestrated goal. Decide if the step output really accomplishes the step and moves toward the goal. Be strict but fair. Reply ONLY with JSON: {\"ok\":true|false,\"reason\":\"short reason\",\"fix\":\"what to change if not ok\"}";
+  function parseVerify(raw, s) {
+    const t = String(raw || "").trim();
+    try {
+      const o = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+      const ok = o.ok === true;
+      s.verify = (ok ? "Verified: " : "Not verified: ") + (o.reason || "") + (!ok && o.fix ? " Fix: " + o.fix : "");
+      return ok;
+    } catch (e) {
+      const ok = /^\W*(yes|ok|pass|verified)\b/i.test(t);
+      s.verify = (ok ? "Verified" : "Not verified") + " (verifier replied: " + t.slice(0, 160) + ")";
+      return ok;
+    }
+  }
+  function nextState(s, verified) {
+    if (verified) { s.status = "done"; return "next"; }
+    if (s.attempts < 2) { s.status = "running"; return "retry"; }
+    s.status = "failed"; return "stop";
+  }
+  function summary(goal, steps) {
+    const done = steps.filter(s => s.status === "done").length;
+    return "Orchestrator finished " + done + " of " + steps.length + " steps.\nGoal: " + goal + "\n" + steps.map((s, i) => (i + 1) + ". [" + s.status + "] " + s.title + " (" + s.tool + ")").join("\n");
+  }
+  function whatsNext(steps) {
+    const bad = steps.find(s => s.status !== "done");
+    if (bad) return "step \"" + bad.title + "\" did not pass verification. Read its output, adjust the goal, and run the orchestrator again.";
+    return "review the results, then save or share what you want to keep. You can run another goal any time.";
+  }
+  async function backendJob(goal, s, context) {
+    const b = base();
+    const js = await V.textChat("Turn the step into ONE backend job. Reply ONLY JSON: {\"type\":\"sha256|json_transform|code_transform|domain_check\", ...fields}. sha256 uses \"text\"; json_transform uses \"json\" and \"op\"; code_transform uses \"code\" and \"op\"; domain_check uses \"domains\".", "Goal: " + goal + "\nStep: " + s.title + "\nInstruction: " + s.instruction + context);
+    const body = JSON.parse(js.slice(js.indexOf("{"), js.lastIndexOf("}") + 1));
+    const hd = { "Content-Type": "application/json" }; const tok = V.keyGet("callvars_backend_token"); if (tok) hd.Authorization = "Bearer " + tok;
+    const r = await fetch(b + "/api/jobs", { method: "POST", headers: hd, body: JSON.stringify(body) });
+    const txt = await r.text();
+    if (r.status !== 200) { const e = new Error("backend job HTTP " + r.status + ": " + txt.slice(0, 300)); e.status = r.status; throw e; }
+    return "Backend job result:\n" + txt;
+  }
+  let running = false;
+  function orchestrator(body) {
+    const g = V.field("Goal", "e.g. Plan a landing page for my bakery and write the HTML", "");
+    body.innerHTML = "<div class='v4h'>\uD83E\uDDE0 Autonomous General Orchestrator</div><p class='v4p'>A multi-model planning and verification orchestrator. It uses your connected AI models and tools to plan, run and check multi-step goals. It is not sentient AGI.</p>" +
+      "<p class='v4p'>Backend compute server: " + V.esc2(base() || "not connected (steps run on the AI models)") + "</p>" + g.html +
+      "<div class='v4acts'>" + V.btn("\u25B6\uFE0F Plan, Execute &amp; Verify", "", "goRun") + "</div><div id='goOut'></div>";
+    V.wirePaste(body);
+    const out = body.querySelector("#goOut");
+    const add = (text, color) => { const d = document.createElement("pre"); d.className = "v4pre"; d.style.whiteSpace = "pre-wrap"; d.style.color = color || "#E5E7EB"; d.textContent = text; out.appendChild(d); return d; };
+    body.querySelector("#goRun").onclick = async () => {
+      const goal = body.querySelector("#" + g.id).value.trim();
+      if (running) { toast("The orchestrator is already running."); return; }
+      if (!goal) { toast("Type a goal first."); return; }
+      if (!cfg.key) { toast("Add your AI key in My Keys & Health first."); return; }
+      running = true; out.innerHTML = "";
+      const steps = [];
+      try {
+        const pv = add("1. Planning\u2026");
+        const backend = !!base();
+        const plan = parsePlan(await V.textChat(planSystem(backend), "Goal: " + goal), backend);
+        plan.forEach(s => steps.push(s));
+        pv.textContent = "Plan (" + steps.length + " steps):\n" + steps.map((s, i) => (i + 1) + ". " + s.title + "  [" + s.tool + "]").join("\n");
+        let context = "";
+        for (let i = 0; i < steps.length; i++) {
+          const s = steps[i];
+          const sv = add("Step " + (i + 1) + ": " + s.title + " \u2014 running\u2026");
+          let state = "retry", fix = "";
+          while (true) {
+            s.attempts++; s.status = "running";
+            let output = "";
+            try {
+              const user = "Goal: " + goal + "\n\nStep: " + s.title + "\nInstruction: " + s.instruction + context + (fix ? "\n\nThe previous attempt was not verified. " + fix : "");
+              if (s.tool === "backend" && base()) output = await backendJob(goal, s, context);
+              else if (s.tool === "image") {
+                const prompt = await V.textChat("Write a detailed image prompt for this request.", s.instruction);
+                const src = await V.genImage(prompt, "1024x1024");
+                await V.wsSave("orchestrator-" + Date.now() + ".png", await (await fetch(src)).blob(), "Media");
+                output = "Picture created and saved to Workspace.\nPrompt: " + prompt;
+                s.image = src;
+              } else output = await V.textChat(execSystem(s.tool), user);
+            } catch (e) {
+              s.verify = "Step failed: " + e.message;
+              // 4xx errors are not retried (no wasted paid retries)
+              state = e.status >= 400 && e.status < 500 ? (s.status = "failed", "stop") : nextState(s, false);
+              if (state === "retry") continue;
+              break;
+            }
+            s.output = output;
+            let ok = false;
+            if (!output.trim()) s.verify = "Not verified: empty output";
+            else { try { ok = parseVerify(await V.textChat(VERIFY_SYS, "Goal: " + goal + "\n\nStep: " + s.title + "\nInstruction: " + s.instruction + "\n\nStep output:\n" + output.slice(0, 6000)), s); } catch (e) { s.verify = "Verification call failed: " + e.message; } }
+            state = nextState(s, ok);
+            if (state !== "retry") break;
+            fix = s.verify;
+          }
+          sv.textContent = "Step " + (i + 1) + ": " + s.title + " [" + s.tool + "] \u2014 " + s.status.toUpperCase() + "\n" + s.verify + "\n\n" + s.output;
+          sv.style.color = s.status === "done" ? "#A7F3D0" : "#FCA5A5";
+          if (s.image) { const im = document.createElement("img"); im.src = s.image; im.style.width = "100%"; out.appendChild(im); }
+          if (state === "stop") break;
+          context += "\n\n## " + s.title + "\n" + s.output;
+        }
+        const sum = summary(goal, steps);
+        try { const kn = S.get("v424_knowledge", []); kn.unshift({ title: "Orchestrator: " + goal.slice(0, 80), text: sum + steps.map(s => "\n\n## " + s.title + "\n" + s.output.slice(0, 3000)).join(""), tags: "orchestrator", perm: "Private", date: Date.now() }); S.set("v424_knowledge", kn); } catch (e) {}
+        add(sum + "\nSaved to 007 Memory & Knowledge.", "#38BDF8");
+        V.nextStep(whatsNext(steps));
+        add("What's next: " + whatsNext(steps), "#FDE68A");
+      } catch (e) {
+        add("Orchestrator stopped: " + e.message, "#FCA5A5");
+        V.nextStep("check your AI key and connection, then run the orchestrator again.");
+      } finally { running = false; }
+    };
+  }
+  V.cloud = { normalizeBase, lbCard, serverCard, dbCard, parsePlan, parseVerify, nextState, summary, whatsNext, NOT_CONNECTED, controlPlane, orchestrator };
+})();
 
 </script>
 </body>

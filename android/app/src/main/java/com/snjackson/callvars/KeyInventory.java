@@ -91,6 +91,8 @@ final class KeyInventory {
         c.add(e("github", "GitHub", C2, "s:github_token", "Lists repos, files issues, and commits files to your GitHub.", "code_repo", "GitHub tokens expire on the date you chose (or never). Make a new one if GitHub says it expired.", "https://github.com/settings/tokens", "biz:github"));
         c.add(e("porkbun", "Porkbun domain registrar", C2, "s:porkbun_api_key,s:porkbun_secret_key", "Shows live domain prices and auto-wires DNS to GitHub Pages in UAI-EOS Get a Domain.", "domains,dns", "Make new API keys in Porkbun if they stop working. Turn on API access for each domain.", "https://porkbun.com/account/api", "porkbun"));
         c.add(e("webhook", "Business webhook", C2, "s:biz_webhook_url,s:biz_webhook_auth_header", "Sends events to your own automation (Zapier, Make, your server).", "automation,webhook", "Change it if the webhook URL or its secret changes.", "", "biz:webhook"));
+        c.add(e("callvars_backend_url", "CallVars Backend URL (Load Balancer / CDN)", C2, "s:callvars_backend_url", "Address of your own CallVars Cloud Stack (infra/). Used by the Compute & Infrastructure Control Plane in UAI-EOS 001.", "backend,hosting", "Change it if you move the stack to a new server or domain.", "https://github.com/Snjackson025/Call_VarsAI14/blob/master/infra/README.md", "backend"));
+        c.add(e("callvars_backend_token", "CallVars Backend Bearer Token", C2, "s:callvars_backend_token", "Lets the app run compute jobs on your CallVars Cloud Stack (/api/jobs).", "backend", "Generate a new CALLVARS_BACKEND_TOKEN in infra/.env and restart the stack if it leaks.", "https://github.com/Snjackson025/Call_VarsAI14/blob/master/infra/README.md", "backend"));
         // 3. Email & Media
         c.add(e("gmail", "Gmail / IMAP email", C3, "p:mail_user,s:mail_pass,p:mail_host", "Reads your inbox and sends email from your account.", "email_read,email_send", "Re-verify if your password or 2-step verification changes, or if Google revokes the app password.", "https://myaccount.google.com/apppasswords", "mail"));
         c.add(e("resend", "Resend email", C3, "s:biz_resend_api_key,s:biz_resend_from", "Sends business email through Resend.", "email_send", ROTATE, "https://resend.com/api-keys", "biz:resend"));
@@ -334,6 +336,17 @@ final class KeyInventory {
                 k.ok = r.ok;
                 k.msg = (r.httpCode > 0 ? "HTTP " + r.httpCode + " \u2014 " : "") + r.summary;
                 if (id.equals("cloudinary")) { k = cloudinary(c); }
+            } else if (t.equals("backend")) {
+                String base = CloudStack.normalizeBase(SecureStore.get(c).getString("callvars_backend_url", ""));
+                k.ran = true;
+                if (base == null) { k.ok = false; k.msg = CloudStack.NOT_CONNECTED; }
+                else {
+                    UaiEosEngines.Resp r = UaiEosEngines.http(base + "/health", "GET", null, null, 12000);
+                    k.ok = r.code == 200 && r.body.contains("serverId");
+                    String tok = SecureStore.get(c).getString("callvars_backend_token", "").trim();
+                    k.msg = "GET /health HTTP " + r.code + (k.ok ? " - backend reachable" + (tok.isEmpty() ? " (no backend token saved; jobs need one)" : "") : "") + ". " + CloudStack.lbCard(base, r).replace('\n', ' ');
+                    if (en.id.equals("callvars_backend_token") && !tok.isEmpty()) k.msg += " Token is checked when a job runs (a wrong token gets HTTP 401).";
+                }
             } else if (t.equals("porkbun")) {
                 String r = DomainGet.porkbunPing(c);
                 k.ran = true;
