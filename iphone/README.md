@@ -1,4 +1,4 @@
-# CallVarsAI214 for iPhone (version 4.9.25)
+# CallVarsAI214 for iPhone (version 4.9.26)
 
 A web app version of the Android app that runs in Safari on iPhone.
 
@@ -13,6 +13,10 @@ camera vision, GPS, weather, ask ChatGPT or Gemini, drawing (sketches, drafts, b
 memory, and an app maker: she builds single-file apps you can open, publish as a link
 (to apps/ on the branch set in Settings) or share as a file. Package sends the whole app as one file.
 Keys stay on the phone (localStorage) and are never in backups.
+
+## New in iPhone v4.9.26
+
+- **Interview Mode** (More menu and Settings): set up the client, purpose and ordered questions before the call (Saul's 5 intake questions by default, or draft questions with AI before the call). During the call CallVars stays on script and reads each question in her male voice. Answers come from the Mic or typing. Every answer is saved instantly in localStorage (`cv_interview_<client>`), so closing or reloading resumes with "Welcome back. We left off at question N. Nothing was lost." Only the last 3 exchanges are kept as context. A System watch log records answer latency, slow responses over 15 seconds, repeated answers and repeated questions, with timestamps. At the end the timestamped report is saved to Workspace and shown for review: "Report ready. Nothing sends until you say yes." It is shared or downloaded only when you tap Approve & Share or Download Report.
 
 ## New in iPhone v4.9.25
 
