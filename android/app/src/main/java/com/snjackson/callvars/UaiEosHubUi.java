@@ -28,7 +28,7 @@ import java.util.concurrent.Executors;
 
 /** v4.9.22: the UAI-EOS Hosting & Ecosystem Hub screen with Command Center + 7 engines. */
 final class UaiEosHubUi {
-    static final String[] TABS = {"Command Center", "1 Hosting", "2 Digital Lifeline", "3 Switchboard", "4 Data Architect", "5 Nson Converter", "6 Omni Weaver", "7 Knowledge"};
+    static final String[] TABS = {"Command Center", "1 Hosting", "2 Digital Lifeline", "3 Switchboard", "4 Data Architect", "5 Nson Converter", "6 Omni Weaver", "7 Knowledge", "🧠 General Orchestrator"};
     final Activity a;
     final File ws;
     final ExecutorService bg = Executors.newSingleThreadExecutor();
@@ -153,6 +153,7 @@ final class UaiEosHubUi {
                 case "5 Nson Converter": nsonTab(); break;
                 case "6 Omni Weaver": omniTab(); break;
                 case "7 Knowledge": knowledgeTab(); break;
+                case "🧠 General Orchestrator": new CloudControlUi(this).orchestrator(body); break;
                 default: commandTab();
             }
         };
@@ -262,6 +263,7 @@ final class UaiEosHubUi {
             c.addView(row, top());
             body.addView(c, top());
         }
+        new CloudControlUi(this).controlPlane(body);
         body.addView(tv("Hosted sites", 18, 0xFF38BDF8, true), top());
         JSONArray s = sites();
         if (s.length() == 0) body.addView(tv("No hosted sites yet.", 16, 0xFFD1D5DB, false));
@@ -736,6 +738,8 @@ final class UaiEosHubUi {
             });
             return wire ? "Opened Domain Switchboard > Get a Domain > Auto-Wire DNS." : "Opened Domain Switchboard > Get a Domain" + (q.isEmpty() ? "." : " and started a live availability check for " + q + ". Results appear on screen.");
         }
+        if (act.contains("orchestrat") || act.contains("general")) { ui(() -> show(TABS[8])); return "Opened UAI-EOS Hub > Autonomous General Orchestrator. Type a goal and tap Plan, Execute & Verify."; }
+        if (act.contains("control") || act.contains("cluster") || act.contains("compute") || act.contains("infra")) { ui(() -> show("1 Hosting")); return "Opened UAI-EOS Hub > 001 Hosting & Compute > Compute & Infrastructure Control Plane."; }
         String t = TABS[0];
         if (act.contains("host")) t = "1 Hosting";
         else if (act.contains("rescue") || act.contains("lifeline")) t = "2 Digital Lifeline";

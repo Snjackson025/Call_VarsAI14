@@ -1,0 +1,52 @@
+{
+  "_comment": "CallVars Cloud Stack v4.9.25 - Cloudflare CDN settings to apply in the Cloudflare dashboard or via the API. Placeholders only, no secrets.",
+  "dns": [
+    {
+      "type": "A",
+      "name": "api",
+      "content": "<YOUR_SERVER_PUBLIC_IP>",
+      "proxied": true,
+      "comment": "Orange cloud ON so traffic goes through the Cloudflare CDN to the NGINX load balancer"
+    }
+  ],
+  "ssl": {
+    "mode": "strict",
+    "name": "Full (strict)",
+    "always_use_https": true,
+    "min_tls_version": "1.2",
+    "origin_certificate": "Create a Cloudflare Origin Certificate and mount it as infra/nginx/certs/fullchain.pem and privkey.pem, then enable the 443 block in nginx.conf"
+  },
+  "cache_rules": [
+    {
+      "name": "Bypass cache for API and live status",
+      "expression": "(starts_with(http.request.uri.path, \"/api/\")) or (http.request.uri.path in {\"/health\" \"/metrics\"})",
+      "action": "set_cache_settings",
+      "cache": false
+    },
+    {
+      "name": "Cache static files at the edge",
+      "expression": "(http.request.uri.path.extension in {\"css\" \"js\" \"png\" \"jpg\" \"jpeg\" \"webp\" \"svg\" \"ico\" \"woff2\" \"html\"}) or (http.request.uri.path eq \"/\")",
+      "action": "set_cache_settings",
+      "cache": true,
+      "edge_ttl": {
+        "mode": "respect_origin",
+        "default": 3600
+      },
+      "browser_ttl": {
+        "mode": "respect_origin"
+      }
+    }
+  ],
+  "security": {
+    "waf": "Cloudflare Free Managed Ruleset: ON",
+    "bot_fight_mode": "ON (turn OFF for /api/* if it challenges the mobile apps)",
+    "security_level": "medium",
+    "browser_integrity_check": true
+  },
+  "headers_added_by_cloudflare": [
+    "CF-Ray",
+    "CF-Cache-Status",
+    "CF-Connecting-IP"
+  ],
+  "verify": "curl -sI https://api.<your-domain>/health   # expect cf-ray and cf-cache-status: DYNAMIC, and x-load-balancer: callvars-nginx"
+}

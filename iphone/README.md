@@ -1,4 +1,4 @@
-# CallVarsAI214 for iPhone (version 4.9.24)
+# CallVarsAI214 for iPhone (version 4.9.25)
 
 A web app version of the Android app that runs in Safari on iPhone.
 
@@ -13,6 +13,12 @@ camera vision, GPS, weather, ask ChatGPT or Gemini, drawing (sketches, drafts, b
 memory, and an app maker: she builds single-file apps you can open, publish as a link
 (to apps/ on the branch set in Settings) or share as a file. Package sends the whole app as one file.
 Keys stay on the phone (localStorage) and are never in backups.
+
+## New in iPhone v4.9.25
+
+- **Compute & Infrastructure Control Plane** (UAI-EOS Hub > 1 Hosting): save your CallVars Backend URL (load balancer / CDN) and backend Bearer token, then tap **Probe Live Cluster** to read live `/health`, `/metrics` and shard routing. Shows the load balancer and CDN headers, the server that answered with its real CPU, RAM and uptime, and the database topology. With no URL saved it says "Not Connected — deploy infra/ stack on your host and paste your Load Balancer / CDN URL". You can also run real SHA-256 and domain-check jobs on your backend. The backend is the `infra/` folder in this repo.
+- **Autonomous General Orchestrator** (UAI-EOS Hub > General Orchestrator): plans a goal into steps, runs each step with your connected AI models (or your backend when connected), verifies each result and retries a failed step once, saves the result to 007 Memory & Knowledge, and posts and speaks What's Next. It is a planning and verification orchestrator, not sentient AGI.
+- My Keys & Health now tracks `callvars_backend_url` and `callvars_backend_token`.
 
 ## New in iPhone v4.9.24 (full upgrade to match Android v4.9.24)
 

@@ -1,0 +1,12 @@
+{
+  "name": "callvars-cloud-server",
+  "version": "4.9.25",
+  "description": "CallVars Cloud Stack backend server (zero runtime dependencies; optional 'pg' for job storage)",
+  "main": "index.js",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node test.js"
+  },
+  "license": "MIT"
+}

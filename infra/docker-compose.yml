@@ -1,0 +1,124 @@
+# CallVars Cloud Stack v4.9.25
+# NGINX load balancer -> 2 Node servers -> PostgreSQL primary + streaming read replica + horizontal shard 1.
+name: callvars-cloud
+
+x-server: &server
+  build: ./server
+  restart: unless-stopped
+  environment: &server-env
+    PORT: "8080"
+    CALLVARS_BACKEND_TOKEN: ${CALLVARS_BACKEND_TOKEN:?set CALLVARS_BACKEND_TOKEN in .env}
+    DB_PRIMARY: pg-primary
+    DB_REPLICA: pg-replica
+    DB_SHARDS: "shard-0=pg-primary,shard-1=pg-shard-1"
+    DATABASE_PRIMARY_URL: postgres://${POSTGRES_USER:-callvars}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@pg-primary:5432/${POSTGRES_DB:-callvars}
+    DATABASE_REPLICA_URL: postgres://${POSTGRES_USER:-callvars}:${POSTGRES_PASSWORD}@pg-replica:5432/${POSTGRES_DB:-callvars}
+    DATABASE_SHARD1_URL: postgres://${POSTGRES_USER:-callvars}:${POSTGRES_PASSWORD}@pg-shard-1:5432/${POSTGRES_DB:-callvars}
+    PROXY_ALLOWLIST: ${PROXY_ALLOWLIST:-}
+    CORS_ORIGIN: ${CORS_ORIGIN:-*}
+  depends_on:
+    pg-primary: { condition: service_healthy }
+    pg-shard-1: { condition: service_healthy }
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+    interval: 15s
+    timeout: 5s
+    retries: 3
+  deploy:
+    resources:
+      limits: { cpus: "1.0", memory: 512M }
+      reservations: { cpus: "0.25", memory: 128M }
+
+x-postgres: &postgres
+  image: postgres:16-alpine
+  restart: unless-stopped
+  environment:
+    POSTGRES_USER: ${POSTGRES_USER:-callvars}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    POSTGRES_DB: ${POSTGRES_DB:-callvars}
+    REPL_PASSWORD: ${REPL_PASSWORD:?set REPL_PASSWORD in .env}
+  deploy:
+    resources:
+      limits: { cpus: "1.0", memory: 1G }
+
+services:
+  load-balancer:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/static:/usr/share/nginx/callvars-static:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      callvars-server-1: { condition: service_healthy }
+      callvars-server-2: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/lb-health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  callvars-server-1:
+    <<: *server
+    environment:
+      <<: *server-env
+      SERVER_ID: callvars-server-1
+
+  callvars-server-2:
+    <<: *server
+    environment:
+      <<: *server-env
+      SERVER_ID: callvars-server-2
+
+  pg-primary:
+    <<: *postgres
+    command: ["postgres", "-c", "wal_level=replica", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10", "-c", "hot_standby=on"]
+    volumes:
+      - pg_primary_data:/var/lib/postgresql/data
+      - ./postgres/primary-init.sh:/docker-entrypoint-initdb.d/10-primary-init.sh:ro
+      - ./postgres/init-primary.sql:/docker-entrypoint-initdb.d/sql/init-primary.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  pg-replica:
+    <<: *postgres
+    entrypoint: ["/bin/bash", "/usr/local/bin/init-replica.sh"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-callvars}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-callvars}
+      REPL_PASSWORD: ${REPL_PASSWORD}
+      PRIMARY_HOST: pg-primary
+      PGDATA: /var/lib/postgresql/data
+    volumes:
+      - pg_replica_data:/var/lib/postgresql/data
+      - ./postgres/init-replica.sh:/usr/local/bin/init-replica.sh:ro
+    depends_on:
+      pg-primary: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  pg-shard-1:
+    <<: *postgres
+    volumes:
+      - pg_shard1_data:/var/lib/postgresql/data
+      - ./postgres/init-shard.sql:/docker-entrypoint-initdb.d/10-init-shard.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pg_primary_data:
+  pg_replica_data:
+  pg_shard1_data:
