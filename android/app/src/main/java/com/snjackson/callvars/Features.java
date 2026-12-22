@@ -195,6 +195,8 @@ final class Features {
     // ---------- The ⋯ menu ----------
 
     UaiEosHubUi uai;
+    InterviewModeUi interview;
+    InterviewModeUi interviewUi() { if (interview == null) interview = new InterviewModeUi(a, host.tools().workspace()); return interview; }
     UaiEosHubUi uaiHub() { if (uai == null) uai = new UaiEosHubUi(a, host.tools().workspace()); return uai; }
 
     void moreMenu() {
@@ -226,6 +228,7 @@ final class Features {
                 (tracker.running() ? "\uD83D\uDCDD Conversation tracker (listening)" : "\uD83D\uDCDD Conversation tracker (sit in)"),
                 "\u2691 Report AI output or a problem",
                 "\uD83C\uDF10 UAI-EOS Hosting & Ecosystem Hub",
+                "\uD83C\uDF99\uFE0F Interview Mode",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -258,6 +261,7 @@ final class Features {
                 case 25: new AlertDialog.Builder(a).setTitle("Report").setItems(new String[]{"Report her last reply", "Report a problem with the app", "My reports"},
                         (d2, w2) -> { if (w2 == 0) host.reportLastReply(); else if (w2 == 1) AiReport.problem(a); else AiReport.showLog(a); }).show(); break;
                 case 26: uaiHub().show(); break;
+                case 27: interviewUi().show(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -338,6 +342,7 @@ final class Features {
                 || fixIt.onResult(request, result, data) || offline.onResult(request, result, data)
                 || glasses.onResult(request, result, data)
                 || swarm.onPaymentQrResult(request, result, data)
+                || (interview != null && interview.onResult(request, result, data))
                 || request == Updater.REQUEST;
     }
 
@@ -491,7 +496,7 @@ final class Features {
         tracker.schema(t);
         t.put(Tools.fn("uai_eos_hub", "Open the UAI-EOS Hosting & Ecosystem Hub: free website hosting on GitHub Pages, Digital Lifeline website rescue checks, "
                 + "Domain Switchboard, Universal Data Architect, Nson code converter, Omni Weaver ecosystems, Memory & Knowledge vault, Compute & Infrastructure Control Plane (control_plane), Autonomous General Orchestrator (general_orchestrate).",
-                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane or general_orchestrate"),
+                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane, general_orchestrate or interview_mode (open Interview Mode)"),
                         "domain", Tools.str("Domain to check live, for lifeline, domain_check or domain_dns_wire")), (String[]) null));
         fixIt.schema(t);
         machines.schema(t);

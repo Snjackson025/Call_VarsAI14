@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>CallVarsAI214 iPhone v4.9.25</title>
+<title>CallVarsAI214 iPhone v4.9.26</title>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -175,7 +175,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "4.9.25";
+const CV_VERSION = "4.9.26";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -2512,7 +2512,8 @@ window.V424 = V424;
     ["uai", "&#127760; UAI-EOS Hosting & Domain Hub", () => V.ui.openUai()],
     ["biz", "&#127970; Business Automation", () => V.ui.openBusiness()],
     ["live", "&#128225; Live Studio", () => V.ui.openLive()],
-    ["ws", "&#128193; Workspace", () => V.ui.openWorkspace()]
+    ["ws", "&#128193; Workspace", () => V.ui.openWorkspace()],
+    ["interview", "&#127897;&#65039; Interview Mode", () => V.interview.open()]
   ];
   const origMore = $("bMore").onclick;
   $("bMore").onclick = () => {
@@ -2526,7 +2527,7 @@ window.V424 = V424;
   openSettings = function () {
     origSettings();
     const f = $("setForm");
-    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.25 hubs";
+    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.26 hubs";
     const more = Array.from(f.querySelectorAll("h3")).find(x => x.textContent === "More");
     (more || f).insertAdjacentElement(more ? "beforebegin" : "beforeend", h);
     ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.className = "big v4menu"; x.innerHTML = label; x.onclick = () => { closeSheet("settings"); fn(); }; h.insertAdjacentElement("afterend", x); });
@@ -2554,7 +2555,7 @@ window.V424 = V424;
   [["Chat", () => $("bChat").click()], ["Call", () => $("bCall").click()], ["Apps", () => $("bApps").click()], ["Settings", () => $("bSet").click()], ["More", () => $("bMore").click()]].forEach(([l, fn]) => { const x = document.createElement("button"); x.textContent = l; x.onclick = fn; callPanel.querySelector(".v4fb").appendChild(x); });
   callPanel.classList.add("min"); callPanel.querySelector(".v4fmin").innerHTML = "&#43;";
 
-  document.title = "CallVarsAI214 iPhone v4.9.25";
+  document.title = "CallVarsAI214 iPhone v4.9.26";
 })();
 
 
@@ -2806,6 +2807,187 @@ window.V424 = V424;
     };
   }
   V.cloud = { normalizeBase, lbCard, serverCard, dbCard, parsePlan, parseVerify, nextState, summary, whatsNext, NOT_CONNECTED, controlPlane, orchestrator };
+})();
+
+// =====================================================================
+// v4.9.26: Interview Mode (Saul's rules): prepare before the call, stay narrow during it;
+// last 3 exchanges only; every answer saved instantly in localStorage (cv_interview_<slug>);
+// resume from the last saved line; offline-safe; watch log; report waits for a human yes.
+// =====================================================================
+(() => {
+  const V = V424;
+  const DEFAULT_SCRIPT = ["What is your name, and what do you need help with?", "When did this start?", "What have you tried so far?", "What does a good outcome look like for you?", "Is there anything else I should know?"];
+  const SLOW_MS = 15000;
+  const pad = (n) => String(n).padStart(2, "0");
+  function nowStamp(d) { d = d || new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()); }
+  function slug(c) { const s = String(c || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); return s || "client"; }
+  const keyFor = (c) => "interview_" + slug(c);
+  function esc(s) { return String(s == null ? "" : s).replace(/\\/g, "\\\\").replace(/\t/g, "\\t").replace(/\n/g, "\\n").replace(/\r/g, "\\r"); }
+  function unesc(s) { return String(s).replace(/\\(.)/g, (m, n) => n === "t" ? "\t" : n === "n" ? "\n" : n === "r" ? "\r" : n); }
+  function fresh(client, purpose, script) { return { client: client || "Client", purpose: purpose || "intake interview", script: (script && script.length ? script : DEFAULT_SCRIPT).slice(), done: [], watch: [], next: 0, started: false, finished: false }; }
+  function context(iv) { return iv.done.slice(Math.max(0, iv.done.length - 3)).map(e => "Q: " + e.question + "\nA: " + e.answer + "\n").join(""); }
+  function serialize(iv) {
+    let f = esc(iv.client) + "\n" + esc(iv.purpose) + "\n" + iv.next + "\n";
+    iv.done.forEach(e => { f += e.at + "\t" + esc(e.question) + "\t" + esc(e.answer) + "\n"; });
+    f += "--watch--\n";
+    iv.watch.forEach(w => { f += w.at + "\t" + esc(w.event) + "\n"; });
+    f += "--script--\n";
+    iv.script.forEach(q => { f += esc(q) + "\n"; });
+    return f;
+  }
+  function parse(text) {
+    const iv = fresh("", "", null); iv.done = []; iv.watch = [];
+    const lines = String(text).replace(/\r\n/g, "\n").split("\n");
+    iv.client = unesc(lines[0] || ""); iv.purpose = unesc(lines[1] || "");
+    iv.next = parseInt(lines[2], 10) || 0;
+    let section = 0; const sc = [];
+    for (let i = 3; i < lines.length; i++) {
+      const line = lines[i];
+      if (line === "--watch--") { section = 1; continue; }
+      if (line === "--script--") { section = 2; continue; }
+      if (!line) continue;
+      if (section === 2) { sc.push(unesc(line)); continue; }
+      const a = line.indexOf("\t"); if (a < 0) continue;
+      if (section === 1) iv.watch.push({ at: line.slice(0, a), event: unesc(line.slice(a + 1)) });
+      else { const b = line.indexOf("\t", a + 1); if (b < 0) continue; iv.done.push({ at: line.slice(0, a), question: unesc(line.slice(a + 1, b)), answer: unesc(line.slice(b + 1)) }); }
+    }
+    if (sc.length) iv.script = sc;
+    if (iv.next < iv.done.length) iv.next = iv.done.length;
+    iv.started = true; iv.finished = iv.next >= iv.script.length;
+    return iv;
+  }
+  function save(iv) { S.set(keyFor(iv.client), { save: serialize(iv), json: iv, savedAt: Date.now() }); }
+  function load(client) { const o = S.get(keyFor(client), null); if (!o) return null; try { const iv = parse(o.save); return (iv.done.length || iv.next > 0 || iv.started) ? iv : null; } catch (e) { return null; } }
+  function savedList() { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith("cv_interview_")) out.push(k.slice(3)); } } catch (e) {} return out.sort(); }
+  function setScriptBeforeCall(iv, qs) { if (iv.started) return false; const c = (qs || []).map(q => String(q).trim()).filter(Boolean); if (!c.length) return false; iv.script = c; return true; }
+  function note(iv, event) { iv.watch.push({ at: nowStamp(), event }); save(iv); }
+  function answer(iv, text, latencyMs) {
+    const events = [];
+    if (iv.finished || iv.next >= iv.script.length) return events;
+    const a = String(text || "").trim();
+    const prev = iv.done.length ? iv.done[iv.done.length - 1].answer : null;
+    iv.done.push({ question: iv.script[iv.next], answer: a, at: nowStamp() });
+    iv.next++;
+    save(iv);
+    const lat = "answer latency " + latencyMs + " ms" + (latencyMs > SLOW_MS ? " - slow response / freeze" : "");
+    iv.watch.push({ at: nowStamp(), event: lat }); events.push(lat);
+    if (prev != null && a && prev.trim().toLowerCase() === a.toLowerCase()) { iv.watch.push({ at: nowStamp(), event: "repeated answer: \"" + a + "\"" }); events.push("repeated answer"); }
+    save(iv);
+    if (iv.next >= iv.script.length) iv.finished = true;
+    return events;
+  }
+  function report(iv) {
+    let r = "Interview report - " + iv.client + " - " + iv.purpose + "\n";
+    iv.done.forEach(e => { r += "[" + e.at + "] Q: " + e.question + "\n           A: " + e.answer + "\n"; });
+    if (iv.watch.length) { r += "System watch:\n"; iv.watch.forEach(w => { r += "[" + w.at + "] " + w.event + "\n"; }); }
+    return r;
+  }
+  const welcomeBack = (iv) => "Welcome back. We left off at question " + (iv.next + 1) + ". Nothing was lost.";
+
+  // ---------------- UI ----------------
+  let iv = null, inCall = false, askedAt = 0, reportText = "", reportName = "";
+  const say = (t) => { try { speak(t); } catch (e) {} };
+  function open() { inCall = false; const b = V.hub("\uD83C\uDF99\uFE0F Interview Mode", "<div id='ivBody'></div>"); prep(b.querySelector("#ivBody")); }
+  function prep(body) {
+    inCall = false;
+    const c = V.field("Client name", "Client", "");
+    const p = V.field("Purpose", "intake interview", "intake interview");
+    let html = "<div class='v4h'>Before the call</div><p class='v4p'>Set up the client, purpose and questions now. Once the interview starts, CallVars stays narrow and on-script. Every answer is saved on this iPhone the second it is given, so a close or crash resumes from the last saved line.</p>" +
+      c.html + p.html + "<label class='v4lab'>Questions, in order (one per line)</label><textarea class='v4in' id='ivScript' rows='6'>" + V.esc2(DEFAULT_SCRIPT.join("\n")) + "</textarea>" +
+      "<div class='v4acts'>" + V.btn("\u2728 AI Draft Questions Before Call", "blue", "ivDraft") + "</div><div class='v4out' id='ivDraftOut'></div>" +
+      "<div class='v4acts'>" + V.btn("\u25B6\uFE0F Start Interview", "", "ivStart") + "</div><div id='ivSaved'></div><p class='v4p'>Nothing is shared, downloaded or sent until you approve it after the interview.</p>";
+    body.innerHTML = html;
+    V.wirePaste(body);
+    const scriptBox = body.querySelector("#ivScript");
+    body.querySelector("#ivDraft").onclick = async () => {
+      const o = body.querySelector("#ivDraftOut");
+      if (inCall) { o.textContent = "Questions can only be changed before the call."; return; }
+      if (!cfg.key) { o.textContent = "Add your AI key in My Keys & Health first."; return; }
+      o.textContent = "Drafting questions\u2026";
+      try { const r = await V.textChat("You prepare interview questions BEFORE a client interview. Write 5 to 8 clear questions, one per line, no numbering, no other text.", "Client: " + body.querySelector("#" + c.id).value + "\nPurpose: " + body.querySelector("#" + p.id).value + "\nCurrent questions:\n" + scriptBox.value); if (!inCall) scriptBox.value = r.trim(); o.textContent = "Draft ready. Edit it before starting."; }
+      catch (e) { o.textContent = "Draft failed: " + e.message; }
+    };
+    body.querySelector("#ivStart").onclick = () => {
+      const client = body.querySelector("#" + c.id).value.trim() || "Client";
+      const purpose = body.querySelector("#" + p.id).value.trim() || "intake interview";
+      const saved = load(client);
+      if (saved && !saved.finished) { iv = saved; startCall(body, saved.done.length > 0 || saved.next > 0); return; }
+      iv = fresh(client, purpose, null);
+      setScriptBeforeCall(iv, scriptBox.value.split("\n"));
+      iv.started = true; save(iv);
+      startCall(body, false);
+    };
+    const list = savedList();
+    if (list.length) {
+      const box = body.querySelector("#ivSaved");
+      box.innerHTML = "<div class='v4h'>Saved interviews on this iPhone</div>";
+      list.forEach(k => {
+        const o = S.get(k, null); if (!o) return;
+        const s = parse(o.save);
+        const btn = document.createElement("button"); btn.className = "v4btn blue"; btn.style.width = "100%"; btn.style.marginTop = "6px";
+        btn.textContent = "\u21A9\uFE0F Open / resume " + s.client + (s.finished ? " (finished)" : " (question " + (s.next + 1) + ")");
+        btn.onclick = () => { iv = s; if (s.finished) showReport(body, false); else startCall(body, s.done.length > 0 || s.next > 0); };
+        box.appendChild(btn);
+      });
+    }
+  }
+  function startCall(body, resumed) {
+    inCall = true;
+    if (iv.finished) { showReport(body, false); return; }
+    renderCall(body, resumed ? welcomeBack(iv) : "Hello " + iv.client + ". I will ask " + iv.script.length + " questions. Take your time.");
+  }
+  function watchText() { return iv.watch.length ? iv.watch.slice(-8).map(w => "[" + w.at + "] " + w.event).join("\n") : "(nothing logged yet)"; }
+  function renderCall(body, intro) {
+    body.innerHTML = "<div class='v4h'>Interview in progress \u00B7 " + V.esc2(iv.client) + " \u00B7 " + V.esc2(iv.purpose) + "</div>" +
+      (intro ? "<p class='v4p' style='color:#FDE68A;font-weight:700'>" + V.esc2(intro) + "</p>" : "") +
+      "<div class='v4card'><div class='v4p'>Question " + (iv.next + 1) + " of " + iv.script.length + "</div><div style='font-size:22px;font-weight:700'>" + V.esc2(iv.script[iv.next]) + "</div><div class='v4acts'>" + V.btn("\uD83D\uDD0A Repeat question", "blue", "ivRepeat") + "</div></div>" +
+      "<label class='v4lab'>Answer (dictate with Mic, or type / paste)</label><textarea class='v4in' id='ivAns' rows='3'></textarea>" +
+      "<div class='v4acts'>" + V.btn("\uD83C\uDF99\uFE0F Mic", "blue", "ivMic") + V.btn("\uD83D\uDCCB Paste", "blue", "ivPaste") + V.btn("\uD83D\uDCBE Save Answer", "", "ivSave") + "</div><div class='v4out' id='ivStatus'>Saved answers: " + iv.done.length + "</div>" +
+      "<div class='v4card'><div class='v4h'>Context window: last 3 exchanges \u2014 no looping</div><pre class='v4pre' style='white-space:pre-wrap'>" + V.esc2(context(iv).trim() || "(no answers yet)") + "</pre></div>" +
+      "<div class='v4card'><div class='v4h'>System watch</div><pre class='v4pre' id='ivWatch' style='white-space:pre-wrap'>" + V.esc2(watchText()) + "</pre><div class='v4acts'>" + V.btn("\u26A0\uFE0F Log Freeze / Drop", "gray", "ivFreeze") + "</div></div>" +
+      "<div class='v4acts'>" + V.btn("\u23F8\uFE0F Pause / Save &amp; Exit", "gray", "ivPause") + "</div>";
+    const ans = body.querySelector("#ivAns");
+    body.querySelector("#ivRepeat").onclick = () => { note(iv, "repeated question: " + iv.script[iv.next]); body.querySelector("#ivWatch").textContent = watchText(); say(iv.script[iv.next]); };
+    body.querySelector("#ivPaste").onclick = async () => { try { ans.value = await navigator.clipboard.readText(); } catch (e) { toast("Tap and hold the answer box, then tap Paste."); } };
+    body.querySelector("#ivMic").onclick = () => {
+      if (!SR) { toast("Dictation isn't available here. Use the keyboard microphone or type."); ans.focus(); return; }
+      try {
+        const r = new SR(); r.lang = "en-US"; r.interimResults = false;
+        r.onresult = (e) => { ans.value = e.results[0][0].transcript; body.querySelector("#ivSave").click(); };
+        r.onerror = () => toast("Dictation stopped. Type the answer instead.");
+        r.start();
+      } catch (e) { toast("Dictation isn't available. Type the answer."); }
+    };
+    body.querySelector("#ivSave").onclick = () => {
+      if (!inCall || iv.finished) return;
+      const a = ans.value.trim(); if (!a) { toast("No answer yet."); return; }
+      answer(iv, a, askedAt ? Date.now() - askedAt : 0);
+      if (iv.finished) { inCall = false; showReport(body, true); } else renderCall(body, null);
+    };
+    body.querySelector("#ivFreeze").onclick = () => { note(iv, "freeze / line drop logged by interviewer"); body.querySelector("#ivWatch").textContent = watchText(); };
+    body.querySelector("#ivPause").onclick = () => { note(iv, "paused - session saved"); inCall = false; prep(body); toast("Saved. Reopen this client to resume from the last saved line."); };
+    askedAt = Date.now();
+    if (intro) { say(intro); setTimeout(() => { if (inCall && !iv.finished) say(iv.script[iv.next]); }, 3500); }
+    else say(iv.script[iv.next]);
+  }
+  async function showReport(body, justFinished) {
+    inCall = false;
+    reportText = report(iv);
+    reportName = "interview-" + slug(iv.client) + "-report.txt";
+    try { await V.wsSave(reportName, new Blob([reportText], { type: "text/plain" }), "Interview report"); } catch (e) {}
+    body.innerHTML = "<div class='v4h'>" + (justFinished ? "That is everything. Thank you, " + V.esc2(iv.client) + "." : "Interview report") + "</div>" +
+      "<p class='v4p' style='color:#FDE68A;font-weight:700'>Report ready. Nothing sends until you say yes.</p>" +
+      "<pre class='v4pre' style='white-space:pre-wrap'>" + V.esc2(reportText) + "</pre><p class='v4p'>Saved in Workspace: " + V.esc2(reportName) + "</p>" +
+      "<div class='v4acts'>" + V.btn("\u2705 Approve &amp; Share Report", "", "ivShare") + V.btn("\u2B07\uFE0F Download Report", "blue", "ivDl") + V.btn("\uD83D\uDCCB Copy Report", "blue", "ivCopy") + V.btn("\uD83C\uDD95 New Interview", "gray", "ivNew") + "</div>";
+    const file = () => new File([reportText], reportName, { type: "text/plain" });
+    const download = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(file()); a.download = reportName; document.body.appendChild(a); a.click(); a.remove(); };
+    body.querySelector("#ivShare").onclick = () => { if (navigator.share) navigator.share({ title: "Interview report - " + iv.client, text: reportText }).catch(() => {}); else download(); };
+    body.querySelector("#ivDl").onclick = download;
+    body.querySelector("#ivCopy").onclick = async () => { try { await navigator.clipboard.writeText(reportText); toast("Report copied."); } catch (e) { toast("Press and hold the report to copy it."); } };
+    body.querySelector("#ivNew").onclick = () => { if (confirm("Start a new interview? This clears the saved session for " + iv.client + ". Share or copy the report first if you need it.")) { S.del ? S.del(keyFor(iv.client)) : localStorage.removeItem("cv_" + keyFor(iv.client)); prep(body); } };
+    say((justFinished ? "That is everything. Thank you, " + iv.client + ". " : "") + "Report ready. Nothing sends until you say yes.");
+  }
+  V.interview = { DEFAULT_SCRIPT, slug, keyFor, fresh, context, serialize, parse, save, load, answer, note, report, welcomeBack, setScriptBeforeCall, open, nowStamp };
 })();
 
 </script>

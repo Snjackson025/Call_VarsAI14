@@ -738,6 +738,7 @@ final class UaiEosHubUi {
             });
             return wire ? "Opened Domain Switchboard > Get a Domain > Auto-Wire DNS." : "Opened Domain Switchboard > Get a Domain" + (q.isEmpty() ? "." : " and started a live availability check for " + q + ". Results appear on screen.");
         }
+        if (act.contains("interview")) { ui(() -> new InterviewModeUi(a, ws).show()); return "Opened Interview Mode. Set up the client and questions before the call, then tap Start Interview."; }
         if (act.contains("orchestrat") || act.contains("general")) { ui(() -> show(TABS[8])); return "Opened UAI-EOS Hub > Autonomous General Orchestrator. Type a goal and tap Plan, Execute & Verify."; }
         if (act.contains("control") || act.contains("cluster") || act.contains("compute") || act.contains("infra")) { ui(() -> show("1 Hosting")); return "Opened UAI-EOS Hub > 001 Hosting & Compute > Compute & Infrastructure Control Plane."; }
         String t = TABS[0];
