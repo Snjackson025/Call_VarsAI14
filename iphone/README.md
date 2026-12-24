@@ -1,4 +1,4 @@
-# CallVarsAI214 for iPhone (version 4.9.26)
+# CallVarsAI214 for iPhone (version 4.9.27)
 
 A web app version of the Android app that runs in Safari on iPhone.
 
@@ -13,6 +13,14 @@ camera vision, GPS, weather, ask ChatGPT or Gemini, drawing (sketches, drafts, b
 memory, and an app maker: she builds single-file apps you can open, publish as a link
 (to apps/ on the branch set in Settings) or share as a file. Package sends the whole app as one file.
 Keys stay on the phone (localStorage) and are never in backups.
+
+## New in iPhone v4.9.27 (Pack 1)
+
+- **Skills, n8n & Dev Lab** (More menu and Settings; or say "open skills lab", "open n8n", "open GitHub repos", "open key generator").
+- **Teachable Skills**: create, edit, delete, search, export/import JSON, and Run skills (name, goal, trigger phrase, ordered steps, linked repos). Running a skill sends its ordered steps to CallVars in chat and logs the run. Saying a skill's trigger phrase or "run skill <name>" runs it. Ships with 3 starter templates: n8n Webhook Automator, GitHub Tool Evaluator, Client Intake Checklist.
+- **n8n**: save `n8n_url` and `n8n_api_key` (also in My Keys & Health, kept on this iPhone and out of backups). Test & List Workflows calls `GET <n8n_url>/api/v1/workflows` with `X-N8N-API-KEY`. Trigger Webhook POSTs real JSON and shows the live HTTP status and body. Generate Importable n8n Workflow JSON builds a real workflow (Webhook or Schedule trigger, HTTP Request or AI node, Respond to Webhook), saves it to Workspace as `<slug>.n8n.json`, and shares it for import into n8n.
+- **GitHub Repo Recommender & Downloader**: live GitHub repository search (sorted by stars, your GitHub token used if saved), ranked by quality (stars, recent updates, license, query match, archived penalty). Each result has Open on GitHub, Download Repo Snapshot / README (README, file tree and repo.json saved to Workspace `repos/<owner>-<repo>/`), Open ZIP Download Link, and Attach to Skill.
+- **Own Key Generator**: prefixed API keys (base64url or hex), 256-bit bearer tokens (64 hex, same format as the CallVars backend token, with Save as CallVars Backend Token), UUID v4, and HMAC-SHA256 signing secrets with a signature preview. Uses `crypto.getRandomValues`. It makes real keys for your own servers and apps, not for other companies' services.
 
 ## New in iPhone v4.9.26
 

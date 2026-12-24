@@ -738,6 +738,21 @@ final class UaiEosHubUi {
             });
             return wire ? "Opened Domain Switchboard > Get a Domain > Auto-Wire DNS." : "Opened Domain Switchboard > Get a Domain" + (q.isEmpty() ? "." : " and started a live availability check for " + q + ". Results appear on screen.");
         }
+        if (act.startsWith("run_skill")) {
+            String name = action.contains(":") ? action.substring(action.indexOf(':') + 1) : (arg == null ? "" : arg);
+            try {
+                SkillsEngine e = new SkillsEngine(ws); e.load();
+                SkillsEngine.Skill sk = e.findByName(name);
+                if (sk == null) return "No saved skill called \"" + name.trim() + "\". Open More > Skills, n8n & Dev Lab to see the saved skills.";
+                e.logRun(sk, "chat tool");
+                return "Follow this saved skill now, step by step, doing each step for real:\n" + SkillsEngine.runPrompt(sk);
+            } catch (Exception ex) { return "Could not load skills: " + ex.getMessage(); }
+        }
+        if (act.contains("skill") || act.contains("n8n") || act.contains("dev_lab") || act.contains("dev lab") || act.contains("github_repo") || act.contains("key_gen") || act.contains("key gen")) {
+            final String tab = act.contains("n8n") ? "n8n" : (act.contains("key_gen") || act.contains("key gen")) ? "keys" : act.contains("github_repo") ? "repos" : "skills";
+            ui(() -> { if (a instanceof MainActivity && ((MainActivity) a).features != null) ((MainActivity) a).features.skillsDevUi().show(tab); else new SkillsDevUi(a, ws, null).show(tab); });
+            return "Opened Skills, n8n & Dev Lab.";
+        }
         if (act.contains("interview")) { ui(() -> new InterviewModeUi(a, ws).show()); return "Opened Interview Mode. Set up the client and questions before the call, then tap Start Interview."; }
         if (act.contains("orchestrat") || act.contains("general")) { ui(() -> show(TABS[8])); return "Opened UAI-EOS Hub > Autonomous General Orchestrator. Type a goal and tap Plan, Execute & Verify."; }
         if (act.contains("control") || act.contains("cluster") || act.contains("compute") || act.contains("infra")) { ui(() -> show("1 Hosting")); return "Opened UAI-EOS Hub > 001 Hosting & Compute > Compute & Infrastructure Control Plane."; }

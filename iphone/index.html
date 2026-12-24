@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>CallVarsAI214 iPhone v4.9.26</title>
+<title>CallVarsAI214 iPhone v4.9.27</title>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -175,7 +175,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "4.9.26";
+const CV_VERSION = "4.9.27";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -1629,6 +1629,8 @@ window.V424 = V424;
     ["plaid_client", "Plaid client ID", "Bank balances through Plaid.", "https://dashboard.plaid.com/", 0],
     ["plaid_secret", "Plaid secret", "Bank balances through Plaid.", "https://dashboard.plaid.com/", 1],
     ["plaid_token", "Plaid access token", "The linked bank account.", "https://dashboard.plaid.com/", 1],
+    ["n8n_url", "n8n URL", "Address of your n8n instance. Used by Skills, n8n & Dev Lab to test and list workflows.", "https://docs.n8n.io/api/", 0],
+    ["n8n_api_key", "n8n API key", "Lets CallVars list your n8n workflows (n8n > Settings > n8n API).", "https://docs.n8n.io/api/authentication/", 1],
     ["callvars_backend_url", "CallVars Backend URL (Load Balancer / CDN)", "Address of your own CallVars Cloud Stack (infra/). Used by the Control Plane in UAI-EOS 001.", "https://github.com/Snjackson025/Call_VarsAI14/blob/master/infra/README.md", 0],
     ["callvars_backend_token", "CallVars Backend Bearer Token", "Lets the app run compute jobs on your CallVars Cloud Stack.", "https://github.com/Snjackson025/Call_VarsAI14/blob/master/infra/README.md", 1]
   ];
@@ -2513,7 +2515,8 @@ window.V424 = V424;
     ["biz", "&#127970; Business Automation", () => V.ui.openBusiness()],
     ["live", "&#128225; Live Studio", () => V.ui.openLive()],
     ["ws", "&#128193; Workspace", () => V.ui.openWorkspace()],
-    ["interview", "&#127897;&#65039; Interview Mode", () => V.interview.open()]
+    ["interview", "&#127897;&#65039; Interview Mode", () => V.interview.open()],
+    ["skills", "&#128736;&#65039; Skills, n8n & Dev Lab", () => V.skillsLab.open()]
   ];
   const origMore = $("bMore").onclick;
   $("bMore").onclick = () => {
@@ -2527,7 +2530,7 @@ window.V424 = V424;
   openSettings = function () {
     origSettings();
     const f = $("setForm");
-    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.26 hubs";
+    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.27 hubs";
     const more = Array.from(f.querySelectorAll("h3")).find(x => x.textContent === "More");
     (more || f).insertAdjacentElement(more ? "beforebegin" : "beforeend", h);
     ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.className = "big v4menu"; x.innerHTML = label; x.onclick = () => { closeSheet("settings"); fn(); }; h.insertAdjacentElement("afterend", x); });
@@ -2555,7 +2558,7 @@ window.V424 = V424;
   [["Chat", () => $("bChat").click()], ["Call", () => $("bCall").click()], ["Apps", () => $("bApps").click()], ["Settings", () => $("bSet").click()], ["More", () => $("bMore").click()]].forEach(([l, fn]) => { const x = document.createElement("button"); x.textContent = l; x.onclick = fn; callPanel.querySelector(".v4fb").appendChild(x); });
   callPanel.classList.add("min"); callPanel.querySelector(".v4fmin").innerHTML = "&#43;";
 
-  document.title = "CallVarsAI214 iPhone v4.9.26";
+  document.title = "CallVarsAI214 iPhone v4.9.27";
 })();
 
 
@@ -2988,6 +2991,392 @@ window.V424 = V424;
     say((justFinished ? "That is everything. Thank you, " + iv.client + ". " : "") + "Report ready. Nothing sends until you say yes.");
   }
   V.interview = { DEFAULT_SCRIPT, slug, keyFor, fresh, context, serialize, parse, save, load, answer, note, report, welcomeBack, setScriptBeforeCall, open, nowStamp };
+})();
+
+
+// v4.9.27 Pack 1: Skills, n8n & Dev Lab - Teachable Skills, n8n Workflow Connector & Builder,
+// GitHub Repo Recommender & Downloader, Own Key Generator. Live APIs only; nothing simulated.
+(() => {
+  const V = V424;
+  const E = V.esc2;
+  const now = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()); };
+  const slug = s => { const x = String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); return x ? x.slice(0, 60) : "skill"; };
+  const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const uid = () => "sk_" + Math.random().toString(16).slice(2, 6) + Date.now().toString(16).slice(-4);
+  const KEY = "skills_v427";
+
+  // ---------------- Teachable Skills (pure) ----------------
+  function starters() {
+    const mk = (name, goal, triggerPhrase, steps) => ({ id: uid(), name, goal, triggerPhrase, steps, linkedRepos: [], createdAt: now(), updatedAt: now() });
+    return [
+      mk("n8n Webhook Automator", "Turn a repeat task into an n8n workflow that starts from a webhook.", "n8n webhook automator", [
+        "Ask me what should start the workflow (a webhook call or a schedule) and what it should do.",
+        "Open More > Skills, n8n & Dev Lab > n8n and generate an importable n8n workflow JSON.",
+        "Tell me where the <slug>.n8n.json file was saved in Workspace so I can import it into n8n.",
+        "If my n8n URL and API key are saved, list my n8n workflows to confirm the connection.",
+        "Summarize what the workflow does and what I should check before turning it on."]),
+      mk("GitHub Tool Evaluator", "Find and compare high-quality GitHub repos for a workflow I want to build.", "github tool evaluator", [
+        "Ask me what workflow or capability I want to build.",
+        "Search GitHub for the best matching repositories, sorted by stars.",
+        "Compare the top results by stars, license, language and last update.",
+        "Recommend the best one and explain why, including its license.",
+        "Offer to download its README and file list into Workspace."]),
+      mk("Client Intake Checklist", "Collect the key facts from a new client before starting work.", "client intake checklist", [
+        "Ask the client's name and what they need help with.",
+        "Ask when it started and what they have tried so far.",
+        "Ask what a good outcome looks like and any deadline or budget.",
+        "Ask if there is anything else I should know.",
+        "Write a short intake summary and save it to Workspace. Do not send it anywhere without my approval."])
+    ];
+  }
+  function clean(o) {
+    const s = { id: String(o.id || ""), name: String(o.name || "").trim(), goal: String(o.goal || ""), triggerPhrase: String(o.triggerPhrase || ""),
+      steps: (Array.isArray(o.steps) ? o.steps : String(o.steps || "").split(/\r?\n/)).map(x => String(x).replace(/^\s*(\d+[.)]|[-*])\s*/, "").trim()).filter(Boolean),
+      linkedRepos: [], createdAt: String(o.createdAt || ""), updatedAt: String(o.updatedAt || "") };
+    (Array.isArray(o.linkedRepos) ? o.linkedRepos : []).forEach(r => { r = String(r).trim(); if (r && !s.linkedRepos.includes(r)) s.linkedRepos.push(r); });
+    return s;
+  }
+  function parseSkills(text, newIds) {
+    const j = JSON.parse(String(text || ""));
+    let arr = Array.isArray(j) ? j : j && Array.isArray(j.skills) ? j.skills : (j && j.name ? [j] : null);
+    if (!arr) throw new Error("No \"skills\" list found in that JSON.");
+    const out = [];
+    arr.forEach(o => { if (!o || typeof o !== "object") return; const s = clean(o); if (!s.name) return; if (newIds || !s.id) s.id = uid(); if (!s.createdAt) s.createdAt = now(); if (!s.updatedAt) s.updatedAt = s.createdAt; out.push(s); });
+    return out;
+  }
+  const store = {
+    list() { const v = S.get(KEY, null); if (v === null) { const st = starters(); S.set(KEY, st); return st; } return v; },
+    save(list) { S.set(KEY, list); }
+  };
+  function exportJson(list) { return JSON.stringify({ app: "CallVarsAI214", type: "teachable-skills", version: 1, exportedAt: now(), skills: list }, null, 2); }
+  function upsert(s) {
+    s = clean(s); if (!s.name) throw new Error("Give the skill a name.");
+    const list = store.list(); const i = s.id ? list.findIndex(x => x.id === s.id) : -1;
+    if (i >= 0) { s.createdAt = list[i].createdAt; s.linkedRepos = s.linkedRepos.length ? s.linkedRepos : list[i].linkedRepos; s.updatedAt = now(); list[i] = s; }
+    else { s.id = uid(); s.createdAt = now(); s.updatedAt = s.createdAt; list.push(s); }
+    store.save(list); return s;
+  }
+  function remove(id) { const list = store.list(); const n = list.filter(x => x.id !== id); store.save(n); return n.length !== list.length; }
+  function search(q) { const n = norm(q); return store.list().filter(s => !n || norm([s.name, s.goal, s.triggerPhrase].concat(s.steps, s.linkedRepos).join(" ")).includes(n)); }
+  function findByName(name) { const n = norm(name); if (!n) return null; const l = store.list(); return l.find(s => norm(s.name) === n) || l.find(s => norm(s.name).includes(n)) || null; }
+  function matchTrigger(heard) { const h = " " + norm(heard) + " "; let best = null; store.list().forEach(s => { const t = norm(s.triggerPhrase); if (t && h.includes(" " + t + " ") && (!best || t.length > norm(best.triggerPhrase).length)) best = s; }); return best; }
+  function linkRepo(id, repo) { const list = store.list(); const s = list.find(x => x.id === id); if (!s) return false; if (!s.linkedRepos.includes(repo)) s.linkedRepos.push(repo); s.updatedAt = now(); store.save(list); return true; }
+  function importJson(text) { const add = parseSkills(text, true); const list = store.list(); store.save(list.concat(add)); return add.length; }
+  function runPrompt(s) {
+    let p = "Run my saved CallVars skill \"" + s.name + "\".\n";
+    if (s.goal) p += "Goal: " + s.goal + "\n";
+    p += "Follow these steps in order, do each one for real, and tell me the result of each step:\n";
+    s.steps.forEach((x, i) => p += (i + 1) + ". " + x + "\n");
+    if (s.linkedRepos.length) p += "Linked GitHub repos: " + s.linkedRepos.join(", ") + "\n";
+    return p + "Ask me before anything is sent, posted, paid or deleted.";
+  }
+  function logRun(s, via) { const l = S.get("skill_runs_v427", []); l.unshift("[" + now() + "] run \"" + s.name + "\" (" + s.id + ") via " + via + ", " + s.steps.length + " steps"); S.set("skill_runs_v427", l.slice(0, 200)); }
+
+  // ---------------- n8n (pure parts) ----------------
+  function normalizeUrl(u) { let s = String(u || "").trim(); if (!s) return ""; if (!/^https?:\/\//i.test(s)) s = "https://" + s; return s.replace(/\/+$/, ""); }
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : uuidV4());
+  function node(name, type, typeVersion, x, params) {
+    const n = { parameters: params, id: uuid(), name, type, typeVersion, position: [x, 300] };
+    if (type === "n8n-nodes-base.webhook") n.webhookId = uuid();
+    return n;
+  }
+  function buildWorkflow(name, trigger, action, targetUrl, aiPrompt) {
+    const nm = String(name || "").trim() || "CallVars Workflow";
+    const schedule = String(trigger).toLowerCase() === "schedule", ai = String(action).toLowerCase() === "ai";
+    const nodes = [], conns = {};
+    let triggerName;
+    if (schedule) { triggerName = "Schedule Trigger"; nodes.push(node(triggerName, "n8n-nodes-base.scheduleTrigger", 1, 0, { rule: { interval: [{ field: "hours", hoursInterval: 1 }] } })); }
+    else { triggerName = "Webhook"; nodes.push(node(triggerName, "n8n-nodes-base.webhook", 2, 0, { httpMethod: "POST", path: slug(nm), responseMode: "responseNode", options: {} })); }
+    let actionName;
+    if (ai) {
+      actionName = "AI Request";
+      const prompt = String(aiPrompt || "").trim() || "Summarize the incoming data.";
+      const content = schedule ? JSON.stringify(prompt) : JSON.stringify(prompt + "\n\nInput: ") + " + JSON.stringify($json.body || $json)";
+      const n = node(actionName, "n8n-nodes-base.httpRequest", 4, 260, { method: "POST", url: "https://api.openai.com/v1/chat/completions", authentication: "genericCredentialType", genericAuthType: "httpHeaderAuth",
+        sendHeaders: true, headerParameters: { parameters: [{ name: "Content-Type", value: "application/json" }] }, sendBody: true, specifyBody: "json",
+        jsonBody: "={{ JSON.stringify({ model: \"gpt-4o-mini\", messages: [{ role: \"user\", content: " + content + " }] }) }}", options: {} });
+      n.notes = "Add an n8n Header Auth credential with your OpenAI key (Authorization: Bearer <your key>). No key is stored in this file.";
+      nodes.push(n);
+    } else {
+      actionName = "HTTP Request";
+      const url = String(targetUrl || "").trim() || "https://httpbin.org/anything";
+      const p = { method: schedule ? "GET" : "POST", url, options: {} };
+      if (!schedule) { p.sendBody = true; p.specifyBody = "json"; p.jsonBody = "={{ JSON.stringify($json.body || $json) }}"; }
+      nodes.push(node(actionName, "n8n-nodes-base.httpRequest", 4, 260, p));
+    }
+    const link = (a, b) => { conns[a] = { main: [[{ node: b, type: "main", index: 0 }]] }; };
+    link(triggerName, actionName);
+    if (!schedule) { nodes.push(node("Respond to Webhook", "n8n-nodes-base.respondToWebhook", 1, 520, { respondWith: "firstIncomingItem", options: {} })); link(actionName, "Respond to Webhook"); }
+    return JSON.stringify({ name: nm, nodes, connections: conns, settings: { executionOrder: "v1" }, pinData: {} }, null, 2);
+  }
+  function validateWorkflow(json) {
+    try {
+      const wf = JSON.parse(json); const nodes = wf.nodes;
+      if (!Array.isArray(nodes) || nodes.length < 2 || !wf.name) return false;
+      const names = nodes.map(n => n.name);
+      if (!nodes.every(n => ["parameters", "id", "name", "type", "typeVersion", "position"].every(k => k in n))) return false;
+      if (!nodes.some(n => /webhook$|scheduleTrigger$/.test(n.type))) return false;
+      let links = 0;
+      for (const from of Object.keys(wf.connections || {})) { if (!names.includes(from)) return false; for (const l of wf.connections[from].main[0]) { if (!names.includes(l.node)) return false; links++; } }
+      return links >= 1;
+    } catch (e) { return false; }
+  }
+  function parseWorkflows(json) {
+    const j = JSON.parse(json); const a = Array.isArray(j) ? j : (j.data || []);
+    return a.map(w => ({ id: String(w.id || ""), name: w.name || "(unnamed)", active: !!w.active, updatedAt: w.updatedAt || "", nodes: Array.isArray(w.nodes) ? w.nodes.length : 0 }));
+  }
+  async function listWorkflows(url, key) {
+    const base = normalizeUrl(url); if (!base) throw new Error("Add your n8n URL first.");
+    const h = { Accept: "application/json" }; if (key) h["X-N8N-API-KEY"] = key;
+    const r = await fetch(base + "/api/v1/workflows", { headers: h });
+    const body = await r.text();
+    return { status: r.status, body };
+  }
+  function describeWorkflows(r) {
+    if (r.status === 401 || r.status === 403) return "n8n said HTTP " + r.status + ": the n8n API key is missing or wrong.";
+    if (r.status < 200 || r.status >= 300) return "n8n said HTTP " + r.status + ": " + r.body.slice(0, 300);
+    try { const ws = parseWorkflows(r.body); return "Connected to n8n (HTTP " + r.status + "). " + ws.length + " workflow(s):\n" + ws.map(w => "\n\u2022 " + w.name + "  [" + (w.active ? "ACTIVE" : "inactive") + "]  id " + w.id + (w.nodes ? "  " + w.nodes + " nodes" : "") + (w.updatedAt ? "  updated " + w.updatedAt.replace("T", " ").replace(/\.\d+Z$/, "") : "")).join(""); }
+    catch (e) { return "n8n answered HTTP " + r.status + " but the reply was not the expected workflow list."; }
+  }
+  const CORS_HINT = " If your n8n is on another address, Safari may block the browser call (CORS). Allow this site in n8n with the N8N_CORS_ALLOW_ORIGIN setting, or use the Android app.";
+
+  // ---------------- GitHub repos (pure parts) ----------------
+  function parseSearch(json) {
+    const items = (JSON.parse(json).items) || [];
+    return items.map(o => ({ fullName: o.full_name || "", htmlUrl: o.html_url || ("https://github.com/" + o.full_name), description: o.description || "", language: o.language || "",
+      license: o.license ? (o.license.spdx_id === "NOASSERTION" ? "other license" : (o.license.spdx_id || o.license.name || "")) : "", updatedAt: o.pushed_at || o.updated_at || "",
+      defaultBranch: o.default_branch || "main", stars: o.stargazers_count || 0, archived: !!o.archived }));
+  }
+  const zipUrl = r => "https://github.com/" + r.fullName + "/archive/refs/heads/" + r.defaultBranch + ".zip";
+  const folder = r => r.fullName.replace("/", "-");
+  function score(r, query, nowMs) {
+    let s = Math.min(45, Math.log10(r.stars + 1) * 9);
+    const upd = Date.parse(r.updatedAt);
+    if (isNaN(upd)) s += 2; else { const d = (nowMs - upd) / 86400000; s += d <= 30 ? 25 : d <= 180 ? 20 : d <= 365 ? 14 : d <= 730 ? 8 : 2; }
+    if (r.license) s += 10;
+    const ts = String(query || "").toLowerCase().split(/[^a-z0-9+#.]+/).filter(w => w.length >= 2);
+    if (ts.length) { const hay = (r.fullName + " " + r.description).toLowerCase(); s += 15 * ts.filter(t => hay.includes(t)).length / ts.length; }
+    if (r.archived) s -= 30;
+    return Math.max(0, Math.min(100, Math.round(s * 10) / 10));
+  }
+  function rank(repos, query, nowMs) { repos.forEach(r => r.score = score(r, query, nowMs)); return repos.slice().sort((a, b) => b.score - a.score || b.stars - a.stars); }
+  const ghHeaders = raw => { const h = { Accept: raw ? "application/vnd.github.raw" : "application/vnd.github+json" }; const t = V.keyGet("github"); if (t) h.Authorization = "Bearer " + t; return h; };
+  const stars = n => n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
+
+  // ---------------- Own Key Generator ----------------
+  const rnd = n => { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; };
+  const hex = b => Array.from(b).map(x => x.toString(16).padStart(2, "0")).join("");
+  const b64url = b => { let s = ""; b.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  const cleanPrefix = p => String(p || "").trim().replace(/[^A-Za-z0-9_\-.]/g, "");
+  const apiKey = (prefix, asHex) => { const b = rnd(32); return cleanPrefix(prefix) + (asHex ? hex(b) : b64url(b)); };
+  const bearerToken = () => hex(rnd(32));
+  function uuidV4() { const b = rnd(16); b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80; const h = hex(b); return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" + h.slice(16, 20) + "-" + h.slice(20); }
+  const isUuidV4 = s => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s || "");
+  const hmacSecret = () => hex(rnd(32));
+  async function hmacSha256Hex(secret, message) {
+    const enc = new TextEncoder();
+    const k = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return hex(new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode(message))));
+  }
+  const NOTE = "This makes real keys for your own servers and apps. It cannot create keys for other companies' services.";
+
+  // ---------------- UI ----------------
+  const ta = (label, value, rows) => { const id = "t" + Math.random().toString(36).slice(2, 8); return { id, html: "<label class='v4lab'>" + E(label) + "</label><div class='v4row'><textarea class='v4in' id='" + id + "' rows='" + (rows || 4) + "' autocapitalize='off' spellcheck='false'>" + E(value || "") + "</textarea><button class='v4paste' data-paste='" + id + "'>&#128203; Paste</button></div>" }; };
+  const pre = id => "<pre class='v4out' id='" + id + "' style='display:none;white-space:pre-wrap;word-break:break-word;color:#fff;background:#000;border:1px solid #22D3EE;border-radius:10px;padding:10px;font-size:16px'></pre>";
+  const show = (el, text) => { el.textContent = text; el.style.display = text ? "block" : "none"; };
+  async function copyText(label, text) { try { await navigator.clipboard.writeText(text); toast(label + " copied"); } catch (e) { prompt("Copy " + label + ":", text); } }
+  const saveWs = (name, text, type) => V.wsSave(name, new Blob([text], { type: type || "application/json" }), "text");
+
+  function open(tab) {
+    const b = V.hub("&#128736;&#65039; Skills, n8n & Dev Lab", "");
+    V.tabs(b, ["\uD83C\uDF93 Skills", "\uD83D\uDD17 n8n", "\uD83D\uDC19 GitHub Repos", "\uD83D\uDD11 Key Generator"], (i, body) => [skillsTab, n8nTab, reposTab, keysTab][i](body));
+    const idx = { skills: 0, n8n: 1, repos: 2, keys: 3 }[tab];
+    if (idx) { const t = b.querySelectorAll(".v4tabs button")[idx]; if (t) t.click(); }
+    return b;
+  }
+
+  function skillsTab(body, query) {
+    query = query || "";
+    body.innerHTML = "<div class='v4h'>Teachable Skills</div><p class='v4p'>Teach CallVars a skill once: a name, a goal, an optional trigger phrase, and ordered steps. Tap Run and CallVars follows the steps in order. You can also say the trigger phrase in chat.</p>";
+    const q = V.field("Search", "Search skills", query);
+    body.insertAdjacentHTML("beforeend", q.html + "<div class='v4acts'>" + V.btn("&#128270; Search", "blue", "skSearch") + V.btn("&#10133; New Skill", "", "skNew") + V.btn("&#128228; Export Skills (JSON)", "blue", "skExp") + V.btn("&#128229; Import Skills (JSON)", "blue", "skImp") + V.btn("&#128220; Run Log", "gray", "skLog") + "</div><div id='skList'></div>");
+    V.wirePaste(body);
+    const list = search(query);
+    const box = body.querySelector("#skList");
+    box.innerHTML = "<p class='v4p'>" + list.length + " skill(s)</p>";
+    list.forEach(s => {
+      const c = document.createElement("div"); c.className = "v4card";
+      c.innerHTML = "<div class='v4h'>" + E(s.name) + "</div>" + (s.goal ? "<p class='v4p'>Goal: " + E(s.goal) + "</p>" : "") + (s.triggerPhrase ? "<p class='v4p' style='color:#7DD3FC'>Say or type: &quot;" + E(s.triggerPhrase) + "&quot;</p>" : "") +
+        "<pre style='white-space:pre-wrap;color:#fff;font-size:16px'>" + E(s.steps.map((x, i) => (i + 1) + ". " + x).join("\n")) + "</pre>" + (s.linkedRepos.length ? "<p class='v4p' style='color:#FDE68A'>Linked repos: " + E(s.linkedRepos.join(", ")) + "</p>" : "") +
+        "<p class='v4p'>Updated " + E(s.updatedAt) + "</p><div class='v4acts'>" + V.btn("&#9654;&#65039; Run", "", "r") + V.btn("&#9999;&#65039; Edit", "blue", "e") + V.btn("&#128465;&#65039; Delete", "gray", "d") + "</div>";
+      c.querySelector("#r").onclick = () => runSkill(s, "screen");
+      c.querySelector("#e").onclick = () => editSkill(body, s);
+      c.querySelector("#d").onclick = () => { if (confirm("Delete skill \"" + s.name + "\"?")) { remove(s.id); skillsTab(body, query); } };
+      box.appendChild(c);
+    });
+    body.querySelector("#skSearch").onclick = () => skillsTab(body, body.querySelector("#" + q.id).value);
+    body.querySelector("#skNew").onclick = () => editSkill(body, null);
+    body.querySelector("#skExp").onclick = async () => { const t = exportJson(store.list()); await saveWs("callvars-skills-export.json", t); shareFile(new File([t], "callvars-skills-export.json", { type: "application/json" })); };
+    body.querySelector("#skImp").onclick = () => importTab(body);
+    body.querySelector("#skLog").onclick = () => { const l = S.get("skill_runs_v427", []); alert(l.length ? l.join("\n") : "No skill runs yet."); };
+  }
+  function editSkill(body, s) {
+    const n = V.field("Name", "Skill name", s ? s.name : ""), g = ta("Goal", s ? s.goal : "", 2), t = V.field("Trigger phrase (optional)", "e.g. n8n webhook automator", s ? s.triggerPhrase : ""), st = ta("Steps (one per line, in order)", s ? s.steps.join("\n") : "", 6);
+    body.innerHTML = "<div class='v4h'>" + (s ? "Edit Skill" : "New Skill") + "</div>" + n.html + g.html + t.html + st.html + (s && s.linkedRepos.length ? "<p class='v4p'>Linked repos: " + E(s.linkedRepos.join(", ")) + "</p>" : "") + "<div class='v4acts'>" + V.btn("&#128190; Save Skill", "", "sv") + V.btn("&#11013;&#65039; Back to Skills", "gray", "bk") + "</div>";
+    V.wirePaste(body);
+    body.querySelector("#sv").onclick = () => { try { upsert({ id: s ? s.id : "", name: body.querySelector("#" + n.id).value, goal: body.querySelector("#" + g.id).value.trim(), triggerPhrase: body.querySelector("#" + t.id).value.trim(), steps: body.querySelector("#" + st.id).value, linkedRepos: s ? s.linkedRepos : [] }); toast("Skill saved"); skillsTab(body, ""); } catch (e) { alert(e.message); } };
+    body.querySelector("#bk").onclick = () => skillsTab(body, "");
+  }
+  function importTab(body) {
+    const j = ta("Skills JSON", "", 8);
+    body.innerHTML = "<div class='v4h'>Import Skills</div><p class='v4p'>Paste exported skills JSON, or pick a JSON file. Imported skills are added with new ids, so nothing you have is overwritten.</p>" + j.html + "<input type='file' id='skFile' accept='.json,application/json'>" + "<div class='v4acts'>" + V.btn("&#128229; Import", "", "im") + V.btn("&#11013;&#65039; Back to Skills", "gray", "bk") + "</div>";
+    V.wirePaste(body);
+    body.querySelector("#skFile").onchange = async e => { const f = e.target.files[0]; if (f) body.querySelector("#" + j.id).value = await f.text(); };
+    body.querySelector("#im").onclick = () => { try { const n = importJson(body.querySelector("#" + j.id).value); toast("Imported " + n + " skill(s)"); skillsTab(body, ""); } catch (e) { alert("Import failed: " + e.message); } };
+    body.querySelector("#bk").onclick = () => skillsTab(body, "");
+  }
+  function runSkill(s, via) {
+    if (!s.steps.length) { toast("Add at least one step to this skill first."); return; }
+    logRun(s, via);
+    try { if (typeof closePage === "function") closePage(); } catch (e) {}
+    userSaid(runPrompt(s));
+  }
+
+  function n8nTab(body) {
+    const u = V.field("n8n URL", "https://your-n8n.example.com", V.keyGet("n8n_url")), k = V.field("n8n API key", V.keyGet("n8n_api_key") ? "saved (paste to replace)" : "n8n API key", "", true);
+    const hook = V.field("Webhook URL", "https://your-n8n.example.com/webhook/my-path", ""), pay = ta("JSON payload", "{\"source\":\"CallVarsAI214\"}", 3);
+    const wn = V.field("Workflow name", "My CallVars Workflow", "My CallVars Workflow"), tu = V.field("HTTP Request URL (for HTTP action)", "https://httpbin.org/anything", ""), ap = ta("AI instruction (for AI action)", "", 2);
+    body.innerHTML = "<div class='v4h'>n8n Workflow Connector & Builder</div><p class='v4p'>Your n8n URL and API key stay on this iPhone only and are never put in backups. You can also change them in My Keys & Health.</p>" +
+      u.html + k.html + "<div class='v4acts'>" + V.btn("&#128190; Save n8n Settings", "blue", "n8Save") + V.btn("&#129514; Test & List Workflows", "", "n8List") + "</div>" + pre("n8ListOut") +
+      "<div class='v4h'>Trigger a Webhook</div>" + hook.html + pay.html + "<div class='v4acts'>" + V.btn("&#128640; Trigger Webhook", "", "n8Hook") + "</div>" + pre("n8HookOut") +
+      "<div class='v4h'>Generate Importable n8n Workflow JSON</div>" + wn.html +
+      "<label class='v4lab'>Trigger</label><div class='v4acts'><button class='v4btn' id='tgW'>&#9989; Webhook trigger</button><button class='v4btn gray' id='tgS'>Schedule trigger</button></div>" +
+      "<label class='v4lab'>Action</label><div class='v4acts'><button class='v4btn' id='acH'>&#9989; HTTP Request</button><button class='v4btn gray' id='acA'>AI Request</button></div>" +
+      tu.html + ap.html + "<div class='v4acts'>" + V.btn("&#9881;&#65039; Generate n8n Workflow JSON", "", "n8Gen") + "</div><div class='v4acts' id='n8ShareRow' style='display:none'>" + V.btn("&#128228; Share / Download Workflow JSON", "blue", "n8Share") + "</div>" + pre("n8GenOut");
+    V.wirePaste(body);
+    const save = () => { const uv = body.querySelector("#" + u.id).value.trim(); if (uv) V.keySet("n8n_url", normalizeUrl(uv)); const kv = body.querySelector("#" + k.id).value.trim(); if (kv) V.keySet("n8n_api_key", kv); };
+    body.querySelector("#n8Save").onclick = () => { save(); toast("n8n settings saved"); };
+    body.querySelector("#n8List").onclick = async () => {
+      save(); const o = body.querySelector("#n8ListOut"); show(o, "Contacting n8n...");
+      try { show(o, describeWorkflows(await listWorkflows(V.keyGet("n8n_url"), V.keyGet("n8n_api_key")))); }
+      catch (e) { show(o, "Could not reach n8n: " + e.message + "." + CORS_HINT); }
+    };
+    body.querySelector("#n8Hook").onclick = async () => {
+      const o = body.querySelector("#n8HookOut"); const url = body.querySelector("#" + hook.id).value.trim(); const p = body.querySelector("#" + pay.id).value.trim() || "{}";
+      if (!/^https?:\/\//i.test(url)) { show(o, "Enter the full webhook URL starting with http:// or https://."); return; }
+      try { JSON.parse(p); } catch (e) { show(o, "The payload must be valid JSON, for example {\"name\":\"Saul\"}."); return; }
+      show(o, "Sending...");
+      try { const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: p }); const t = await r.text(); show(o, "Webhook HTTP " + r.status + (r.ok ? " (accepted)" : "") + "\n\n" + t.slice(0, 4000)); }
+      catch (e) { show(o, "Webhook not sent: " + e.message + "." + CORS_HINT); }
+    };
+    let trig = "webhook", act = "http";
+    const pick = (on, off, yes, no) => { body.querySelector("#" + on).innerHTML = "&#9989; " + yes; body.querySelector("#" + on).classList.remove("gray"); body.querySelector("#" + off).textContent = no; body.querySelector("#" + off).classList.add("gray"); };
+    body.querySelector("#tgW").onclick = () => { trig = "webhook"; pick("tgW", "tgS", "Webhook trigger", "Schedule trigger"); };
+    body.querySelector("#tgS").onclick = () => { trig = "schedule"; pick("tgS", "tgW", "Schedule trigger", "Webhook trigger"); };
+    body.querySelector("#acH").onclick = () => { act = "http"; pick("acH", "acA", "HTTP Request", "AI Request"); };
+    body.querySelector("#acA").onclick = () => { act = "ai"; pick("acA", "acH", "AI Request", "HTTP Request"); };
+    let savedJson = "", savedName = "";
+    body.querySelector("#n8Gen").onclick = async () => {
+      const nm = body.querySelector("#" + wn.id).value;
+      const json = buildWorkflow(nm, trig, act, body.querySelector("#" + tu.id).value, body.querySelector("#" + ap.id).value);
+      if (!validateWorkflow(json)) { alert("Generated workflow did not validate."); return; }
+      savedJson = json; savedName = slug(nm) + ".n8n.json";
+      await saveWs(savedName, json);
+      show(body.querySelector("#n8GenOut"), "Saved to Workspace as " + savedName + "\nIn n8n: Workflows > Import from File (or paste this JSON on the canvas).\n\n" + json);
+      body.querySelector("#n8ShareRow").style.display = "";
+    };
+    body.querySelector("#n8Share").onclick = () => { if (savedJson) shareFile(new File([savedJson], savedName, { type: "application/json" })); };
+  }
+
+  function reposTab(body) {
+    const q = V.field("What do you want to build?", "e.g. n8n webhook queue, android ffmpeg, pdf paystub", "");
+    body.innerHTML = "<div class='v4h'>GitHub Repo Recommender & Downloader</div><p class='v4p'>Type what you want to build. CallVars searches live GitHub repositories and ranks them by quality: stars, recent updates, license and how well they match.</p>" + q.html + "<div class='v4acts'>" + V.btn("&#128270; Find Best Repos", "", "ghGo") + "</div><p class='v4p' id='ghStatus'></p><div id='ghResults'></div>";
+    V.wirePaste(body);
+    body.querySelector("#ghGo").onclick = async () => {
+      const query = body.querySelector("#" + q.id).value.trim(); const st = body.querySelector("#ghStatus"); const res = body.querySelector("#ghResults");
+      if (!query) { toast("Type what you want to build first."); return; }
+      res.innerHTML = ""; st.textContent = "Searching GitHub...";
+      try {
+        const r = await fetch("https://api.github.com/search/repositories?q=" + encodeURIComponent(query) + "&sort=stars&order=desc&per_page=8", { headers: ghHeaders(false) });
+        if (r.status !== 200) { st.textContent = (r.status === 403 || r.status === 429) ? "GitHub rate limit reached (HTTP " + r.status + "). Add a GitHub token in My Keys & Health for higher limits, or try again later." : "GitHub said HTTP " + r.status; return; }
+        const repos = rank(parseSearch(await r.text()), query, Date.now());
+        st.textContent = repos.length ? repos.length + " repositories, best first" + (V.keyGet("github") ? " (using your GitHub token)" : " (no GitHub token: lower rate limit)") : "No repositories found for \"" + query + "\".";
+        repos.forEach((rp, i) => res.appendChild(repoCard(rp, i + 1)));
+      } catch (e) { st.textContent = "Could not reach GitHub: " + e.message; }
+    };
+  }
+  function repoCard(r, n) {
+    const c = document.createElement("div"); c.className = "v4card";
+    c.innerHTML = "<div class='v4h'>#" + n + "  " + E(r.fullName) + "</div><p class='v4p' style='color:#7DD3FC'><b>Quality " + r.score + "/100</b> &nbsp; &#11088; " + stars(r.stars) + " &nbsp; " + E(r.language || "language n/a") + "</p>" +
+      "<p class='v4p'>License: " + E(r.license || "none listed") + " &nbsp; Updated: " + E(String(r.updatedAt).slice(0, 10)) + (r.archived ? " &nbsp; ARCHIVED" : "") + "</p>" + (r.description ? "<p class='v4p' style='color:#fff'>" + E(r.description) + "</p>" : "") +
+      "<div class='v4acts'>" + V.link("&#128279; Open on GitHub", r.htmlUrl) + V.btn("&#11015;&#65039; Download Repo Snapshot / README", "", "dl") + V.link("&#128230; Open ZIP Download Link", zipUrl(r)) + V.btn("&#127891; Attach to Skill", "blue", "at") + "</div>" + pre("o");
+    const out = c.querySelector("#o");
+    c.querySelector("#dl").onclick = async () => {
+      show(out, "Downloading README and file list...");
+      const [owner, repo] = r.fullName.split("/"); const dir = "repos/" + folder(r) + "/"; let sum = "";
+      try { const rr = await fetch("https://api.github.com/repos/" + owner + "/" + repo + "/readme", { headers: ghHeaders(true) }); if (rr.ok) { const t = await rr.text(); await V.wsSave(dir + "README.md", new Blob([t], { type: "text/markdown" }), "text"); sum += "README.md saved (" + t.length + " characters).\n"; } else sum += "README: HTTP " + rr.status + "\n"; } catch (e) { sum += "README failed: " + e.message + "\n"; }
+      const meta = { full_name: r.fullName, html_url: r.htmlUrl, description: r.description, stars: r.stars, language: r.language, license: r.license, last_push: r.updatedAt, default_branch: r.defaultBranch, zip: zipUrl(r), saved_at: now() };
+      try { const tr = await fetch("https://api.github.com/repos/" + owner + "/" + repo + "/git/trees/" + encodeURIComponent(r.defaultBranch) + "?recursive=1", { headers: ghHeaders(false) });
+        if (tr.ok) { const t = await tr.json(); const arr = t.tree || []; const files = arr.filter(x => x.type === "blob").length; meta.file_count = files; meta.tree_truncated = !!t.truncated;
+          await V.wsSave(dir + "tree.txt", new Blob([arr.map(x => (x.type === "tree" ? "[dir]  " : "       ") + x.path + (x.size != null ? "  (" + x.size + " bytes)" : "")).join("\n")], { type: "text/plain" }), "text"); sum += "tree.txt saved (" + files + " files).\n"; }
+        else sum += "File tree: HTTP " + tr.status + "\n"; } catch (e) { sum += "File tree failed: " + e.message + "\n"; }
+      await saveWs(dir + "repo.json", JSON.stringify(meta, null, 2));
+      try { const z = await fetch(zipUrl(r)); if (z.ok) { const bl = await z.blob(); const zn = folder(r) + "-" + r.defaultBranch + ".zip"; await V.wsSave(dir + zn, bl, "other"); sum += "ZIP saved (" + Math.round(bl.size / 1024) + " KB).\n"; } else sum += "ZIP: HTTP " + z.status + " (use Open ZIP Download Link)\n"; } catch (e) { sum += "ZIP could not be fetched here; use Open ZIP Download Link.\n"; }
+      show(out, sum + "repo.json saved.\nFolder: Workspace/" + dir + "\nZIP: " + zipUrl(r));
+    };
+    c.querySelector("#at").onclick = () => {
+      const list = store.list(); if (!list.length) { toast("Create a skill first."); return; }
+      const pick = prompt("Attach " + r.fullName + " to which skill?\n" + list.map((s, i) => (i + 1) + ". " + s.name).join("\n"), "1");
+      const i = parseInt(pick, 10) - 1; if (i >= 0 && i < list.length) { linkRepo(list[i].id, r.fullName); toast(r.fullName + " attached to " + list[i].name); }
+    };
+    return c;
+  }
+
+  function keysTab(body) {
+    const pf = V.field("Prefix (e.g. cv_live_, cv_test_, or your own)", "cv_live_", "cv_live_");
+    const msg = ta("Test message (optional signature preview)", "hello from CallVars", 2);
+    body.innerHTML = "<div class='v4h'>Own Key Generator</div><p class='v4p' style='color:#FDE68A'><b>" + NOTE + "</b></p><p class='v4p'>Uses the iPhone's cryptographic random generator (crypto.getRandomValues).</p>" +
+      "<div class='v4card'>" + "<div class='v4h'>Prefixed API Key</div>" + pf.html + "<div class='v4acts'>" + V.btn("Format: base64url (tap for hex)", "gray", "kFmt") + "</div><div class='v4acts'>" + V.btn("&#127922; Generate API Key", "", "kGen") + V.btn("&#128203; Copy", "blue", "kCopy") + "</div>" + pre("kOut") + "</div>" +
+      "<div class='v4card'><div class='v4h'>256-bit Bearer Token (64 hex)</div><p class='v4p'>Same format as CALLVARS_BACKEND_TOKEN for your CallVars infra/ backend.</p><div class='v4acts'>" + V.btn("&#127922; Generate Bearer Token", "", "bGen") + V.btn("&#128203; Copy", "blue", "bCopy") + V.btn("&#128190; Save as CallVars Backend Token", "blue", "bSave") + "</div>" + pre("bOut") + "</div>" +
+      "<div class='v4card'><div class='v4h'>UUID v4</div><div class='v4acts'>" + V.btn("&#127922; Generate UUID v4", "", "uGen") + V.btn("&#128203; Copy", "blue", "uCopy") + "</div>" + pre("uOut") + "</div>" +
+      "<div class='v4card'><div class='v4h'>HMAC-SHA256 Signing Secret</div><div class='v4acts'>" + V.btn("&#127922; Generate Signing Secret", "", "hGen") + V.btn("&#128203; Copy", "blue", "hCopy") + "</div>" + pre("hOut") + msg.html + "<div class='v4acts'>" + V.btn("&#9997;&#65039; Preview HMAC Signature", "blue", "hSig") + "</div>" + pre("hSigOut") + "</div>";
+    V.wirePaste(body);
+    let asHex = false;
+    body.querySelector("#kFmt").onclick = () => { asHex = !asHex; body.querySelector("#kFmt").textContent = asHex ? "Format: hex (tap for base64url)" : "Format: base64url (tap for hex)"; };
+    const val = id => body.querySelector("#" + id).textContent;
+    body.querySelector("#kGen").onclick = () => show(body.querySelector("#kOut"), apiKey(body.querySelector("#" + pf.id).value, asHex));
+    body.querySelector("#kCopy").onclick = () => val("kOut") ? copyText("API key", val("kOut")) : toast("Generate a key first");
+    body.querySelector("#bGen").onclick = () => show(body.querySelector("#bOut"), bearerToken());
+    body.querySelector("#bCopy").onclick = () => val("bOut") ? copyText("Bearer token", val("bOut")) : toast("Generate a token first");
+    body.querySelector("#bSave").onclick = () => { if (!val("bOut")) { toast("Generate a token first"); return; } V.keySet("callvars_backend_token", val("bOut")); toast("Saved as CallVars Backend Bearer Token in My Keys & Health"); };
+    body.querySelector("#uGen").onclick = () => show(body.querySelector("#uOut"), uuidV4());
+    body.querySelector("#uCopy").onclick = () => val("uOut") ? copyText("UUID", val("uOut")) : toast("Generate a UUID first");
+    body.querySelector("#hGen").onclick = () => show(body.querySelector("#hOut"), hmacSecret());
+    body.querySelector("#hCopy").onclick = () => val("hOut") ? copyText("Signing secret", val("hOut")) : toast("Generate a secret first");
+    body.querySelector("#hSig").onclick = async () => { if (!val("hOut")) { toast("Generate a secret first"); return; } show(body.querySelector("#hSigOut"), "HMAC-SHA256:\n" + await hmacSha256Hex(val("hOut"), body.querySelector("#" + msg.id).value)); };
+  }
+
+  // chat / voice: open the lab, or run a skill by name / trigger phrase
+  let skip = false;
+  function intercept(text) {
+    if (skip) { skip = false; return false; }
+    const h = norm(text);
+    if (/\b(open|show|go to)\b.*\b(skills lab|skills n8n dev lab|dev lab|n8n|key generator|github repos?|teachable skills)\b/.test(h)) {
+      open(h.includes("n8n") ? "n8n" : h.includes("key generator") ? "keys" : h.includes("github") ? "repos" : "skills"); return true;
+    }
+    const m = /^(?:please )?(?:run|start|do) (?:my |the )?skill (.+)$/.exec(h);
+    let s = m ? findByName(m[1].replace(/ skill$/, "")) : null;
+    if (!s) s = matchTrigger(h);
+    if (s) { logRun(s, "voice/chat"); skip = true; setTimeout(() => userSaid(runPrompt(s)), 0); return true; }
+    return false;
+  }
+  const origUserSaid = userSaid;
+  userSaid = async function (text) {
+    try { if (intercept(text)) { logEntry({ who: "You", kind: "text", text }); return; } } catch (e) { console.warn(e); }
+    return origUserSaid(text);
+  };
+
+  V.skillsLab = { starters, parseSkills, exportJson, upsert, remove, search, findByName, matchTrigger, linkRepo, importJson, runPrompt, store, slug, normalizeUrl, buildWorkflow, validateWorkflow, parseWorkflows, describeWorkflows, parseSearch, rank, score, zipUrl, apiKey, bearerToken, uuidV4, isUuidV4, hmacSecret, hmacSha256Hex, cleanPrefix, open, NOTE };
 })();
 
 </script>
