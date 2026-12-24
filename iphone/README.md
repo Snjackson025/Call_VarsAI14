@@ -1,8 +1,8 @@
-# CallVarsAI214 for iPhone (version 4.9.27)
+# CallVarsAI214 for iPhone (version 4.9.28)
 
 A web app version of the Android app that runs in Safari on iPhone.
 
-Open: https://snjackson025.github.io/Call_VarsAI14/iphone/ (iPhone v4.9.24, served as a web page)
+Open: https://snjackson025.github.io/Call_VarsAI14/iphone/ (iPhone v4.9.28, served as a web page)
 
 Older link: https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-3.9/iphone/index.html (version 3.9)
 (the earlier 3.5 build stays at https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-app/iphone/index.html).
@@ -13,6 +13,13 @@ camera vision, GPS, weather, ask ChatGPT or Gemini, drawing (sketches, drafts, b
 memory, and an app maker: she builds single-file apps you can open, publish as a link
 (to apps/ on the branch set in Settings) or share as a file. Package sends the whole app as one file.
 Keys stay on the phone (localStorage) and are never in backups.
+
+## New in iPhone v4.9.28 (Pack 2)
+
+- **Media Machine & Meme Studio** (More menu and Settings; or say "open media machine", "open meme maker", "open free video").
+- **Creditless Local Video Maker**: real videos made in Safari with canvas animation (photos from the iPhone or Workspace, or styled text scene cards), Ken Burns zoom/pan, wrapped cinema titles, 16:9 / 9:16 / 1:1, 4 themes, and a free Web Audio ambient music bed. Recorded with MediaRecorder as `video/mp4` when Safari supports it, otherwise `video/webm`. Saved to Workspace `media/creditless-<timestamp>.mp4` (or `.webm`) with Play, Download, Share and Send to Deploy. No API keys or credits. Recording runs in real time, so keep the screen open while it records.
+- **Meme Maker**: photo from the iPhone or Workspace, or 6 built-in backdrops (Classic Dark, Viral Yellow, Gold Luxury, Cyber Neon, Comic Split, Breaking News Bar); top text, bottom text, watermark/tag; Classic Impact or Modern Top Caption Bar; 4 text sizes; live preview; full-resolution PNG (1080x1080 or the photo's shape) saved to Workspace `memes/meme-<timestamp>.png`.
+- **Media Machine**: shelf of Workspace media (media, memes, studio, interviews, images) with Play/View, Download and Share. Tick items and use **Deploy to GitHub Pages** (uploads the media plus a responsive HTML5 showcase page with your saved GitHub token, then shows the live URL and QR code), **Deploy to Cloudinary** (real unsigned upload with the saved cloud name and preset, returns the live CDN URL with Copy), or **Share Everywhere** (iOS share sheet).
 
 ## New in iPhone v4.9.27 (Pack 1)
 

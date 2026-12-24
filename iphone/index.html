@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>CallVarsAI214 iPhone v4.9.27</title>
+<title>CallVarsAI214 iPhone v4.9.28</title>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -175,7 +175,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "4.9.27";
+const CV_VERSION = "4.9.28";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -2516,7 +2516,8 @@ window.V424 = V424;
     ["live", "&#128225; Live Studio", () => V.ui.openLive()],
     ["ws", "&#128193; Workspace", () => V.ui.openWorkspace()],
     ["interview", "&#127897;&#65039; Interview Mode", () => V.interview.open()],
-    ["skills", "&#128736;&#65039; Skills, n8n & Dev Lab", () => V.skillsLab.open()]
+    ["skills", "&#128736;&#65039; Skills, n8n & Dev Lab", () => V.skillsLab.open()],
+    ["media", "&#127916; Media Machine &amp; Meme Studio", () => V.mediaMachine.open()]
   ];
   const origMore = $("bMore").onclick;
   $("bMore").onclick = () => {
@@ -2530,7 +2531,7 @@ window.V424 = V424;
   openSettings = function () {
     origSettings();
     const f = $("setForm");
-    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.27 hubs";
+    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.28 hubs";
     const more = Array.from(f.querySelectorAll("h3")).find(x => x.textContent === "More");
     (more || f).insertAdjacentElement(more ? "beforebegin" : "beforeend", h);
     ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.className = "big v4menu"; x.innerHTML = label; x.onclick = () => { closeSheet("settings"); fn(); }; h.insertAdjacentElement("afterend", x); });
@@ -2558,7 +2559,7 @@ window.V424 = V424;
   [["Chat", () => $("bChat").click()], ["Call", () => $("bCall").click()], ["Apps", () => $("bApps").click()], ["Settings", () => $("bSet").click()], ["More", () => $("bMore").click()]].forEach(([l, fn]) => { const x = document.createElement("button"); x.textContent = l; x.onclick = fn; callPanel.querySelector(".v4fb").appendChild(x); });
   callPanel.classList.add("min"); callPanel.querySelector(".v4fmin").innerHTML = "&#43;";
 
-  document.title = "CallVarsAI214 iPhone v4.9.27";
+  document.title = "CallVarsAI214 iPhone v4.9.28";
 })();
 
 
@@ -3377,6 +3378,529 @@ window.V424 = V424;
   };
 
   V.skillsLab = { starters, parseSkills, exportJson, upsert, remove, search, findByName, matchTrigger, linkRepo, importJson, runPrompt, store, slug, normalizeUrl, buildWorkflow, validateWorkflow, parseWorkflows, describeWorkflows, parseSearch, rank, score, zipUrl, apiKey, bearerToken, uuidV4, isUuidV4, hmacSecret, hmacSha256Hex, cleanPrefix, open, NOTE };
+})();
+
+// v4.9.28 Pack 2: Media Machine & Meme Studio - Creditless Local Video Maker (canvas + Web Audio + MediaRecorder),
+// Meme Maker (canvas PNG), Media Machine shelf with Deploy buttons (GitHub Pages showcase, Cloudinary, Share).
+// Everything is made on this iPhone; no API credits are used for videos or memes.
+(() => {
+  const V = V424;
+  const E = V.esc2;
+  const { btn } = V;
+  const FPS = 24;
+  const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()); };
+
+  // ---------------- pure helpers ----------------
+  function splitScript(script) {
+    const out = [];
+    const s = String(script || "").replace(/\r\n?/g, "\n").trim();
+    if (!s) return out;
+    const parts = /\n\s*\n/.test(s) ? s.split(/\n\s*\n+/) : s.split(/\n/);
+    parts.forEach(p => {
+      const t = p.split("\n").map(l => l.replace(/^\s*(\d+[.):]|[-*])\s*/, "").trim()).filter(Boolean).join(" ");
+      if (t) out.push(t);
+    });
+    return out;
+  }
+  const clampSeconds = s => { s = Number(s); if (!isFinite(s) || s <= 0) return 4; return Math.max(1, Math.min(30, s)); };
+  function buildScenes(script, photos, secs) {
+    secs = clampSeconds(secs);
+    const texts = splitScript(script), out = [];
+    (photos || []).forEach((p, i) => out.push({ text: i < texts.length ? texts[i] : "", image: p, seconds: secs }));
+    for (let i = (photos || []).length; i < texts.length; i++) out.push({ text: texts[i], image: null, seconds: secs });
+    return out;
+  }
+  const totalSeconds = scenes => scenes.reduce((t, s) => t + clampSeconds(s.seconds), 0);
+  function kenBurns(index, u) {
+    u = Math.max(0, Math.min(1, u));
+    const e = u * u * (3 - 2 * u), zoomIn = index % 2 === 0;
+    const scale = zoomIn ? 1 + 0.14 * e : 1.14 - 0.14 * e;
+    const dir = index % 4 < 2 ? 1 : -1;
+    return { scale, panX: dir * (e - 0.5) * 0.06, panY: (zoomIn ? -1 : 1) * (e - 0.5) * 0.04 };
+  }
+  function size(aspect) { return aspect === "9:16" ? [720, 1280] : aspect === "1:1" ? [1080, 1080] : [1280, 720]; }
+  const THEMES = {
+    obsidian_gold: { label: "Obsidian Gold", top: "#050505", bottom: "#1C1608", accent: "#D4AF37", text: "#FFF7E0" },
+    neon_cyan: { label: "Neon Cyan", top: "#020617", bottom: "#06283D", accent: "#22D3EE", text: "#FFFFFF" },
+    cinematic_noir: { label: "Cinematic Noir", top: "#000000", bottom: "#2A2A2A", accent: "#E5E7EB", text: "#FFFFFF" },
+    warm_sunset: { label: "Warm Sunset", top: "#3B0A2A", bottom: "#B4451B", accent: "#FBBF24", text: "#FFFBEB" }
+  };
+  function wrap(text, maxWidth, measure) {
+    const lines = [];
+    String(text || "").split("\n").forEach(para => {
+      let cur = "";
+      para.trim().split(/\s+/).filter(Boolean).forEach(w => {
+        const cand = cur ? cur + " " + w : w;
+        if (measure(cand) <= maxWidth) { cur = cand; return; }
+        if (cur) { lines.push(cur); cur = ""; }
+        while (measure(w) > maxWidth && w.length > 1) {
+          let k = w.length - 1;
+          while (k > 1 && measure(w.slice(0, k)) > maxWidth) k--;
+          lines.push(w.slice(0, k)); w = w.slice(k);
+        }
+        cur = w;
+      });
+      if (cur) lines.push(cur);
+    });
+    return lines;
+  }
+  const BACKDROPS = ["Classic Dark", "Viral Yellow", "Gold Luxury", "Cyber Neon", "Comic Split", "Breaking News Bar"];
+  const SIZE_FACTORS = [0.07, 0.09, 0.115, 0.14];
+  function memeOutputSize(sw, sh, square) {
+    if (square || !sw || !sh) return [1080, 1080];
+    return sw >= sh ? [1080, Math.max(2, Math.round(1080 * sh / sw))] : [Math.max(2, Math.round(1080 * sw / sh)), 1080];
+  }
+  function memeLayout(w, h, sizeIdx) { const base = Math.min(w, h), ts = base * SIZE_FACTORS[sizeIdx == null ? 1 : sizeIdx]; return { textSize: ts, lineHeight: ts * 1.12, margin: base * 0.04 }; }
+  const kindOf = n => { n = String(n).toLowerCase(); if (/\.(mp4|webm|mov|m4v)$/.test(n)) return "video"; if (/\.(png|jpe?g|webp|gif)$/.test(n)) return "image"; if (/\.(wav|mp3|m4a|aac|ogg)$/.test(n)) return "audio"; return ""; };
+  const SHELF = /^(media|memes|studio|interviews|images)\//;
+  function shelfItems(idx) {
+    return (idx || V.wsIndex()).filter(x => kindOf(x.name) && (SHELF.test(x.name) || (!x.name.includes("/") && kindOf(x.name) !== "")) && !/\.tmp/.test(x.name))
+      .map(x => Object.assign({}, x, { mediaKind: kindOf(x.name) })).sort((a, b) => (b.date || 0) - (a.date || 0));
+  }
+  const safeName = n => { const s = String(n).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/-+(?=\.)/g, "").replace(/^-+|-+$/g, ""); return s || "media"; };
+  const slug = s => { const x = String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); return x || "callvars-media"; };
+  function showcaseHtml(title, names, kinds) {
+    const t = String(title || "").trim() || "CallVars Media Showcase";
+    let b = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">\n<title>' + E(t) + "</title>\n<style>\n";
+    b += "body{margin:0;background:#000;color:#fff;font-family:system-ui,-apple-system,sans-serif}\nheader{padding:28px 18px;text-align:center;border-bottom:2px solid #22d3ee}h1{margin:0;font-size:2.2rem;color:#67e8f9}\n";
+    b += "main{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;padding:18px;max-width:1400px;margin:auto}\nfigure{margin:0;background:#0f172a;border:2px solid #22d3ee;border-radius:16px;padding:12px}\n";
+    b += "video,img,audio{width:100%;border-radius:10px;display:block;background:#000}figcaption{margin-top:8px;font-size:1.05rem;word-break:break-all;color:#e0f2fe}\na{color:#67e8f9}footer{text-align:center;padding:20px;color:#94a3b8}\n</style></head>\n<body>\n<header><h1>" + E(t) + "</h1></header>\n<main>\n";
+    names.forEach((n, i) => {
+      const e = E(n), u = E(n).replace(/ /g, "%20"), k = kinds[i];
+      b += "<figure>";
+      if (k === "video") b += '<video controls playsinline preload="metadata" src="' + u + '"></video>';
+      else if (k === "audio") b += '<audio controls preload="metadata" src="' + u + '"></audio>';
+      else b += '<a href="' + u + '"><img loading="lazy" alt="' + e + '" src="' + u + '"></a>';
+      b += "<figcaption>" + e + ' &middot; <a href="' + u + '" download>Download</a></figcaption></figure>\n';
+    });
+    return b + "</main>\n<footer>Made with CallVarsAI214 Media Machine</footer>\n</body></html>\n";
+  }
+  function cloudinaryEndpoint(cloud) {
+    const c = String(cloud || "").trim();
+    if (!c) throw new Error("Add your Cloudinary cloud name in My Keys & Health first.");
+    if (!/^[A-Za-z0-9_-]+$/.test(c)) throw new Error("The Cloudinary cloud name has unexpected characters.");
+    return "https://api.cloudinary.com/v1_1/" + c + "/auto/upload";
+  }
+  function validateCloudinary(cloud, preset) { const u = cloudinaryEndpoint(cloud); if (!String(preset || "").trim()) throw new Error("Add your Cloudinary unsigned upload preset in My Keys & Health first."); return u; }
+  function pickMime() {
+    if (typeof MediaRecorder === "undefined") return "";
+    for (const m of ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]) { try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (e) {} }
+    return "";
+  }
+
+  // ---------------- drawing ----------------
+  function drawVideoFrame(c, w, h, sc, img, index, u, themeId) {
+    const th = THEMES[themeId] || THEMES.obsidian_gold, kb = kenBurns(index, u);
+    c.fillStyle = "#000"; c.fillRect(0, 0, w, h);
+    if (img) {
+      const cover = Math.max(w / img.width, h / img.height) * kb.scale, dw = img.width * cover, dh = img.height * cover;
+      c.drawImage(img, (w - dw) / 2 + kb.panX * w, (h - dh) / 2 + kb.panY * h, dw, dh);
+      if (sc.text) { const g = c.createLinearGradient(0, h * 0.55, 0, h); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.8)"); c.fillStyle = g; c.fillRect(0, h * 0.55, w, h * 0.45); }
+    } else {
+      const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, th.top); g.addColorStop(1, th.bottom); c.fillStyle = g; c.fillRect(0, 0, w, h);
+      c.save(); c.globalAlpha = 0.15; c.fillStyle = th.accent; c.beginPath(); c.arc(w * (0.2 + 0.6 * u), h * (index % 2 === 0 ? 0.25 : 0.75), Math.min(w, h) * 0.35 * kb.scale, 0, Math.PI * 2); c.fill(); c.restore();
+      c.fillStyle = th.accent; const bh = Math.max(6, h / 120); c.fillRect(0, 0, w, bh); c.fillRect(0, h - bh, w, bh);
+    }
+    if (!sc.text) return;
+    const card = !img, base = Math.min(w, h);
+    let ts = card ? base * 0.075 : base * 0.052;
+    const font = s => (card ? "bold " + s + "px Georgia, serif" : "bold " + s + "px -apple-system, Helvetica, Arial, sans-serif");
+    c.font = font(ts);
+    let lines = wrap(sc.text, w * 0.86, s => c.measureText(s).width);
+    while (lines.length > (card ? 8 : 4) && ts > base * 0.03) { ts *= 0.9; c.font = font(ts); lines = wrap(sc.text, w * 0.86, s => c.measureText(s).width); }
+    const lh = ts * 1.25, total = lh * lines.length, alpha = Math.min(1, u / 0.15);
+    let y = card ? (h - total) / 2 + ts : h - h * 0.08 - total + ts;
+    c.textAlign = "center"; c.textBaseline = "alphabetic";
+    if (card) { c.save(); c.globalAlpha = alpha; c.fillStyle = th.accent; const lw = w * 0.18, ly = (h - total) / 2 - ts * 0.9; c.fillRect((w - lw) / 2, ly, lw, Math.max(4, ts * 0.08)); c.restore(); }
+    lines.forEach(line => {
+      c.save(); c.globalAlpha = alpha; c.lineJoin = "round"; c.lineWidth = ts * 0.14; c.strokeStyle = "#000"; c.strokeText(line, w / 2, y);
+      c.fillStyle = card ? th.text : "#fff"; c.fillText(line, w / 2, y); c.restore();
+      y += lh;
+    });
+  }
+
+  function drawBackdrop(c, w, h, which) {
+    let g;
+    switch (Number(which)) {
+      case 1: g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#FDE047"); g.addColorStop(1, "#F59E0B"); c.fillStyle = g; c.fillRect(0, 0, w, h);
+        c.strokeStyle = "#111"; c.lineWidth = w * 0.03; c.strokeRect(w * 0.03, h * 0.03, w * 0.94, h * 0.94); break;
+      case 2: g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#050505"); g.addColorStop(1, "#2A2108"); c.fillStyle = g; c.fillRect(0, 0, w, h);
+        c.strokeStyle = "#D4AF37"; c.lineWidth = w * 0.012; c.strokeRect(w * 0.05, h * 0.05, w * 0.9, h * 0.9); c.lineWidth = w * 0.004; c.strokeRect(w * 0.07, h * 0.07, w * 0.86, h * 0.86); break;
+      case 3: g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, "#020617"); g.addColorStop(1, "#1E0A3C"); c.fillStyle = g; c.fillRect(0, 0, w, h);
+        c.strokeStyle = "rgba(34,211,238,0.33)"; c.lineWidth = 2; for (let i = 0; i <= 12; i++) { c.beginPath(); c.moveTo(i * w / 12, 0); c.lineTo(i * w / 12, h); c.stroke(); c.beginPath(); c.moveTo(0, i * h / 12); c.lineTo(w, i * h / 12); c.stroke(); }
+        c.strokeStyle = "#22D3EE"; c.lineWidth = w * 0.015; c.strokeRect(w * 0.04, h * 0.04, w * 0.92, h * 0.92); c.strokeStyle = "#F472B6"; c.lineWidth = w * 0.006; c.strokeRect(w * 0.065, h * 0.065, w * 0.87, h * 0.87); break;
+      case 4: c.fillStyle = "#FFF7D6"; c.fillRect(0, 0, w, h / 2); c.fillStyle = "#38BDF8"; c.fillRect(0, h / 2, w, h / 2);
+        c.fillStyle = "rgba(0,0,0,0.13)"; for (let y = 0, r = 0; y < h; y += 28, r++) for (let x = r % 2 === 0 ? 0 : 14; x < w; x += 28) { c.beginPath(); c.arc(x, y, 4, 0, Math.PI * 2); c.fill(); }
+        c.fillStyle = "#111"; c.fillRect(0, h / 2 - h * 0.012, w, h * 0.024); c.strokeStyle = "#111"; c.lineWidth = w * 0.025; c.strokeRect(0, 0, w, h); break;
+      case 5: g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#0B1B3A"); g.addColorStop(1, "#1E3A8A"); c.fillStyle = g; c.fillRect(0, 0, w, h);
+        c.fillStyle = "#DC2626"; c.fillRect(0, h * 0.40, w, h * 0.10); c.fillStyle = "#fff"; c.font = "bold " + h * 0.06 + "px -apple-system, Helvetica, Arial, sans-serif"; c.textAlign = "center"; c.fillText("BREAKING NEWS", w / 2, h * 0.475);
+        c.fillStyle = "#FACC15"; c.fillRect(0, h * 0.50, w, h * 0.015); break;
+      default: g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#1F2937"); g.addColorStop(1, "#000"); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    }
+  }
+  function drawMeme(canvas, spec, img) {
+    const [w, h] = memeOutputSize(img ? img.width : 0, img ? img.height : 0, spec.square);
+    canvas.width = w; canvas.height = h;
+    const c = canvas.getContext("2d");
+    if (img) { const cover = Math.max(w / img.width, h / img.height), dw = img.width * cover, dh = img.height * cover; c.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh); }
+    else drawBackdrop(c, w, h, spec.backdrop);
+    const L = memeLayout(w, h, spec.size);
+    c.textAlign = "center";
+    if (Number(spec.style) === 1) {
+      let ts = L.textSize * 0.85; c.font = "bold " + ts + "px -apple-system, Helvetica, Arial, sans-serif";
+      const lh = ts * 1.2, pad = ts * 0.5;
+      const tl = wrap(String(spec.top || "").trim(), w * 0.9, s => c.measureText(s).width);
+      if (tl.length) { const bh = pad * 2 + lh * tl.length; c.fillStyle = "#fff"; c.fillRect(0, 0, w, bh); c.fillStyle = "#111"; let y = pad + ts; tl.forEach(l => { c.fillText(l, w / 2, y); y += lh; }); }
+      const bl = wrap(String(spec.bottom || "").trim(), w * 0.9, s => c.measureText(s).width);
+      if (bl.length) { const bh = pad * 2 + lh * bl.length; c.fillStyle = "rgba(0,0,0,0.9)"; c.fillRect(0, h - bh, w, bh); c.fillStyle = "#fff"; let y = h - bh + pad + ts; bl.forEach(l => { c.fillText(l, w / 2, y); y += lh; }); }
+    } else {
+      let ts = L.textSize;
+      const font = s => "900 " + s + "px Impact, Haettenschweiler, 'Arial Black', sans-serif";
+      c.font = font(ts);
+      const top = String(spec.top || "").trim().toUpperCase(), bot = String(spec.bottom || "").trim().toUpperCase();
+      let tl = wrap(top, w * 0.92, s => c.measureText(s).width), bl = wrap(bot, w * 0.92, s => c.measureText(s).width);
+      while ((tl.length > 3 || bl.length > 3) && ts > Math.min(w, h) * 0.04) { ts *= 0.9; c.font = font(ts); tl = wrap(top, w * 0.92, s => c.measureText(s).width); bl = wrap(bot, w * 0.92, s => c.measureText(s).width); }
+      const lh = ts * 1.12;
+      const out = (l, y) => { c.lineJoin = "round"; c.lineWidth = ts * 0.16; c.strokeStyle = "#000"; c.strokeText(l, w / 2, y); c.fillStyle = "#fff"; c.fillText(l, w / 2, y); };
+      let y = L.margin + ts; tl.forEach(l => { out(l, y); y += lh; });
+      y = h - L.margin - lh * (bl.length - 1) - ts * 0.15; bl.forEach(l => { out(l, y); y += lh; });
+    }
+    const tag = String(spec.watermark || "").trim();
+    if (tag) {
+      c.font = "bold " + Math.min(w, h) * 0.032 + "px -apple-system, Helvetica, Arial, sans-serif"; c.textAlign = "left";
+      const tw = c.measureText(tag).width, pad = Math.min(w, h) * 0.032 * 0.4, y = h / 2;
+      c.fillStyle = "rgba(0,0,0,0.6)"; c.fillRect(w - tw - pad * 2 - L.margin / 2, y - Math.min(w, h) * 0.032 - pad / 2, tw + pad * 2, Math.min(w, h) * 0.032 + pad * 1.5);
+      c.fillStyle = "#fff"; c.fillText(tag, w - tw - pad - L.margin / 2, y);
+    }
+    return canvas;
+  }
+
+  // ---------------- audio bed (Web Audio, free) ----------------
+  function scheduleBed(actx, dest, seconds, gain) {
+    const chords = [[110.00, 164.81, 220.00, 261.63], [87.31, 130.81, 174.61, 220.00], [130.81, 196.00, 261.63, 329.63], [98.00, 146.83, 196.00, 246.94]];
+    const master = actx.createGain(); master.connect(dest);
+    const t0 = actx.currentTime + 0.05;
+    master.gain.setValueAtTime(0.0001, t0);
+    master.gain.linearRampToValueAtTime(gain, t0 + Math.min(2, seconds / 3));
+    master.gain.setValueAtTime(gain, t0 + Math.max(0, seconds - 2));
+    master.gain.linearRampToValueAtTime(0.0001, t0 + seconds);
+    const nodes = [];
+    for (let start = 0, ci = 0; start < seconds; start += 6, ci++) {
+      chords[ci % chords.length].forEach((f, k) => {
+        [0, 2].forEach(mult => {
+          const o = actx.createOscillator(), gg = actx.createGain();
+          o.type = "sine"; o.frequency.value = f * (mult ? 2 : 1);
+          const amp = (k === 0 ? 0.5 : 0.28) * (mult ? 0.25 : 1);
+          const s = t0 + start, e = Math.min(t0 + seconds, s + 6.6);
+          gg.gain.setValueAtTime(0.0001, s); gg.gain.linearRampToValueAtTime(amp, Math.min(e, s + 0.9)); gg.gain.setValueAtTime(amp, Math.max(s, e - 0.9)); gg.gain.linearRampToValueAtTime(0.0001, e);
+          o.connect(gg); gg.connect(master); o.start(s); o.stop(e + 0.05); nodes.push(o);
+        });
+      });
+    }
+    return nodes;
+  }
+
+  function loadImg(src) {
+    return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Could not read a picture.")); if (src instanceof Blob) i.src = URL.createObjectURL(src); else i.src = src; });
+  }
+  const blobOf = async item => { const b = await DB.get(item.id); if (!b) throw new Error("Missing Workspace file " + item.name); return b; };
+
+  /** Records the storyboard to a real video Blob with canvas.captureStream + MediaRecorder. */
+  async function makeVideo(opts, onProgress) {
+    const scenes = opts.scenes;
+    if (!scenes.length) throw new Error("Add at least one photo or type scene text first.");
+    if (!HTMLCanvasElement.prototype.captureStream || typeof MediaRecorder === "undefined") throw new Error("This browser cannot record canvas video. Update iOS Safari and try again.");
+    const [w, h] = size(opts.aspect);
+    const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
+    const c = canvas.getContext("2d");
+    const imgs = [];
+    for (const s of scenes) imgs.push(s.image ? await loadImg(s.image) : null);
+    const total = totalSeconds(scenes);
+    const stream = canvas.captureStream(FPS);
+    let actx = null, dest = null;
+    if (opts.music) {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      try { await actx.resume(); } catch (e) {}
+      dest = actx.createMediaStreamDestination();
+      scheduleBed(actx, dest, total + 0.3, 0.22);
+      dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+    }
+    const mime = pickMime();
+    const rec = mime ? new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4000000 }) : new MediaRecorder(stream);
+    const chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const stopped = new Promise((res, rej) => { rec.onstop = res; rec.onerror = e => rej(e.error || new Error("Recording failed")); });
+    drawVideoFrame(c, w, h, scenes[0], imgs[0], 0, 0, opts.theme);
+    rec.start(250);
+    const t0 = performance.now();
+    await new Promise(res => {
+      const tick = () => {
+        const t = (performance.now() - t0) / 1000;
+        if (t >= total) { res(); return; }
+        let acc = 0, idx = scenes.length - 1, u = 1;
+        for (let i = 0; i < scenes.length; i++) { const d = clampSeconds(scenes[i].seconds); if (t < acc + d) { idx = i; u = (t - acc) / d; break; } acc += d; }
+        drawVideoFrame(c, w, h, scenes[idx], imgs[idx], idx, u, opts.theme);
+        if (onProgress) onProgress(Math.round(100 * t / total));
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    drawVideoFrame(c, w, h, scenes[scenes.length - 1], imgs[scenes.length - 1], scenes.length - 1, 1, opts.theme);
+    rec.stop();
+    await stopped;
+    stream.getTracks().forEach(t => t.stop());
+    if (actx) try { await actx.close(); } catch (e) {}
+    const type = (rec.mimeType || mime || "video/webm").split(";")[0];
+    const blob = new Blob(chunks, { type });
+    if (blob.size < 1000) throw new Error("The browser recorded an empty video.");
+    return { blob, type, seconds: total, audio: !!(opts.music && dest) };
+  }
+
+  // ---------------- deploy ----------------
+  async function ghApi(method, path, body) {
+    const tok = V.keyGet("github");
+    const r = await fetch("https://api.github.com" + path, { method, headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json", "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (e) {}
+    return { code: r.status, j };
+  }
+  async function blobB64(blob) {
+    const bytes = new Uint8Array(await blob.arrayBuffer()); let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  async function ghPutContent(owner, repo, path, b64s) {
+    const cur = await ghApi("GET", "/repos/" + owner + "/" + repo + "/contents/" + path.split("/").map(encodeURIComponent).join("/"));
+    const body = { message: "Deploy with CallVarsAI Media Machine", content: b64s };
+    if (cur.code === 200 && cur.j.sha) body.sha = cur.j.sha;
+    return ghApi("PUT", "/repos/" + owner + "/" + repo + "/contents/" + path.split("/").map(encodeURIComponent).join("/"), body);
+  }
+  async function deployPages(items, title, repoSlug) {
+    if (!items.length) throw new Error("Select at least one media item.");
+    if (!V.keyGet("github")) throw new Error("Save your GitHub token in My Keys & Health first.");
+    const me = await ghApi("GET", "/user"); if (me.code !== 200) throw new Error("GitHub token check failed: HTTP " + me.code);
+    const owner = me.j.login, repo = slug(repoSlug);
+    const ex = await ghApi("GET", "/repos/" + owner + "/" + repo);
+    if (ex.code === 404) { const cr = await ghApi("POST", "/user/repos", { name: repo, auto_init: true, description: "Hosted with CallVarsAI Media Machine" }); if (cr.code !== 201) throw new Error("Creating repo failed: HTTP " + cr.code + " " + (cr.j.message || "")); await new Promise(r => setTimeout(r, 2500)); }
+    else if (ex.code !== 200) throw new Error("GitHub answered HTTP " + ex.code);
+    const names = [], kinds = []; let n = 0;
+    for (const it of items) {
+      let nm = safeName(it.name.split("/").pop()), k = 2;
+      while (names.includes(nm)) { const d = nm.lastIndexOf("."); nm = d > 0 ? nm.slice(0, d) + "-" + k + nm.slice(d) : nm + "-" + k; k++; }
+      const blob = await blobOf(it);
+      if (blob.size > 20000000) throw new Error(it.name + " is over 20 MB; GitHub cannot upload it this way.");
+      const p = await ghPutContent(owner, repo, nm, await blobB64(blob));
+      if (p.code >= 300) throw new Error("Uploading " + nm + " failed: HTTP " + p.code + " " + (p.j.message || ""));
+      names.push(nm); kinds.push(kindOf(it.name)); n++;
+    }
+    const html = showcaseHtml(title, names, kinds);
+    const hp = await ghPutContent(owner, repo, "index.html", b64(html));
+    if (hp.code >= 300) throw new Error("Uploading index.html failed: HTTP " + hp.code + " " + (hp.j.message || ""));
+    await ghPutContent(owner, repo, ".nojekyll", "");
+    n += 2;
+    const pg = await ghApi("POST", "/repos/" + owner + "/" + repo + "/pages", { source: { branch: "main", path: "/" } });
+    const info = await ghApi("GET", "/repos/" + owner + "/" + repo + "/pages");
+    const url = (info.j && info.j.html_url) || ("https://" + owner.toLowerCase() + ".github.io/" + repo + "/");
+    return { url, repo: owner + "/" + repo, files: n, html, pages: pg.code === 201 ? "Pages enabled." : pg.code === 409 ? "Pages already enabled." : "Pages answered HTTP " + pg.code + "." };
+  }
+  async function uploadCloudinary(item) {
+    const cloud = V.keyGet("cloudinary_cloud"), preset = V.keyGet("cloudinary_preset");
+    const url = validateCloudinary(cloud, preset);
+    const blob = await blobOf(item);
+    const fd = new FormData(); fd.append("upload_preset", String(preset).trim()); fd.append("file", blob, safeName(item.name.split("/").pop()));
+    const r = await fetch(url, { method: "POST", body: fd });
+    const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (e) {}
+    if (!r.ok) throw new Error("Cloudinary answered HTTP " + r.status + ": " + ((j.error && j.error.message) || t.slice(0, 200)));
+    if (!j.secure_url) throw new Error("Cloudinary did not return a URL.");
+    return j.secure_url;
+  }
+  async function shareItem(item) {
+    const blob = await blobOf(item);
+    const f = new File([blob], item.name.split("/").pop(), { type: blob.type || "application/octet-stream" });
+    if (navigator.share && navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], title: f.name }); } catch (e) {} return; }
+    download(blob, f.name);
+  }
+  function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+  async function copyText(label, text) { try { await navigator.clipboard.writeText(text); toast(label + " copied"); } catch (e) { prompt("Copy " + label + ":", text); } }
+
+  // ---------------- UI ----------------
+  const ta = (label, value, rows) => { const id = "t" + Math.random().toString(36).slice(2, 8); return { id, html: "<label class='v4lab'>" + E(label) + "</label><div class='v4row'><textarea class='v4in' id='" + id + "' rows='" + (rows || 4) + "'>" + E(value || "") + "</textarea><button class='v4paste' data-paste='" + id + "'>&#128203; Paste</button></div>" }; };
+  const sel = (label, opts, cur) => { const id = "s" + Math.random().toString(36).slice(2, 8); return { id, html: "<label class='v4lab'>" + E(label) + "</label><select class='v4in' id='" + id + "'>" + opts.map((o, i) => "<option value='" + E(o[0]) + "'" + (String(o[0]) === String(cur) ? " selected" : "") + ">" + E(o[1]) + "</option>").join("") + "</select>" }; };
+  const pre = id => "<pre class='v4out' id='" + id + "' style='display:none;white-space:pre-wrap;word-break:break-word;color:#fff;background:#000;border:1px solid #22D3EE;border-radius:10px;padding:10px;font-size:16px'></pre>";
+  const show = (el, text) => { if (!el) return; el.textContent = text; el.style.display = text ? "block" : "none"; };
+  const state = { photos: [], memeImg: null, selected: new Set(), lastVideo: null, lastMeme: null };
+  const findWs = name => V.wsIndex().find(x => x.name === name);
+
+  function wsImagePicker(multi, done) {
+    const imgs = V.wsIndex().filter(x => kindOf(x.name) === "image");
+    if (!imgs.length) { toast("No pictures in Workspace yet"); return; }
+    const box = document.createElement("div"); box.className = "v4card";
+    box.innerHTML = "<div class='v4h'>Pick from Workspace</div>" + imgs.map((x, i) => "<label style='display:block;font-size:18px;color:#fff;padding:8px 0'><input type='" + (multi ? "checkbox" : "radio") + "' name='wspick' value='" + i + "' style='width:26px;height:26px;vertical-align:middle'> " + E(x.name) + "</label>").join("") + btn("Use Selected", "ok", "wsPickOk") + btn("Cancel", "", "wsPickCancel");
+    document.querySelector(".v4hub").appendChild(box);
+    box.querySelector("#wsPickCancel").onclick = () => box.remove();
+    box.querySelector("#wsPickOk").onclick = async () => {
+      const picks = Array.from(box.querySelectorAll("input:checked")).map(i => imgs[Number(i.value)]);
+      box.remove();
+      const blobs = []; for (const p of picks) blobs.push(await blobOf(p));
+      done(blobs);
+    };
+    box.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function open(tab) {
+    const b = V.hub("&#127916; Media Machine &amp; Meme Studio", "");
+    V.tabs(b, ["\uD83C\uDFA5 Free Video", "\uD83D\uDE02 Meme Maker", "\uD83D\uDE80 Media Machine"], (i, body) => [videoTab, memeTab, shelfTab][i](body));
+    const idx = { video: 0, meme: 1, shelf: 2 }[tab];
+    if (idx) { const t = b.querySelectorAll(".v4tabs button")[idx]; if (t) t.click(); }
+    return b;
+  }
+
+  function videoTab(body) {
+    const sc = ta("Scene / storyboard text (blank line between scenes; with photos, one caption per photo)", "", 5);
+    const asp = sel("Aspect ratio", [["16:9", "16:9 landscape"], ["9:16", "9:16 vertical"], ["1:1", "1:1 square"]], "16:9");
+    const th = sel("Visual theme (text scene cards)", Object.keys(THEMES).map(k => [k, THEMES[k].label]), "obsidian_gold");
+    const secs = V.field("Seconds per scene (1 to 30)", "4", "4");
+    body.innerHTML = "<div class='v4h'>&#127909; Creditless Local Video Maker</div><p class='v4p'>Makes a real video right in Safari. 100% free: no API keys, no credits. Photos and scene cards get smooth Ken Burns motion and cinema titles, plus an optional music bed made on this iPhone.</p>" +
+      "<div class='v4card'><div id='cvPhotos' class='v4big'>Photos: " + state.photos.length + "</div><input type='file' id='cvPick' accept='image/*' multiple style='display:none'>" + btn("&#128247; Add Photos from iPhone", "", "cvAdd") + btn("&#128194; Add Photos from Workspace", "", "cvAddWs") + btn("&#128465;&#65039; Clear Photos", "", "cvClear") + "</div>" +
+      sc.html + asp.html + th.html + secs.html +
+      "<label style='display:block;font-size:18px;color:#fff;padding:10px 0'><input type='checkbox' id='cvMusic' checked style='width:26px;height:26px;vertical-align:middle'> &#127925; Ambient music bed (made on this iPhone)</label>" +
+      btn("&#127916; Make Free Video", "ok", "cvMake") + pre("cvStatus") + "<div id='cvResult'></div>";
+    const refresh = () => { body.querySelector("#cvPhotos").textContent = "Photos: " + state.photos.length; };
+    body.querySelector("#cvAdd").onclick = () => body.querySelector("#cvPick").click();
+    body.querySelector("#cvPick").onchange = e => { Array.from(e.target.files || []).forEach(f => state.photos.push(f)); refresh(); };
+    body.querySelector("#cvAddWs").onclick = () => wsImagePicker(true, blobs => { blobs.forEach(b => state.photos.push(b)); refresh(); });
+    body.querySelector("#cvClear").onclick = () => { state.photos = []; refresh(); };
+    body.querySelector("#cvMake").onclick = async () => {
+      const status = body.querySelector("#cvStatus");
+      const scenes = buildScenes(body.querySelector("#" + sc.id).value, state.photos, body.querySelector("#" + secs.id).value);
+      if (!scenes.length) { show(status, "Add at least one photo or type scene text first."); return; }
+      const mk = body.querySelector("#cvMake"); mk.disabled = true;
+      show(status, "Recording " + scenes.length + " scene(s) in real time. Keep this screen open...");
+      try {
+        const r = await makeVideo({ scenes, aspect: body.querySelector("#" + asp.id).value, theme: body.querySelector("#" + th.id).value, music: body.querySelector("#cvMusic").checked }, p => show(status, "Recording... " + p + "%"));
+        const ext = r.type.includes("mp4") ? "mp4" : "webm";
+        const name = "media/creditless-" + stamp() + "." + ext;
+        await V.wsSave(name, r.blob, "video");
+        state.lastVideo = name;
+        show(status, "Done! Saved Workspace/" + name + " (" + r.seconds.toFixed(1) + " s, " + ext.toUpperCase() + (r.audio ? ", with music" : ", silent") + ", " + Math.round(r.blob.size / 1024) + " KB).");
+        showVideoResult(body.querySelector("#cvResult"), name, r.blob);
+      } catch (e) { show(status, "Video failed: " + e.message); }
+      mk.disabled = false;
+    };
+    if (state.lastVideo) { const it = findWs(state.lastVideo); if (it) blobOf(it).then(b => showVideoResult(body.querySelector("#cvResult"), it.name, b)).catch(() => {}); }
+  }
+  function showVideoResult(box, name, blob) {
+    if (!box) return;
+    box.innerHTML = "<video id='cvPlay' controls playsinline style='width:100%;background:#000;border:2px solid #22D3EE;border-radius:10px'></video>" + btn("&#11015;&#65039; Download", "", "cvDl") + btn("&#128228; Share", "", "cvSh") + btn("&#128640; Send to Deploy", "", "cvDep");
+    box.querySelector("#cvPlay").src = URL.createObjectURL(blob);
+    box.querySelector("#cvDl").onclick = () => download(blob, name.split("/").pop());
+    box.querySelector("#cvSh").onclick = () => { const it = findWs(name); if (it) shareItem(it); };
+    box.querySelector("#cvDep").onclick = () => { state.selected = new Set([name]); open("shelf"); };
+  }
+
+  function memeTab(body) {
+    const top = V.field("Top text", "TOP TEXT", ""), bot = V.field("Bottom text", "BOTTOM TEXT", ""), tag = V.field("Watermark / tag (optional)", "@yourtag", "");
+    const bd = sel("Built-in backdrop style", BACKDROPS.map((b, i) => [i, b]), 0);
+    const st = sel("Text style", [[0, "Classic Impact (bold white, thick black outline)"], [1, "Modern Top Caption Bar"]], 0);
+    const sz = sel("Text size", [[0, "Small"], [1, "Medium"], [2, "Large"], [3, "Huge"]], 1);
+    body.innerHTML = "<div class='v4h'>&#128514; Meme Maker</div><p class='v4p'>Free, on this iPhone, no credits. Pick a photo or a bold backdrop, add text, preview, then save a full-resolution PNG.</p>" +
+      "<div class='v4card'><div id='mmSrc' class='v4big'>" + (state.memeImg ? "Photo selected" : "Backdrop") + "</div><input type='file' id='mmPick' accept='image/*' style='display:none'>" + btn("&#128247; Pick Photo from iPhone", "", "mmAdd") + btn("&#128194; Pick Picture from Workspace", "", "mmWs") + btn("&#127912; Use a Built-in Backdrop Instead", "", "mmClear") + bd.html + "</div>" +
+      top.html + bot.html + tag.html + st.html + sz.html +
+      "<label style='display:block;font-size:18px;color:#fff;padding:10px 0'><input type='checkbox' id='mmSquare' style='width:26px;height:26px;vertical-align:middle'> Square 1080x1080 (otherwise keep the photo's shape)</label>" +
+      btn("&#128064; Update Preview", "", "mmPrev") + "<canvas id='mmCanvas' style='width:100%;background:#000;border:2px solid #22D3EE;border-radius:10px;margin-top:8px'></canvas>" + btn("&#128190; Save Meme PNG", "ok", "mmSave") + pre("mmStatus") + "<div id='mmResult'></div>";
+    const val = f => body.querySelector("#" + f.id).value;
+    const spec = () => ({ top: val(top), bottom: val(bot), watermark: val(tag), backdrop: body.querySelector("#" + bd.id).value, style: body.querySelector("#" + st.id).value, size: Number(body.querySelector("#" + sz.id).value), square: body.querySelector("#mmSquare").checked || !state.memeImg });
+    const preview = () => { drawMeme(body.querySelector("#mmCanvas"), spec(), state.memeImg); };
+    body.querySelector("#mmAdd").onclick = () => body.querySelector("#mmPick").click();
+    body.querySelector("#mmPick").onchange = async e => { const f = (e.target.files || [])[0]; if (f) { state.memeImg = await loadImg(f); body.querySelector("#mmSrc").textContent = "Photo selected"; preview(); } };
+    body.querySelector("#mmWs").onclick = () => wsImagePicker(false, async blobs => { if (blobs[0]) { state.memeImg = await loadImg(blobs[0]); body.querySelector("#mmSrc").textContent = "Photo selected"; preview(); } });
+    body.querySelector("#mmClear").onclick = () => { state.memeImg = null; body.querySelector("#mmSrc").textContent = "Backdrop"; preview(); };
+    body.querySelector("#mmPrev").onclick = preview;
+    body.querySelector("#" + bd.id).onchange = preview;
+    body.querySelector("#mmSave").onclick = () => {
+      const cv = drawMeme(body.querySelector("#mmCanvas"), spec(), state.memeImg);
+      cv.toBlob(async blob => {
+        if (!blob) { show(body.querySelector("#mmStatus"), "Could not make the PNG."); return; }
+        const name = "memes/meme-" + stamp() + ".png";
+        await V.wsSave(name, blob, "image");
+        state.lastMeme = name;
+        show(body.querySelector("#mmStatus"), "Saved Workspace/" + name + " (" + cv.width + "x" + cv.height + ", " + Math.round(blob.size / 1024) + " KB).");
+        const r = body.querySelector("#mmResult");
+        r.innerHTML = btn("&#11015;&#65039; Download", "", "mmDl") + btn("&#128228; Share", "", "mmSh") + btn("&#128640; Deploy", "", "mmDep");
+        r.querySelector("#mmDl").onclick = () => download(blob, name.split("/").pop());
+        r.querySelector("#mmSh").onclick = () => { const it = findWs(name); if (it) shareItem(it); };
+        r.querySelector("#mmDep").onclick = () => { state.selected = new Set([name]); open("shelf"); };
+      }, "image/png");
+    };
+    preview();
+  }
+
+  function shelfTab(body) {
+    const items = shelfItems();
+    const title = V.field("Showcase page title", "CallVars Media Showcase", "CallVars Media Showcase");
+    const repo = V.field("GitHub Pages repository name", "callvars-media-showcase", "callvars-media-showcase");
+    body.innerHTML = "<div class='v4h'>&#128640; Media Machine</div><p class='v4p'>All your videos, memes, images and audio from Workspace. Tick items, then deploy.</p><div class='v4big' id='shCount'></div>" +
+      "<div class='v4card'><div class='v4h'>Deploy Selected</div>" + title.html + repo.html + btn("&#128640; Deploy to GitHub Pages", "ok", "shPages") + btn("&#9729;&#65039; Deploy to Cloudinary", "", "shCloud") + btn("&#128228; Share Everywhere", "", "shShare") + pre("shOut") + "<div id='shLinks'></div></div><div id='shList'></div>";
+    const count = () => { body.querySelector("#shCount").textContent = items.length + " item(s), " + state.selected.size + " selected"; };
+    count();
+    const list = body.querySelector("#shList");
+    if (!items.length) list.innerHTML = "<p class='v4p'>Nothing here yet. Make a free video or a meme first.</p>";
+    items.forEach((it, i) => {
+      const c = document.createElement("div"); c.className = "v4card";
+      const icon = it.mediaKind === "video" ? "&#127909;" : it.mediaKind === "audio" ? "&#128266;" : "&#128444;&#65039;";
+      c.innerHTML = "<label style='display:block;font-size:18px;color:#fff;padding:6px 0;word-break:break-all'><input type='checkbox' data-sel='" + i + "' " + (state.selected.has(it.name) ? "checked" : "") + " style='width:26px;height:26px;vertical-align:middle'> " + icon + " " + E(it.name) + "</label><div style='color:#9CA3AF;font-size:14px'>" + Math.round((it.size || 0) / 1024) + " KB</div><div data-view='" + i + "'></div>" + btn(it.mediaKind === "image" ? "&#128065;&#65039; View" : "&#9654;&#65039; Play", "", "vw" + i) + btn("&#11015;&#65039; Download", "", "dl" + i) + btn("&#128228; Share", "", "sh" + i);
+      c.querySelector("[data-sel]").onchange = e => { if (e.target.checked) state.selected.add(it.name); else state.selected.delete(it.name); count(); };
+      c.querySelector("#vw" + i).onclick = async () => {
+        const blob = await blobOf(it), url = URL.createObjectURL(blob), v = c.querySelector("[data-view]");
+        v.innerHTML = it.mediaKind === "video" ? "<video controls playsinline autoplay style='width:100%;background:#000'></video>" : it.mediaKind === "audio" ? "<audio controls autoplay style='width:100%'></audio>" : "<img alt='' style='width:100%'>";
+        v.firstChild.src = url;
+      };
+      c.querySelector("#dl" + i).onclick = async () => download(await blobOf(it), it.name.split("/").pop());
+      c.querySelector("#sh" + i).onclick = () => shareItem(it);
+      list.appendChild(c);
+    });
+    const chosen = () => items.filter(x => state.selected.has(x.name));
+    const out = body.querySelector("#shOut"), links = body.querySelector("#shLinks");
+    body.querySelector("#shPages").onclick = async () => {
+      const ch = chosen(); if (!ch.length) { show(out, "Tick at least one media item first."); return; }
+      show(out, "Publishing " + ch.length + " item(s) to GitHub Pages..."); links.innerHTML = "";
+      try {
+        const r = await deployPages(ch, body.querySelector("#" + title.id).value, body.querySelector("#" + repo.id).value);
+        show(out, "Published " + r.files + " file(s) to " + r.repo + ".\n" + r.pages + "\nLive URL: " + r.url + "\n(A new site can take a minute to go live.)");
+        links.innerHTML = "<a class='v4btn link' target='_blank' rel='noopener' href='" + E(r.url) + "'>&#128279; Open Live Showcase</a>" + btn("&#128203; Copy Live URL", "", "shCopyUrl") + "<img alt='QR code for the live showcase' style='width:260px;background:#fff;padding:8px;margin-top:8px' src='" + V.qrImg(r.url) + "'>";
+        links.querySelector("#shCopyUrl").onclick = () => copyText("Live URL", r.url);
+      } catch (e) { show(out, "GitHub Pages deploy failed: " + e.message); }
+    };
+    body.querySelector("#shCloud").onclick = async () => {
+      const ch = chosen(); if (!ch.length) { show(out, "Tick at least one media item first."); return; }
+      try { validateCloudinary(V.keyGet("cloudinary_cloud"), V.keyGet("cloudinary_preset")); } catch (e) { show(out, e.message); return; }
+      show(out, "Uploading " + ch.length + " item(s) to Cloudinary..."); links.innerHTML = "";
+      const lines = [], urls = [];
+      for (const it of ch) { try { const u = await uploadCloudinary(it); urls.push(u); lines.push(it.name + "\n" + u); } catch (e) { lines.push(it.name + ": " + e.message); } }
+      show(out, lines.join("\n\n"));
+      if (urls.length) { links.innerHTML = btn("&#128203; Copy Cloudinary URL" + (urls.length > 1 ? "s" : ""), "", "shCopyCl") + urls.map(u => "<div style='margin-top:6px'><a target='_blank' rel='noopener' style='color:#67e8f9;font-size:17px;word-break:break-all' href='" + E(u) + "'>" + E(u) + "</a></div>").join(""); links.querySelector("#shCopyCl").onclick = () => copyText("Cloudinary URL", urls.join("\n")); }
+    };
+    body.querySelector("#shShare").onclick = async () => {
+      const ch = chosen(); if (!ch.length) { show(out, "Tick at least one media item first."); return; }
+      const files = []; for (const it of ch) { const b = await blobOf(it); files.push(new File([b], it.name.split("/").pop(), { type: b.type || "application/octet-stream" })); }
+      if (navigator.share && navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, title: "CallVars media" }); } catch (e) {} }
+      else files.forEach(f => download(f, f.name));
+    };
+  }
+
+  // chat / voice
+  const origUserSaid = userSaid;
+  userSaid = async function (text) {
+    try {
+      const h = String(text || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+      if (/\b(open|show|go to|launch|start)\b.*\b(media machine|meme studio|meme maker|memes?|creditless video|free video maker|free video)\b/.test(h)) {
+        open(/\bmemes?\b/.test(h) ? "meme" : h.includes("media machine") ? "shelf" : "video");
+        logEntry({ who: "You", kind: "text", text }); return;
+      }
+    } catch (e) { console.warn(e); }
+    return origUserSaid(text);
+  };
+
+  V.mediaMachine = { splitScript, buildScenes, clampSeconds, totalSeconds, kenBurns, size, wrap, memeOutputSize, memeLayout, kindOf, shelfItems, safeName, slug, showcaseHtml, cloudinaryEndpoint, validateCloudinary, pickMime, drawMeme, drawVideoFrame, makeVideo, deployPages, uploadCloudinary, open, BACKDROPS, THEMES };
 })();
 
 </script>

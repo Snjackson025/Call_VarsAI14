@@ -738,6 +738,11 @@ final class UaiEosHubUi {
             });
             return wire ? "Opened Domain Switchboard > Get a Domain > Auto-Wire DNS." : "Opened Domain Switchboard > Get a Domain" + (q.isEmpty() ? "." : " and started a live availability check for " + q + ". Results appear on screen.");
         }
+        if (act.contains("media_machine") || act.contains("media machine") || act.contains("meme") || act.contains("creditless")) {
+            final String tab = act.contains("meme") ? "meme" : (act.contains("creditless") || act.contains("video")) ? "video" : "shelf";
+            ui(() -> { if (a instanceof MainActivity && ((MainActivity) a).features != null) ((MainActivity) a).features.mediaMachineUi().show(tab); else new MediaMachineUi(a, ws).show(tab); });
+            return "Opened Media Machine & Meme Studio.";
+        }
         if (act.startsWith("run_skill")) {
             String name = action.contains(":") ? action.substring(action.indexOf(':') + 1) : (arg == null ? "" : arg);
             try {
