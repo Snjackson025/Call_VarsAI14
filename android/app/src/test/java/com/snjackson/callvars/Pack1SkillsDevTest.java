@@ -142,7 +142,7 @@ public class Pack1SkillsDevTest {
         File g = new File("build.gradle");
         if (!g.exists()) g = new File("app/build.gradle");
         String s = new String(Files.readAllBytes(g.toPath()), "UTF-8");
-        assertTrue(s.contains("versionCode 58"));
-        assertTrue(s.contains("versionName '4.9.27'"));
+        assertTrue(s.contains("versionCode 59"));
+        assertTrue(s.contains("versionName '4.9.28'"));
     }
 }

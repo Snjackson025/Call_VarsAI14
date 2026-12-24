@@ -197,6 +197,8 @@ final class Features {
     UaiEosHubUi uai;
     InterviewModeUi interview;
     SkillsDevUi skillsDev;
+    MediaMachineUi mediaMachine;
+    MediaMachineUi mediaMachineUi() { if (mediaMachine == null) mediaMachine = new MediaMachineUi(a, host.tools().workspace()); return mediaMachine; }
     SkillsDevUi skillsDevUi() { if (skillsDev == null) skillsDev = new SkillsDevUi(a, host.tools().workspace(), text -> sendSkillToAssistant(text)); return skillsDev; }
     InterviewModeUi interviewUi() { if (interview == null) interview = new InterviewModeUi(a, host.tools().workspace()); return interview; }
     UaiEosHubUi uaiHub() { if (uai == null) uai = new UaiEosHubUi(a, host.tools().workspace()); return uai; }
@@ -232,6 +234,7 @@ final class Features {
                 "\uD83C\uDF10 UAI-EOS Hosting & Ecosystem Hub",
                 "\uD83C\uDF99\uFE0F Interview Mode",
                 "\uD83D\uDEE0\uFE0F Skills, n8n & Dev Lab",
+                "🎬 Media Machine & Meme Studio",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -266,6 +269,7 @@ final class Features {
                 case 26: uaiHub().show(); break;
                 case 27: interviewUi().show(); break;
                 case 28: skillsDevUi().show(); break;
+                case 29: mediaMachineUi().show(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -347,6 +351,7 @@ final class Features {
                 || glasses.onResult(request, result, data)
                 || swarm.onPaymentQrResult(request, result, data)
                 || (interview != null && interview.onResult(request, result, data))
+                || (mediaMachine != null && mediaMachine.onResult(request, result, data))
                 || request == Updater.REQUEST;
     }
 
@@ -500,7 +505,7 @@ final class Features {
         tracker.schema(t);
         t.put(Tools.fn("uai_eos_hub", "Open the UAI-EOS Hosting & Ecosystem Hub: free website hosting on GitHub Pages, Digital Lifeline website rescue checks, "
                 + "Domain Switchboard, Universal Data Architect, Nson code converter, Omni Weaver ecosystems, Memory & Knowledge vault, Compute & Infrastructure Control Plane (control_plane), Autonomous General Orchestrator (general_orchestrate).",
-                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane, general_orchestrate, interview_mode (open Interview Mode), skills_lab / n8n / github_repos / key_generator (open Skills, n8n & Dev Lab), run_skill:<name> (run a saved Teachable Skill)"),
+                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane, general_orchestrate, interview_mode (open Interview Mode), skills_lab / n8n / github_repos / key_generator (open Skills, n8n & Dev Lab), run_skill:<name> (run a saved Teachable Skill), media_machine / creditless_video / meme_maker (open Media Machine & Meme Studio)"),
                         "domain", Tools.str("Domain to check live, for lifeline, domain_check or domain_dns_wire")), (String[]) null));
         fixIt.schema(t);
         machines.schema(t);
@@ -700,6 +705,15 @@ final class Features {
         });
     }
 
+    /** v4.9.28: voice/chat access to Media Machine & Meme Studio. */
+    String mediaMachineIntercept(String heard) {
+        String h = heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\s+", " ").trim();
+        if (h.isEmpty() || !h.matches(".*\b(open|show|go to|launch|start)\b.*\b(media machine|meme studio|meme maker|memes?|creditless video|free video maker|free video)\b.*")) return null;
+        String tab = h.matches(".*\bmemes?\b.*") ? "meme" : h.contains("media machine") ? "shelf" : "video";
+        a.runOnUiThread(() -> mediaMachineUi().show(tab));
+        return "Opened Media Machine & Meme Studio.";
+    }
+
     String skillsDevIntercept(String heard) {
         String h = heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\s+", " ").trim();
         if (h.isEmpty()) return null;
@@ -734,6 +748,8 @@ final class Features {
         }
         if (skipSkillIntercept) skipSkillIntercept = false;
         else {
+        String mm = mediaMachineIntercept(heard);
+        if (mm != null) return mm;
         String sd = skillsDevIntercept(heard);
         if (sd != null) return sd;
         }
