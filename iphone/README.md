@@ -1,8 +1,8 @@
-# CallVarsAI214 for iPhone (version 4.9.28)
+# CallVarsAI214 for iPhone (version 4.9.29)
 
 A web app version of the Android app that runs in Safari on iPhone.
 
-Open: https://snjackson025.github.io/Call_VarsAI14/iphone/ (iPhone v4.9.28, served as a web page)
+Open: https://snjackson025.github.io/Call_VarsAI14/iphone/ (iPhone v4.9.29, served as a web page)
 
 Older link: https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-3.9/iphone/index.html (version 3.9)
 (the earlier 3.5 build stays at https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-app/iphone/index.html).
@@ -13,6 +13,17 @@ camera vision, GPS, weather, ask ChatGPT or Gemini, drawing (sketches, drafts, b
 memory, and an app maker: she builds single-file apps you can open, publish as a link
 (to apps/ on the branch set in Settings) or share as a file. Package sends the whole app as one file.
 Keys stay on the phone (localStorage) and are never in backups.
+
+## New in iPhone v4.9.29 (Pack 3)
+
+- **Pro Suite (Docs, Grants, SpaceX & Lab)** (More menu, Settings, and the Orchestrator panel; or say "open pro suite", "open paystub", "open grants", "open astrology", "open spacex", "open public cams", "open protocols", "open drone link"). Seven tabs:
+- **Docs, Spreadsheets & Paystubs**: real OOXML Word `.docx` and Excel `.xlsx` files (ZIP packages built in Safari) plus `.csv`, saved to Workspace `docs/`. Paystub Generator calculates regular + overtime (x1.5) or salary, federal/state/FICA/other deductions (dollars or %), automatic FICA (6.2% + 1.45%), net pay and YTD totals, and saves a printable HTML paystub plus a Word copy.
+- **Grant Finder & Application Writer**: live Grants.gov search (public API, no key) with title, agency, opportunity number, open/close dates and links; drafts a structured application (AI model when connected, otherwise a structured offline template) saved as `.docx` + `.txt` in Workspace `grants/`, with Open Grants.gov Portal. You sign in and submit yourself.
+- **Full Astrology Reader**: Julian Day, Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn, Rising sign, whole-sign and equal houses, major aspects, today's transits, city presets, optional AI reading.
+- **SpaceX Public Data Hub**: latest launch, upcoming launches and rockets from the free SpaceX public data API (no key exists or is needed). If that API is down, live SpaceX launches from The Space Devs Launch Library 2 are shown and labeled as the fallback.
+- **Public Live Cams**: Windy public webcams by city (optional Windy Webcams API key, tracked in My Keys & Health) and your own legal public camera URLs. Public feeds only.
+- **Internet Protocols Toolkit**: HTTP/HTTPS inspector (limited by Safari CORS when a site does not allow cross-site reading), DNS-over-HTTPS, RDAP/WHOIS, WebSocket tester. TLS certificate details and TCP port checks need raw sockets, which Safari does not allow; the backend HTTPS health check is offered instead.
+- **Camera Drone Link**: Wi-Fi camera drone stream viewer and saved drone profiles. DJI Tello UDP control runs in the Android app, because Safari cannot send UDP.
 
 ## New in iPhone v4.9.28 (Pack 2)
 
