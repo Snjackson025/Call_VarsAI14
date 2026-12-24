@@ -67,14 +67,14 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     private boolean resumed;
     private final ListenService.WakeListener wakeHook = this::onWake;
     private final java.util.concurrent.ExecutorService learner = java.util.concurrent.Executors.newSingleThreadExecutor();
-    private LiveConversation live;
+    LiveConversation live;
     private EditText input;
     private android.webkit.WebView jsView;
     private FrameLayout previewPanel;
     private android.webkit.WebView previewView;
     private Runnable refreshPermissions;
     private final StringBuilder transcript = new StringBuilder();
-    private Features features;
+    Features features;
     private Button speedButton;
     private LinearLayout banners;
     private final java.util.Map<String, View> bannerViews = new java.util.HashMap<>();

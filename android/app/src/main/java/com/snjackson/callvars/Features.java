@@ -196,6 +196,8 @@ final class Features {
 
     UaiEosHubUi uai;
     InterviewModeUi interview;
+    SkillsDevUi skillsDev;
+    SkillsDevUi skillsDevUi() { if (skillsDev == null) skillsDev = new SkillsDevUi(a, host.tools().workspace(), text -> sendSkillToAssistant(text)); return skillsDev; }
     InterviewModeUi interviewUi() { if (interview == null) interview = new InterviewModeUi(a, host.tools().workspace()); return interview; }
     UaiEosHubUi uaiHub() { if (uai == null) uai = new UaiEosHubUi(a, host.tools().workspace()); return uai; }
 
@@ -229,6 +231,7 @@ final class Features {
                 "\u2691 Report AI output or a problem",
                 "\uD83C\uDF10 UAI-EOS Hosting & Ecosystem Hub",
                 "\uD83C\uDF99\uFE0F Interview Mode",
+                "\uD83D\uDEE0\uFE0F Skills, n8n & Dev Lab",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -262,6 +265,7 @@ final class Features {
                         (d2, w2) -> { if (w2 == 0) host.reportLastReply(); else if (w2 == 1) AiReport.problem(a); else AiReport.showLog(a); }).show(); break;
                 case 26: uaiHub().show(); break;
                 case 27: interviewUi().show(); break;
+                case 28: skillsDevUi().show(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -496,7 +500,7 @@ final class Features {
         tracker.schema(t);
         t.put(Tools.fn("uai_eos_hub", "Open the UAI-EOS Hosting & Ecosystem Hub: free website hosting on GitHub Pages, Digital Lifeline website rescue checks, "
                 + "Domain Switchboard, Universal Data Architect, Nson code converter, Omni Weaver ecosystems, Memory & Knowledge vault, Compute & Infrastructure Control Plane (control_plane), Autonomous General Orchestrator (general_orchestrate).",
-                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane, general_orchestrate or interview_mode (open Interview Mode)"),
+                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane, general_orchestrate, interview_mode (open Interview Mode), skills_lab / n8n / github_repos / key_generator (open Skills, n8n & Dev Lab), run_skill:<name> (run a saved Teachable Skill)"),
                         "domain", Tools.str("Domain to check live, for lifeline, domain_check or domain_dns_wire")), (String[]) null));
         fixIt.schema(t);
         machines.schema(t);
@@ -686,11 +690,52 @@ final class Features {
     }
 
     /** 3.9: spoken commands handled on the phone first (work without an AI key). Her reply, or null. */
+    /** v4.9.27: voice/chat access to Skills, n8n & Dev Lab and saved skill trigger phrases. */
+    volatile boolean skipSkillIntercept;
+
+    /** Sends a skill prompt to the assistant without re-triggering skill interception. */
+    void sendSkillToAssistant(String prompt) {
+        a.runOnUiThread(() -> {
+            if (a instanceof MainActivity && ((MainActivity) a).live != null) { skipSkillIntercept = true; ((MainActivity) a).live.typed(prompt); }
+        });
+    }
+
+    String skillsDevIntercept(String heard) {
+        String h = heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\s+", " ").trim();
+        if (h.isEmpty()) return null;
+        if (h.matches(".*\\b(open|show|go to)\\b.*\\b(skills lab|skills n8n dev lab|dev lab|n8n|key generator|github repos?|teachable skills)\\b.*")) {
+            String tab = h.contains("n8n") ? "n8n" : h.contains("key generator") ? "keys" : h.contains("github") ? "repos" : "skills";
+            a.runOnUiThread(() -> skillsDevUi().show(tab));
+            return "Opened Skills, n8n & Dev Lab.";
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(?:please )?(?:run|start|do) (?:my |the )?skill (.+)$").matcher(h);
+        SkillsDevUi ui = null;
+        try {
+            SkillsEngine e = skillsDevUi().engine; e.load();
+            SkillsEngine.Skill s = null;
+            if (m.matches()) s = e.findByName(m.group(1).replaceAll(" skill$", ""));
+            if (s == null) s = e.matchTrigger(h);
+            if (s != null) {
+                if (s.steps.isEmpty()) return "The skill " + s.name + " has no steps yet.";
+                e.logRun(s, "voice/chat");
+                sendSkillToAssistant(SkillsEngine.runPrompt(s));
+                return "Running skill " + s.name + ".";
+            }
+            if (m.matches()) return "I could not find a saved skill called " + m.group(1) + ". Open More, Skills, n8n & Dev Lab to see your skills.";
+        } catch (Exception ignored) { }
+        return null;
+    }
+
     String intercept(String heard) {
         String h = heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
         if (h.split(" ").length <= 8 && h.matches(".*\\b(show|open|see|pull up|bring up)\\b.*\\bwyze\\b.*")) {
             a.runOnUiThread(cameras.wyze::page);
             return "Here are your Wyze cameras.";
+        }
+        if (skipSkillIntercept) skipSkillIntercept = false;
+        else {
+        String sd = skillsDevIntercept(heard);
+        if (sd != null) return sd;
         }
         String ls = liveStudio.intercept(heard);   // 4.4: studio commands first while it's open or live
         if (ls != null) return ls;
