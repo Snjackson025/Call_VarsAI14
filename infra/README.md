@@ -46,6 +46,31 @@ The iPhone web app is served over HTTPS, and Safari blocks plain `http://` calls
 4. Add the cache rules and security settings listed in `cdn/cloudflare-cdn.json`.
 5. Use `https://api.your-domain.com` as the backend URL in CallVars.
 
+## Run on an Old Android Phone (Termux — $0/month)
+
+Any old Android phone can be your CallVars server: two Node servers plus an NGINX load balancer, with a free Cloudflare HTTPS tunnel so your Samsung and iPhone can reach it from anywhere.
+
+1. Install **Termux** from F-Droid (the Play Store version is outdated): https://f-droid.org/packages/com.termux/ and open it.
+2. Copy and paste these 3 commands into Termux, one at a time:
+
+```
+pkg update -y && pkg install -y git
+git clone https://github.com/Snjackson025/Call_VarsAI14.git && cd Call_VarsAI14
+./infra/termux-start.sh
+```
+
+The first run installs Node.js, NGINX, openssl, curl and (if available) cloudflared, creates a random backend token in `infra/.env.termux`, starts `callvars-server-1` (port 8081), `callvars-server-2` (port 8082) and the load balancer on port 8080, checks `/health`, and prints:
+- the live HTTPS URL (`https://....trycloudflare.com`) - works from Android and iPhone anywhere,
+- the local Wi-Fi URL (`http://<phone-ip>:8080`),
+- where the Bearer token is stored (`cat infra/.env.termux` shows it).
+
+In CallVars open **UAI-EOS Hub > 001 Hosting & Compute**, paste the HTTPS URL into **CallVars Backend URL** and the token into **Backend Bearer Token**, then tap **Save** and **Probe Live Cluster**.
+
+- Stop: `./infra/termux-stop.sh`
+- Options: `--no-tunnel` (no Cloudflare tunnel), `--no-install` (skip `pkg install`).
+- Keep Termux open and the phone plugged in and on Wi-Fi. Turn off battery optimization for Termux in Android settings. The quick tunnel URL changes each time the tunnel restarts.
+- `infra/.env.termux`, `infra/.pids/`, `infra/.logs/` and `infra/.termux-nginx.conf` are runtime files and are ignored by git.
+
 ## Useful commands
 
 - Status: `docker compose ps`

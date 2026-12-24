@@ -1,3 +1,7 @@
 .env
 nginx/certs/
 server/node_modules/
+.env.termux
+.pids/
+.logs/
+.termux-nginx.conf
