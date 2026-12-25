@@ -246,8 +246,8 @@ public class Pack3ProSuiteTest {
 
     @Test public void versionAndMenuWiring() throws Exception {
         String g = new String(Files.readAllBytes(new File("build.gradle").isFile() ? new File("build.gradle").toPath() : new File("app/build.gradle").toPath()), StandardCharsets.UTF_8);
-        assertTrue(g.contains("versionCode 62"));
-        assertTrue(g.contains("versionName '4.9.31'"));
+        assertTrue(g.contains("versionCode 63"));
+        assertTrue(g.contains("versionName '4.9.32'"));
         assertEquals("grants", Features.proSuiteTab("open grants"));
         assertEquals("astro", Features.proSuiteTab("open astrology"));
         assertEquals("drone", Features.proSuiteTab("open drone link"));

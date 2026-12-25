@@ -738,6 +738,47 @@ final class UaiEosHubUi {
             });
             return wire ? "Opened Domain Switchboard > Get a Domain > Auto-Wire DNS." : "Opened Domain Switchboard > Get a Domain" + (q.isEmpty() ? "." : " and started a live availability check for " + q + ". Results appear on screen.");
         }
+        // v4.9.32: Terminal, Kernel & Switch Server, Open & Tap-Through Browser, key getting (before the "switch" switchboard match).
+        if (act.startsWith("terminal") || act.startsWith("kernel") || act.startsWith("command_prompt") || act.startsWith("command prompt") || act.startsWith("switch_server") || act.startsWith("switch server") || act.equals("shell")) {
+            Features f = (a instanceof MainActivity) ? ((MainActivity) a).features : null;
+            if (f == null) return "Terminal is not ready yet.";
+            TerminalHubUi t = f.terminalHubUi();
+            String cmd = "", sw = null;
+            int c = action.indexOf(':');
+            String tail = c >= 0 ? action.substring(c + 1).trim() : (arg == null ? "" : arg.trim());
+            if (act.startsWith("terminal_run") || act.startsWith("terminal run") || act.startsWith("run")) cmd = tail;
+            if (act.startsWith("switch")) sw = tail.isEmpty() ? null : tail;
+            final String fcmd = cmd, fsw = sw;
+            ui(() -> t.show(fsw, null));
+            if (!fcmd.isEmpty()) {
+                String out = t.runForAi(fcmd);
+                return "Terminal (" + TerminalEngine.label(t.engine.active()) + ") ran: " + fcmd + "\n" + out;
+            }
+            if (fsw != null) return t.engine.switchTo(fsw) + ". Opened Terminal, Kernel & Server.";
+            return "Opened Terminal, Kernel & Server. Active server: " + TerminalEngine.label(t.engine.active()) + ".";
+        }
+        if (act.startsWith("get_key") || act.startsWith("get key") || act.startsWith("api_key")) {
+            int c = action.indexOf(':');
+            final String svc = c >= 0 ? action.substring(c + 1).trim() : (arg == null ? "" : arg.trim());
+            final String[] res = new String[1];
+            ui(() -> { if (a instanceof MainActivity && ((MainActivity) a).features != null) res[0] = ((MainActivity) a).features.agentBrowser.getKey(svc); });
+            try { Thread.sleep(300); } catch (Exception ignored) { }
+            String[] p = ScreenIntents.portal(svc);
+            return "Opened the " + (p != null ? p[0] : svc) + " API key page in the Open & Tap-Through Browser and started going to its API Keys section. If it asks for sign-in, the user signs in right there; then the user taps Capture & Save Key to CallVars (or copies the key) and it is saved to My Keys & Health.";
+        }
+        if (act.startsWith("browser") || act.startsWith("tap_through") || act.startsWith("tap through") || act.startsWith("tapthrough")) {
+            int c = action.indexOf(':');
+            String tail = c >= 0 ? action.substring(c + 1).trim() : "";
+            if (tail.isEmpty() && arg != null && (act.startsWith("tap") )) tail = arg.trim();
+            final String goal = tail;
+            final boolean open = act.startsWith("browser_open") || (act.startsWith("browser") && !goal.isEmpty() && goal.matches("(?i)(https?://)?[a-z0-9-]+(\\.[a-z0-9-]+)+.*"));
+            ui(() -> { if (a instanceof MainActivity && ((MainActivity) a).features != null) ((MainActivity) a).features.agentBrowser.showTapThrough(open ? goal : null); });
+            if (!goal.isEmpty() && !open) {
+                try { Thread.sleep(800); } catch (Exception ignored) { }
+                if (a instanceof MainActivity && ((MainActivity) a).features != null) return "Tap-through result:\n" + ((MainActivity) a).features.agentBrowser.runTapThrough(goal);
+            }
+            return "Opened the Open & Tap-Through Browser" + (open ? " at " + goal : "") + ".";
+        }
         if (act.contains("trading") || act.contains("kalshi") || act.contains("betmgm") || act.contains("bet_mgm") || act.contains("odds")) {
             final String tab = Features.tradingHubTab(act.replace('_', ' '));
             ui(() -> { if (a instanceof MainActivity && ((MainActivity) a).features != null) ((MainActivity) a).features.tradingHubUi().show(tab); else new TradingHubUi(a).show(tab); });

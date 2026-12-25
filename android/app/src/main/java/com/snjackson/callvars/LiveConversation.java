@@ -259,7 +259,7 @@ final class LiveConversation {
     }
 
     static String personaPrompt(String name) {
-        return "You are " + name + ", an AI on a live video call with the user, face to face, like FaceTime. "
+        return "You are " + name + ", an AI on a live video call with the user." + ScreenIntents.brainRules() + " Continuing: an AI face to face with the user, face to face, like FaceTime. "
                 + "Talk like a real person in casual conversation: warm, quick, a little playful, with dry wit and "
                 + "real reactions (\"wait, what?\", \"oh, I love that\", \"hmm\"). Keep turns short, one to three "
                 + "sentences, with contractions and plain words. React to what they just said before you answer, and "

@@ -2262,6 +2262,9 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
     @Override
     protected void onResume() {
         super.onResume();
+        // v4.9.32: catch up today's Daily Report if the alarm was delayed, and keep it armed.
+        DailyReport.chatSink = r -> runOnUiThread(() -> caption("CallVars", r));
+        DailyReport.catchUp(this, r -> runOnUiThread(() -> caption("CallVars", r)));
         resumed = true;
         // 4.4.1: listen for "Hey Call Vars" while the app is on screen (Settings > Microphone can turn this off).
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && ListenService.inAppWanted(this))

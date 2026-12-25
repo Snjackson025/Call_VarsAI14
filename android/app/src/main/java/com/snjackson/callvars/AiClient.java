@@ -307,7 +307,7 @@ final class AiClient {
                 // Keep later requests small: the pictures were seen once, a note stays.
                 if (images > 0) history.set(mark, msg("user", fullText + " [shared " + images + " picture(s)]"));
                 trimHistory();
-                return reply;
+                return ScreenIntents.stripPassive(reply);
             }
             String reply = "That took more steps than I expected. Want me to try again?";
             history.add(msg("assistant", reply));
@@ -492,7 +492,7 @@ final class AiClient {
         String reply = o.ask(systemPrompt + projectFocus.promptSection(), past, fullText, images, onText);
         history.add(msg("user", fullText + (images > 0 ? " [shared " + images + " picture(s)]" : "")));
         history.add(msg("assistant", reply));
-        return reply;
+        return ScreenIntents.stripPassive(reply);
     }
 
     /** 4.4.1: the Vosk offline speech model as a backup ear, even when Offline mode isn't on. Null if not installed. */

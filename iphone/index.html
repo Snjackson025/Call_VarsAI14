@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>CallVarsAI214 iPhone v4.9.31</title>
+<title>CallVarsAI214 iPhone v4.9.32</title>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -175,7 +175,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "4.9.31";
+const CV_VERSION = "4.9.32";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -2533,7 +2533,7 @@ window.V424 = V424;
   openSettings = function () {
     origSettings();
     const f = $("setForm");
-    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.31 hubs";
+    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.32 hubs";
     const more = Array.from(f.querySelectorAll("h3")).find(x => x.textContent === "More");
     (more || f).insertAdjacentElement(more ? "beforebegin" : "beforeend", h);
     ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.className = "big v4menu"; x.innerHTML = label; x.onclick = () => { closeSheet("settings"); fn(); }; h.insertAdjacentElement("afterend", x); });
@@ -2561,7 +2561,7 @@ window.V424 = V424;
   [["Chat", () => $("bChat").click()], ["Call", () => $("bCall").click()], ["Apps", () => $("bApps").click()], ["Settings", () => $("bSet").click()], ["More", () => $("bMore").click()]].forEach(([l, fn]) => { const x = document.createElement("button"); x.textContent = l; x.onclick = fn; callPanel.querySelector(".v4fb").appendChild(x); });
   callPanel.classList.add("min"); callPanel.querySelector(".v4fmin").innerHTML = "&#43;";
 
-  document.title = "CallVarsAI214 iPhone v4.9.31";
+  document.title = "CallVarsAI214 iPhone v4.9.32";
 })();
 
 
@@ -5896,6 +5896,466 @@ window.CV430 = CV430;
   }
 
   window.CV431 = { signPath, preSign, sign, loadKeyInfo, keyTypeName, ED, base, orderBody, costText, guard, triggers, orderFor, ruleText, implied, decimal, devig, ev, kalshiEdge, arbMargin, meets, parseOddsApi, parseRundown, consensusFair, analyze, open, intercept, K };
+})();
+
+
+// ================= v4.9.32: Terminal, Kernel & Server + Open & Tap-Through Browser + Daily Report + Lead Enrichment =================
+(function () {
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const norm = s => String(s || "").toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z0-9 .:/'?=&_-]/g, " ").replace(/\s+/g, " ").trim();
+  const say432 = (t) => { try { logEntry({ who: cfg.name, kind: "text", text: t }); } catch (e) { console.warn(e); } try { if (typeof speak === "function") speak(t); } catch (e) {} };
+
+  // ---------- Brain rules ----------
+  const RULES = " YOUR BUILT-IN CAPABILITIES (you OWN these; open and use them immediately, never act like you don't know them): (1) Your own Terminal, Kernel & Switch Server screen (More > Terminal, Kernel & Server): open it for 'open terminal', 'command prompt', 'kernel', 'switch server'; it runs built-in commands and remote CallVars server health/metrics/jobs, and switches between Local Browser Sandbox, CallVars Server 1, CallVars Server 2, NGINX Load Balancer, Termux Local and Custom Server URL. (2) Your own Open & Tap-Through Browser (More > Open & Tap-Through Browser): opens sites and taps through them for the user end-to-end. (3) Getting API keys: open the service's API key page in the Tap-Through Browser (Kalshi, The Odds API, TheRundown, OpenAI, ElevenLabs, Replicate, GitHub and more) and save captured keys to My Keys & Health. (4) Daily Reports, lead finding with real phone/email enrichment, Trading & Odds Hub, Pro Suite, Media Machine, Skills/n8n, Workspace, My Keys & Health. "
+    + "DO IT YOURSELF RULE (top priority): The user has trouble seeing phone screens and NEVER wants step-by-step directions like 'go to X', 'click here', 'click there', 'tap this button', or 'enter the prompt'. Whenever you can do the action, carry out ALL the steps yourself end-to-end and report the finished result. Only pause for the user to type a password, 2FA code or CAPTCHA, or to approve payments, live trades, sending messages, or deleting. "
+    + "PROACTIVE EXECUTION RULE (top priority): NEVER end a reply with passive filler like 'Let me know what you want to do next!', 'What would you like me to do next?', 'What's next?', or 'Just let me know if you need anything else!'. When the goal has an obvious safe next step, DO IT IMMEDIATELY in the same turn instead of asking permission to start. When permission is needed (spending money, live trades, sending messages, deleting, checkout), state the exact action and ask one direct yes/no question. "
+    + "NO CALENDAR POSTPONING RULE (top priority): NEVER put things on the calendar or create reminders to postpone work you can do right now. Only mention calendar events when the user explicitly asks to schedule a real appointment, meeting, or future event. If a task can be done now (finding leads, running commands, opening a site, generating a file, checking markets, getting a key, a daily report), DO IT NOW. ";
+  if (typeof persona === "function") { const _p = persona; persona = function () { return _p() + RULES; }; }
+
+  // Remove the automatic "What's next: Say what you'd like next" follow-up.
+  const stripPassive = (t) => {
+    let r = String(t == null ? "" : t);
+    const p = /[\s\u2014-]*(?:what(?:'s| is| would you like| do you want)?(?: me)?(?: to do)? next\??|let me know (?:what you(?:'d| would)? (?:want|like)(?: to do)?(?: next)?|if you need anything(?: else)?|if there(?:'s| is) anything else)[!.]?|just let me know[^.!?]*[.!?]?|is there anything else[^.!?]*[?!.]?|say what you(?:'d| would) like next[^.!?]*[.!?]?)\s*$/i;
+    for (let i = 0; i < 3; i++) { const n = r.replace(p, "").trim(); if (n === r) break; r = n; }
+    return r || String(t);
+  };
+  {
+    const prevLog = logEntry;
+    logEntry = function (e) {
+      if (e && e.who !== "You" && typeof e.text === "string" && /^What's next: Say what you'd like next/.test(e.text)) return;   // v4.9.32: no passive "what's next" filler
+      if (e && e.who !== "You" && typeof e.text === "string" && (!e.kind || e.kind === "text")) e = Object.assign({}, e, { text: stripPassive(e.text) });
+      return prevLog(e);
+    };
+  }
+
+  // ---------- Servers ----------
+  const SERVERS = [["local", "Local Browser Sandbox"], ["server1", "CallVars Server 1"], ["server2", "CallVars Server 2"], ["lb", "NGINX Load Balancer"], ["termux", "Termux Local (127.0.0.1:8080)"], ["custom", "Custom Server URL"]];
+  const backend = () => { try { return V424.keyGet("callvars_backend_url") || ""; } catch (e) { return ""; } };
+  const normUrl = u => { u = String(u || "").trim(); if (!u) return ""; if (!/^https?:\/\//i.test(u)) u = /^(127\.|localhost|192\.168\.|10\.)/.test(u) ? "http://" + u : "https://" + u; return u.replace(/\/+$/, ""); };
+  const activeServer = () => S.get("term_active_server", "local");
+  const serverLabel = id => (SERVERS.find(s => s[0] === id) || [id, id])[1];
+  function serverUrl(id) {
+    const saved = S.get("term_url_" + id, "");
+    if (id === "server1" || id === "lb") return normUrl(saved || backend());
+    if (id === "termux") return normUrl(saved || "http://127.0.0.1:8080");
+    if (id === "local") return "";
+    return normUrl(saved);
+  }
+  function serverIdFrom(s) {
+    s = norm(s);
+    if (!s) return null;
+    if (/termux/.test(s)) return "termux";
+    if (/load balancer|nginx|\blb\b|balancer/.test(s)) return "lb";
+    if (/custom/.test(s)) return "custom";
+    if (/server ?(2|two)|second server/.test(s)) return "server2";
+    if (/server ?(1|one)|first server|cloud|backend/.test(s)) return "server1";
+    if (/local|sandbox|browser|phone/.test(s)) return "local";
+    if (/server/.test(s)) return "server1";
+    return null;
+  }
+  async function remote(path, opts) {
+    const id = activeServer(), base = serverUrl(id);
+    if (!base) return serverLabel(id) + " has no URL saved. Enter its URL in the Switch Server bar.";
+    const t0 = Date.now();
+    try {
+      const r = await fetch(base + path, Object.assign({ cache: "no-store" }, opts || {}));
+      const txt = await r.text();
+      let pretty = txt; try { pretty = JSON.stringify(JSON.parse(txt), null, 2); } catch (e) {}
+      return "HTTP " + r.status + " " + base + path + " (" + (Date.now() - t0) + " ms)\n" + pretty;
+    } catch (e) { return "Could not reach " + serverLabel(id) + " at " + base + ": " + e.message + " (Safari blocks cross-site reads unless the server allows CORS)."; }
+  }
+
+  // ---------- Terminal ----------
+  const term = { hist: [], pos: 0, out: "" };
+  function kernelInfo() {
+    const nav = window.navigator || {};
+    let store = "";
+    try { let n = 0; for (let i = 0; i < localStorage.length; i++) n += (localStorage.getItem(localStorage.key(i)) || "").length; store = Math.round(n / 1024) + " KB in local storage"; } catch (e) {}
+    return "Kernel: Browser sandbox (Safari cannot spawn a local iOS kernel shell; remote server commands work live)\n"
+      + "CPU: " + (nav.hardwareConcurrency || "?") + " cores \u00b7 Platform: " + (nav.platform || "?") + "\n"
+      + "Memory: " + (nav.deviceMemory ? nav.deviceMemory + " GB" : "not reported by Safari") + " \u00b7 " + store + "\n"
+      + "Screen: " + screen.width + "x" + screen.height + "\n"
+      + "Active Server: " + serverLabel(activeServer()) + (serverUrl(activeServer()) ? " (" + serverUrl(activeServer()) + ")" : "");
+  }
+  async function runTerm(cmd) {
+    cmd = String(cmd || "").trim();
+    if (!cmd) return "";
+    const low = cmd.toLowerCase();
+    if (low === "help") return "Built-in: help, uname, kernel, ls, cat <file>, ping, health, metrics, curl <path|url>, jobs <type> [json], switch <local|server 1|server 2|load balancer|termux|custom>, servers, js <code>, clear, daily report.";
+    if (low === "clear") return "\u0000clear";
+    if (low.startsWith("switch")) { const id = serverIdFrom(low.replace(/^switch\s*(to)?\s*/, "")); if (!id) return "Choose: local, server 1, server 2, load balancer, termux, custom."; S.set("term_active_server", id); return "Active server: " + serverLabel(id) + (serverUrl(id) ? " at " + serverUrl(id) : ""); }
+    if (low === "servers") return SERVERS.map(s => (s[0] === activeServer() ? "* " : "  ") + s[1] + (serverUrl(s[0]) ? " - " + serverUrl(s[0]) : "")).join("\n");
+    if (low === "uname" || low.startsWith("uname") || low === "kernel") return kernelInfo();
+    if (low === "daily report") return await buildDailyReport();
+    if (low === "ls" || low.startsWith("ls ")) { const idx = V424.wsIndex(); return idx.length ? idx.map(x => (x.kind || "") + "\t" + x.name + "\t" + (x.size || 0) + " B").join("\n") : "(Workspace is empty)"; }
+    if (low.startsWith("cat ")) {
+      const name = cmd.slice(4).trim();
+      const it = V424.wsIndex().find(x => x.name === name || x.name.endsWith("/" + name));
+      if (!it) return "No Workspace file named " + name;
+      try { const b = await DB.get(it.id); return typeof b === "string" ? b : await b.text(); } catch (e) { return "Could not read " + name + ": " + e.message; }
+    }
+    if (low.startsWith("js ")) { try { const r = (0, eval)(cmd.slice(3)); return String(r instanceof Promise ? await r : r); } catch (e) { return "JS error: " + e.message; } }
+    const remoteMode = activeServer() !== "local";
+    if (low === "health" || low === "ping" || low === "status") return remoteMode ? remote("/health") : "pong (browser sandbox) - " + new Date().toLocaleTimeString();
+    if (low === "metrics") return remoteMode ? remote("/metrics") : "metrics: " + kernelInfo();
+    if (low.startsWith("jobs")) {
+      if (!remoteMode) return "jobs runs on a remote CallVars server. Switch to CallVars Server 1, Server 2, Load Balancer, Termux or Custom first.";
+      const rest = cmd.slice(4).trim(); const sp = rest.indexOf(" ");
+      const type = sp > 0 ? rest.slice(0, sp) : rest, extra = sp > 0 ? rest.slice(sp + 1).trim() : "";
+      if (!type) return "Usage: jobs <sha256|json_transform|code_transform|domain_check> [json]";
+      let body = { type }; if (extra.startsWith("{")) { try { body = Object.assign(JSON.parse(extra), { type }); } catch (e) {} } else if (extra) body.text = extra;
+      const tok = V424.keyGet("callvars_backend_token");
+      return remote("/api/jobs", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, tok ? { Authorization: "Bearer " + tok } : {}), body: JSON.stringify(body) });
+    }
+    if (low.startsWith("curl ") || low.startsWith("get ")) {
+      let u = cmd.slice(cmd.indexOf(" ") + 1).trim();
+      if (remoteMode && !/^https?:\/\//i.test(u)) u = serverUrl(activeServer()) + (u.startsWith("/") ? u : "/" + u);
+      else if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+      try { const r = await fetch(u, { cache: "no-store" }); const t = await r.text(); return "HTTP " + r.status + " " + u + "\n" + t.slice(0, 20000); }
+      catch (e) { return "curl failed: " + e.message + " (site may block cross-site reads)"; }
+    }
+    return remoteMode ? "On " + serverLabel(activeServer()) + " use: health, metrics, jobs <type>, curl <path>, switch local." : "Safari cannot run a local iOS shell. Built-in commands: type help. Switch to a CallVars server for remote health/metrics/jobs.";
+  }
+
+  function openTerminal(runCmd, switchTo) {
+    if (switchTo) S.set("term_active_server", switchTo);
+    const b = V424.hub("\uD83D\uDCBB Terminal, Kernel & Server", "");
+    const body = b.body || b;
+    body.innerHTML = "<div id='tKernel' style='font:16px monospace;color:#4ADE80;background:#020617;border:2px solid #22C55E;border-radius:8px;padding:8px;white-space:pre-wrap'></div>"
+      + "<div style='color:#FDE047;font-weight:bold;margin-top:8px;font-size:16px'>SWITCH SERVER (tap one)</div><div id='tServers' style='display:flex;flex-wrap:wrap;gap:6px;margin-top:4px'></div>"
+      + "<div id='tActive' style='color:#67E8F9;font-size:17px;margin-top:4px'></div>"
+      + "<div style='display:flex;gap:6px;margin-top:4px;flex-wrap:wrap'><input id='tUrl' placeholder='Server URL for the selected server' style='flex:1;min-width:160px;font-size:17px;background:#0B1220;color:#4ADE80;padding:8px'><button id='tSaveUrl' class='big'>SAVE URL</button><button id='tPing' class='big'>PING / HEALTH</button></div>"
+      + "<pre id='tOut' style='font:17px monospace;color:#4ADE80;background:#000;min-height:220px;max-height:50vh;overflow:auto;padding:8px;white-space:pre-wrap;border:1px solid #22D3EE'></pre>"
+      + "<div id='tChips' style='display:flex;gap:6px;overflow-x:auto'></div>"
+      + "<div style='display:flex;gap:6px;align-items:center;margin-top:6px'><button id='tUp' class='big'>\u25B2</button><button id='tDown' class='big'>\u25BC</button><span style='color:#22D3EE;font:22px monospace'>$</span><input id='tCmd' placeholder='type a command' autocapitalize='off' autocorrect='off' style='flex:1;font:19px monospace;background:#0B1220;color:#4ADE80;padding:8px'></div>"
+      + "<div style='display:flex;gap:6px;margin-top:6px'><button id='tRun' class='big' style='flex:1;background:#15803D'>\u25B6 RUN</button><button id='tClear' class='big' style='flex:1'>CLEAR</button></div>"
+      + "<div style='margin-top:10px;border-top:1px solid #334155;padding-top:6px'><div id='drState' style='color:#FDE047;font-size:16px'></div><div style='display:flex;gap:6px;flex-wrap:wrap;margin-top:4px'><input id='drTime' type='time' style='font-size:17px;padding:6px'><button id='drOn' class='big'>SAVE / ON</button><button id='drOff' class='big'>OFF</button><button id='drNow' class='big' style='background:#15803D'>\uD83D\uDCCB RUN DAILY REPORT NOW</button></div></div>";
+    const q = id => body.querySelector("#" + id);
+    const refresh = () => {
+      q("tKernel").textContent = kernelInfo();
+      q("tServers").innerHTML = "";
+      SERVERS.forEach(([id, label]) => { const x = document.createElement("button"); x.className = "big"; x.textContent = (id === activeServer() ? "\u25CF " : "") + label; x.style.background = id === activeServer() ? "#0E7490" : "#1F2937"; x.onclick = () => { S.set("term_active_server", id); print(serverLabel(id) + " selected."); refresh(); }; q("tServers").appendChild(x); });
+      q("tActive").textContent = "Active Server: " + serverLabel(activeServer()) + (serverUrl(activeServer()) ? "  " + serverUrl(activeServer()) : "");
+      q("tUrl").value = serverUrl(activeServer());
+      const d = drState();
+      q("drState").textContent = "\uD83D\uDCCB Daily Report: " + (d.enabled ? "ON, every day at " + timeText(d) : "OFF") + (d.last ? " \u00b7 last delivered " + d.last : "");
+      q("drTime").value = String(d.hour).padStart(2, "0") + ":" + String(d.minute).padStart(2, "0");
+    };
+    const print = (s) => { const o = q("tOut"); o.textContent += s + "\n"; o.scrollTop = o.scrollHeight; };
+    const run = async () => { const c = q("tCmd").value.trim(); if (!c) return; term.hist.push(c); term.pos = term.hist.length; q("tCmd").value = ""; print((activeServer() === "local" ? "$ " : activeServer() + "> ") + c); const r = await runTerm(c); if (r === "\u0000clear") q("tOut").textContent = ""; else print(r); refresh(); };
+    q("tRun").onclick = run;
+    q("tCmd").onkeydown = e => { if (e.key === "Enter") run(); };
+    q("tClear").onclick = () => { q("tOut").textContent = ""; };
+    q("tUp").onclick = () => { if (!term.hist.length) return; term.pos = Math.max(0, term.pos - 1); q("tCmd").value = term.hist[term.pos]; };
+    q("tDown").onclick = () => { term.pos = Math.min(term.hist.length, term.pos + 1); q("tCmd").value = term.hist[term.pos] || ""; };
+    ["uname -a", "ls", "health", "metrics", "servers", "help"].forEach(c => { const x = document.createElement("button"); x.className = "big"; x.textContent = c; x.onclick = () => { q("tCmd").value = c; run(); }; q("tChips").appendChild(x); });
+    q("tSaveUrl").onclick = () => { const id = activeServer(); if (id === "local") { print("Local Browser Sandbox has no URL."); return; } S.set("term_url_" + id, q("tUrl").value.trim()); print("Saved " + serverLabel(id) + " URL: " + serverUrl(id)); refresh(); };
+    q("tPing").onclick = async () => { print(activeServer() === "local" ? "pong (browser sandbox)" : await remote("/health")); };
+    q("drOn").onclick = () => { const [h, m] = (q("drTime").value || "08:00").split(":").map(Number); S.set("daily_report", Object.assign(drState(), { enabled: true, hour: h || 0, minute: m || 0 })); refresh(); };
+    q("drOff").onclick = () => { S.set("daily_report", Object.assign(drState(), { enabled: false })); refresh(); };
+    q("drNow").onclick = async () => { const r = await deliverDailyReport(); print(r); refresh(); };
+    print("CallVars Terminal ready. Type 'help' for built-in commands.");
+    refresh();
+    if (runCmd) { q("tCmd").value = runCmd; run(); }
+    return "Opened Terminal, Kernel & Server.";
+  }
+
+  // ---------- Tap-Through Browser ----------
+  const PORTALS = [["kalshi demo", "Kalshi Demo", "https://demo.kalshi.co", "kalshi_key_id"], ["kalshi", "Kalshi", "https://kalshi.com/account/profile", "kalshi_key_id"],
+    ["rundown", "TheRundown", "https://therundown.io/betmgm-odds-api", "odds_api_key"], ["betmgm", "The Odds API (BetMGM odds)", "https://the-odds-api.com/", "odds_api_key"], ["bet mgm", "The Odds API (BetMGM odds)", "https://the-odds-api.com/", "odds_api_key"],
+    ["odds", "The Odds API", "https://the-odds-api.com/", "odds_api_key"], ["openai", "OpenAI", "https://platform.openai.com/api-keys", "openai_key"], ["chatgpt", "OpenAI", "https://platform.openai.com/api-keys", "openai_key"],
+    ["elevenlabs", "ElevenLabs", "https://elevenlabs.io/app/settings/api-keys", "elevenlabs_key"], ["eleven labs", "ElevenLabs", "https://elevenlabs.io/app/settings/api-keys", "elevenlabs_key"],
+    ["replicate", "Replicate", "https://replicate.com/account/api-tokens", "replicate_token"], ["github", "GitHub", "https://github.com/settings/tokens", "github_token"],
+    ["cloudflare", "Cloudflare", "https://dash.cloudflare.com/profile/api-tokens", "cloudflare_token"], ["porkbun", "Porkbun", "https://porkbun.com/account/api", "porkbun_key"],
+    ["gemini", "Google Gemini", "https://aistudio.google.com/app/apikey", "gemini_key"], ["anthropic", "Anthropic", "https://console.anthropic.com/settings/keys", "anthropic_key"],
+    ["groq", "Groq", "https://console.groq.com/keys", "groq_key"], ["openrouter", "OpenRouter", "https://openrouter.ai/settings/keys", "openrouter_key"]];
+  const portal = t => { const h = norm(t); const p = PORTALS.find(p => h.includes(p[0])); return p ? { name: p[1], url: p[2], key: p[3] } : null; };
+  const browser = { url: "https://duckduckgo.com/", keyService: "", log: [] };
+  const fullUrl = u => { u = String(u || "").trim(); if (!u) return ""; if (/^https?:\/\//i.test(u)) return u; if (/^[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(u)) return "https://" + u; return "https://duckduckgo.com/?q=" + encodeURIComponent(u); };
+
+  async function proxyRead(url) {
+    const base = normUrl(backend());
+    const tok = V424.keyGet("callvars_backend_token");
+    if (base && tok) {
+      try { const r = await fetch(base + "/api/proxy", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ url, method: "GET" }) }); if (r.ok) return await r.text(); } catch (e) {}
+    }
+    try { const r = await fetch(url, { cache: "no-store" }); return await r.text(); } catch (e) { return ""; }
+  }
+  const htmlText = h => String(h || "").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  function listInteractive(html) {
+    const out = [];
+    const re = /<(a|button|input|textarea|select)\b([^>]*)>([^<]*)/gi; let m, i = 1;
+    while ((m = re.exec(html)) && i <= 60) {
+      const attrs = m[2];
+      const lab = (m[3] || "").trim() || (attrs.match(/(?:aria-label|placeholder|value|name)=["']([^"']*)["']/i) || [])[1] || "";
+      const href = (attrs.match(/href=["']([^"']*)["']/i) || [])[1] || "";
+      if (!lab && !href) continue;
+      out.push("[" + (i++) + "] " + m[1].toLowerCase() + ": \"" + lab.slice(0, 80) + "\"" + (href ? " -> " + href : ""));
+    }
+    return out;
+  }
+  const RISKY = /\b(buy|pay|payment|checkout|purchase|delete|remove|send|post|publish|transfer|withdraw|donate|subscribe)\b/i;
+
+  async function tapThrough(goal, ui) {
+    const log = s => { browser.log.push(s); if (ui) ui(s); };
+    goal = String(goal || "").trim();
+    if (!goal) return "Tell me what to do on the page.";
+    const um = goal.match(/\b(?:go to|open|visit|browse|navigate to)\s+(?:the\s+)?((?:https?:\/\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s,]*)?)/i);
+    if (um) { browser.url = fullUrl(um.group ? um.group(1) : um[1]); log("Opening " + browser.url); if (ui) ui.open && ui.open(browser.url); }
+    const steps = [];
+    for (let step = 0; step < 6; step++) {
+      const html = await proxyRead(browser.url);
+      if (!html) { steps.push("Could not read " + browser.url + " from here (Safari cross-site limit and no CallVars server proxy). Open it with 'Open in new tab'; the page is loaded there."); break; }
+      const text = htmlText(html);
+      if (/type=["']password["']/i.test(html) || /\b(verification code|two-factor|captcha)\b/i.test(text.slice(0, 3000))) { steps.push("Paused at a sign-in / verification step. Sign in right there, then run Tap Through again."); break; }
+      const items = listInteractive(html);
+      let acted = false;
+      const words = [];
+      const cm = goal.matchAll(/\b(?:click|tap|press|hit)\s+(?:on\s+)?(?:the\s+)?["']?([a-z0-9][a-z0-9 ]{0,40}?)["']?(?:\s+(?:button|link|tab))?(?=\s*(?:,|\.|$|\band\b|\bthen\b))/gi);
+      for (const c of cm) words.push(c[1].trim().toLowerCase());
+      for (const k of ["api keys", "api key", "generate", "search"]) if (goal.toLowerCase().includes(k) && !words.includes(k)) words.push(k);
+      for (const w of words) {
+        const hit = items.find(x => x.toLowerCase().includes('"' + w) || x.toLowerCase().split('"')[1]?.includes(w));
+        if (!hit) continue;
+        if (RISKY.test(w)) { steps.push("Paused before '" + w + "' because it may buy, pay, send, post or delete. Say yes if you want it."); acted = true; step = 99; break; }
+        const href = (hit.split(" -> ")[1] || "").trim();
+        if (href && !/^javascript:/i.test(href)) { try { browser.url = new URL(href, browser.url).href; } catch (e) {} steps.push("Tapped " + hit.split(" -> ")[0] + " -> " + browser.url); if (ui && ui.open) ui.open(browser.url); }
+        else steps.push("Found " + hit.split(" -> ")[0] + ". Safari cannot click inside another site's frame, so open it with 'Open in new tab' to finish there.");
+        acted = true; break;
+      }
+      if (!acted) { steps.push("Read " + browser.url + ": " + items.length + " buttons/links found. Page starts: " + text.slice(0, 300)); break; }
+      if (!um && step === 0 && !words.length) break;
+    }
+    steps.forEach(log);
+    return steps.join("\n");
+  }
+
+  function findKeys(service, text) {
+    const out = {}; const s = String(service || "").toLowerCase(); text = String(text || "");
+    const pem = text.match(/-----BEGIN ([A-Z ]*PRIVATE KEY)-----[\s\S]+?-----END \1-----/); if (pem) out.kalshi_private_key_pem = pem[0];
+    if (s.includes("kalshi")) { const id = text.match(/\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/); if (id) out.kalshi_key_id = id[0]; return out; }
+    let m = text.match(/\bsk-[A-Za-z0-9_-]{20,}\b/); if (m) { out[s.includes("eleven") ? "elevenlabs_key" : "openai_key"] = m[0]; return out; }
+    m = text.match(/\br8_[A-Za-z0-9]{20,}\b/); if (m) { out.replicate_token = m[0]; return out; }
+    m = text.match(/\b(?:ghp|github_pat|gho)_[A-Za-z0-9_]{20,}\b/); if (m) { out.github_token = m[0]; return out; }
+    if (/odds|rundown|betmgm|bet mgm/.test(s)) { m = text.match(/\b(?:[a-f0-9]{32}|[A-Za-z0-9]{30,64})\b/); if (m) out.odds_api_key = m[0]; return out; }
+    const p = portal(s); m = text.match(/\b(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,80}\b/); if (m) out[p ? p.key : "captured_api_key"] = m[0];
+    return out;
+  }
+
+  function openBrowser(url, goal, keyService) {
+    if (url) browser.url = fullUrl(url);
+    if (keyService != null) browser.keyService = keyService;
+    const b = V424.hub("\uD83C\uDF10 Open & Tap-Through Browser", "");
+    const body = b.body || b;
+    body.innerHTML = "<div style='display:flex;gap:4px;flex-wrap:wrap'><button id='bBack' class='big'>\u25C0</button><button id='bFwd' class='big'>\u25B6</button><button id='bReload' class='big'>\u21BB</button>"
+      + "<input id='bUrl' value='" + esc(browser.url) + "' autocapitalize='off' autocorrect='off' style='flex:1;min-width:140px;font-size:17px;padding:8px'><button id='bGo' class='big' style='background:#15803D'>GO</button><button id='bClose' class='big' style='background:#B91C1C'>CLOSE</button></div>"
+      + "<div style='display:flex;gap:6px;margin-top:4px'><button id='bNewTab' class='big' style='flex:1'>\u2197 Open in new tab (sites that block embedding)</button></div>"
+      + "<iframe id='bFrame' src='" + esc(browser.url) + "' style='width:100%;height:55vh;border:2px solid #22D3EE;background:#fff;margin-top:4px' referrerpolicy='no-referrer'></iframe>"
+      + "<div style='color:#9CA3AF;font-size:14px'>Some sites (Google, Kalshi sign-in, banks) refuse to show inside a frame. Use 'Open in new tab' for those; Read Page uses your CallVars server proxy when saved.</div>"
+      + "<details style='margin-top:4px'><summary style='color:#67E8F9'>\u25B8 Tap log</summary><pre id='bLog' style='font:15px monospace;color:#4ADE80;background:#000;max-height:120px;overflow:auto;white-space:pre-wrap'></pre></details>"
+      + "<textarea id='bGoal' placeholder='Tell CallVars what to tap or do on this page...' style='width:100%;font-size:18px;background:#111827;color:#fff;margin-top:4px' rows='2'></textarea>"
+      + "<div style='display:flex;gap:4px;margin-top:4px'><button id='bTap' class='big' style='flex:2;background:#15803D'>\uD83D\uDC46 Tap Through</button><button id='bRead' class='big' style='flex:1'>\uD83D\uDD0D Read Page</button><button id='bList' class='big' style='flex:1'>\uD83D\uDCCB List Buttons</button></div>"
+      + "<button id='bKey' class='big' style='width:100%;margin-top:4px;background:#B45309'>\uD83D\uDD11 Capture & Save Key to CallVars</button><pre id='bOut' style='white-space:pre-wrap;color:#fff;font-size:15px'></pre>";
+    const q = id => body.querySelector("#" + id);
+    const load = u => { browser.url = fullUrl(u); q("bUrl").value = browser.url; q("bFrame").src = browser.url; };
+    const logf = s => { browser.log.push(s); q("bLog").textContent = browser.log.join("\n"); };
+    logf.open = load;
+    q("bGo").onclick = () => load(q("bUrl").value);
+    q("bUrl").onkeydown = e => { if (e.key === "Enter") load(q("bUrl").value); };
+    q("bBack").onclick = () => { try { q("bFrame").contentWindow.history.back(); } catch (e) {} };
+    q("bFwd").onclick = () => { try { q("bFrame").contentWindow.history.forward(); } catch (e) {} };
+    q("bReload").onclick = () => { q("bFrame").src = browser.url; };
+    q("bClose").onclick = () => { const pg = body.closest(".v4page") || body.parentElement; if (pg && pg.querySelector("[data-close], .v4close")) pg.querySelector("[data-close], .v4close").click(); else history.back(); };
+    q("bNewTab").onclick = () => window.open(browser.url, "_blank");
+    q("bTap").onclick = async () => { const g = q("bGoal").value.trim() || goal || ""; q("bOut").textContent = "Working..."; q("bOut").textContent = await tapThrough(g, logf); };
+    q("bRead").onclick = async () => { q("bOut").textContent = "Reading..."; const h = await proxyRead(browser.url); q("bOut").textContent = h ? htmlText(h).slice(0, 20000) : "Could not read this page from Safari (cross-site limit). Save your CallVars Backend URL in My Keys & Health to read pages through your server, or use Open in new tab."; };
+    q("bList").onclick = async () => { q("bOut").textContent = "Listing..."; const h = await proxyRead(browser.url); q("bOut").textContent = h ? (listInteractive(h).join("\n") || "No buttons found.") : "Could not read this page from Safari. Save your CallVars Backend URL to use the server proxy."; };
+    q("bKey").onclick = async () => {
+      let clip = ""; try { clip = await navigator.clipboard.readText(); } catch (e) {}
+      const page = await proxyRead(browser.url);
+      const svc = browser.keyService || browser.url;
+      let found = findKeys(svc, clip);
+      if (!Object.keys(found).length) found = findKeys(svc, page);
+      const ks = Object.keys(found);
+      if (!ks.length) { q("bOut").textContent = "No key found in the clipboard or page yet. Copy the key on the page, then tap Capture & Save Key again."; return; }
+      const msgs = ks.map(k => { V424.keySet(k, found[k]); return "Saved " + k.replace(/_/g, " ") + " (ending ..." + found[k].slice(-4) + ") to My Keys & Health."; });
+      q("bOut").textContent = msgs.join("\n"); logf(msgs.join(" "));
+    };
+    if (goal) { q("bGoal").value = goal; setTimeout(() => q("bTap").click(), 800); }
+    return "Opened Open & Tap-Through Browser.";
+  }
+
+  async function getKey(service) {
+    const p = portal(service);
+    openBrowser(p ? p.url : null, p ? "click api keys" : "", p ? p.name : service || "");
+    return p ? "Opened the " + p.name + " API key page in my Open & Tap-Through Browser. If it asks you to sign in, do that right there; then copy the key and tap \uD83D\uDD11 Capture & Save Key to CallVars, and I save it to My Keys & Health."
+      : "Opened my Open & Tap-Through Browser to get " + (service ? "the " + service + " " : "the ") + "API key. When the key is copied, tap \uD83D\uDD11 Capture & Save Key to CallVars.";
+  }
+
+  // ---------- Daily Report ----------
+  function drState() { return Object.assign({ enabled: false, hour: 8, minute: 0, last: "" }, S.get("daily_report", {})); }
+  const dayKey = d => { d = d || new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  function timeText(d) { const h12 = d.hour % 12 === 0 ? 12 : d.hour % 12; return h12 + ":" + String(d.minute).padStart(2, "0") + (d.hour < 12 ? " AM" : " PM"); }
+  function drDue(d, now) { now = now || new Date(); if (!d.enabled || d.last === dayKey(now)) return false; return now.getHours() * 60 + now.getMinutes() >= d.hour * 60 + d.minute; }
+  function parseTime(text) {
+    const m = String(text || "").match(/\b(?:at|by|around)\s+(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?/i);
+    if (!m) { if (/noon/i.test(text)) return [12, 0]; if (/\bmorning\b/i.test(text)) return [8, 0]; if (/\bevening\b/i.test(text)) return [18, 0]; return null; }
+    let h = +m[1]; const mi = m[2] ? +m[2] : 0; const ap = (m[3] || "").toLowerCase().replace(/\./g, "");
+    if (ap === "pm" && h < 12) h += 12; if (ap === "am" && h === 12) h = 0;
+    return h > 23 || mi > 59 ? null : [h, mi];
+  }
+  async function buildDailyReport() {
+    const lines = ["\uD83D\uDCCB Daily Report - " + new Date().toLocaleString()];
+    const keys = [["openai_key", "OpenAI"], ["elevenlabs_key", "ElevenLabs"], ["kalshi_key_id", "Kalshi Key ID"], ["kalshi_private_key_pem", "Kalshi Private Key"], ["odds_api_key", "TheRundown / Odds API key"], ["callvars_backend_url", "CallVars Backend URL"]];
+    lines.push("", "KEYS & HEALTH");
+    keys.forEach(([k, n]) => { let v = ""; try { v = V424.keyGet(k) || ""; } catch (e) {} lines.push("- " + n + ": " + (v ? "saved" : "not saved")); });
+    lines.push("", "SERVER & KERNEL", kernelInfo());
+    if (activeServer() !== "local") lines.push(await remote("/health"));
+    try { const idx = V424.wsIndex(); lines.push("", "WORKSPACE", "- " + idx.length + " files" + (idx[0] ? ", newest: " + idx[0].name : "")); } catch (e) {}
+    try { const leads = S.get("v424_leads", []); const k = S.get("kalshi_env", "demo"); lines.push("", "BUSINESS & TRADING", "- " + leads.length + " CRM leads saved", "- Kalshi environment: " + (k === "prod" ? "Production" : "Demo")); } catch (e) {}
+    try { const f = (typeof facts !== "undefined" && facts) ? facts : []; if (f.length) { lines.push("", "RECENT MEMORY"); f.slice(-5).forEach(x => lines.push("- " + x)); } } catch (e) {}
+    const d = drState();
+    lines.push("", "NEXT", "- Daily report is " + (d.enabled ? "scheduled every day at " + timeText(d) : "not scheduled") + ".", "- Say \"open terminal\", \"open browser\" or \"get my Kalshi key\" and I'll do it.");
+    return lines.join("\n");
+  }
+  async function deliverDailyReport() {
+    const r = await buildDailyReport();
+    const d = drState(); d.last = dayKey(); S.set("daily_report", d);
+    try { await V424.wsSave("daily-reports/daily-report-" + dayKey() + ".txt", new Blob([r], { type: "text/plain" }), "Report"); } catch (e) {}
+    try { if ("Notification" in window && Notification.permission === "granted") new Notification("CallVars Daily Report", { body: r.split("\n")[0] }); } catch (e) {}
+    return r;
+  }
+  async function dailyCatchUp() {
+    const d = drState();
+    if (drDue(d)) { const r = await deliverDailyReport(); say432(r); }
+  }
+  setTimeout(dailyCatchUp, 2500);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) dailyCatchUp(); });
+  setInterval(dailyCatchUp, 60000);
+
+  // ---------- Leads ----------
+  const junkEmail = e => { const l = e.toLowerCase(); return /\.(png|jpe?g|gif|svg|webp|css|js|ico)$/.test(l) || /(example\.com|example\.org|domain\.com|yourdomain|wixpress\.com|sentry|noreply@|no-reply@|donotreply@|yourname@|username@|^name@|^user@|^test@)/.test(l) || l.length > 80; };
+  function emails(html) {
+    const out = new Set(); const h = String(html || "").replace(/&#64;|%40/g, "@");
+    for (const m of h.matchAll(/mailto:([^"'?>\s]+)/gi)) { let e = m[1]; try { e = decodeURIComponent(e); } catch (x) {} if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && !junkEmail(e)) out.add(e.toLowerCase()); }
+    for (const m of h.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)) if (!junkEmail(m[0])) out.add(m[0].toLowerCase());
+    return [...out];
+  }
+  function cleanPhone(raw) {
+    let d = String(raw || "").replace(/[^\d+]/g, ""); const plus = d.startsWith("+"); d = d.replace(/\+/g, "");
+    if (d.length === 11 && d[0] === "1") d = d.slice(1);
+    if (d.length === 10 && "23456789".includes(d[0])) { if (d[3] < "2" || /^(\d)\1{9}$/.test(d)) return ""; return "(" + d.slice(0, 3) + ") " + d.slice(3, 6) + "-" + d.slice(6); }
+    if (plus && d.length >= 8 && d.length <= 15) return "+" + d;
+    return "";
+  }
+  function phones(html) {
+    const out = new Set(); const h = String(html || "");
+    for (const m of h.matchAll(/tel:([^"'>]+)/gi)) { let p = m[1]; try { p = decodeURIComponent(p); } catch (x) {} const c = cleanPhone(p); if (c) out.add(c); }
+    const text = htmlText(h);
+    for (const m of text.matchAll(/(?<!\d)(?:\+?1[\s.-]?)?\(?([2-9]\d{2})\)?[\s.-]?(\d{3})[\s.-]?(\d{4})(?!\d)/g)) { const c = cleanPhone(m[0]); if (c) out.add(c); }
+    return [...out];
+  }
+  async function getText(u) { try { const r = await fetch(u, { cache: "no-store" }); return await r.text(); } catch (e) { return await proxyRead(u); } }
+  async function enrichLead(l) {
+    const pages = [];
+    if (l.website) {
+      pages.push(await getText(fullUrl(l.website)));
+      let base = ""; try { base = new URL(fullUrl(l.website)).origin; } catch (e) {}
+      if (base) { pages.push(await getText(base + "/contact")); pages.push(await getText(base + "/contact-us")); }
+    }
+    for (const p of pages) { if (!p) continue; if (!l.phone) l.phone = phones(p)[0] || ""; if (!l.email) l.email = emails(p)[0] || ""; }
+    if (!l.phone || !l.email || !l.website) {
+      const s = await getText("https://html.duckduckgo.com/html/?q=" + encodeURIComponent('"' + l.name + '" "' + l.city + '" phone email'));
+      if (s) { if (!l.phone) l.phone = phones(htmlText(s))[0] || ""; if (!l.email) l.email = emails(htmlText(s))[0] || ""; }
+    }
+  }
+  const OSM = [["restaurant", '["amenity"="restaurant"]'], ["cafe", '["amenity"="cafe"]'], ["hotel", '["tourism"="hotel"]'], ["dentist", '["amenity"="dentist"]'], ["plumber", '["craft"="plumber"]'], ["electrician", '["craft"="electrician"]'], ["lawyer", '["office"="lawyer"]'], ["salon", '["shop"="hairdresser"]'], ["gym", '["leisure"="fitness_centre"]'], ["pharmacy", '["amenity"="pharmacy"]']];
+  async function findLeads(what, where) {
+    const g = JSON.parse((await getText("https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + encodeURIComponent(where))) || "[]");
+    if (!g.length) return "I couldn't locate " + where + ".";
+    const tag = (OSM.find(x => what.toLowerCase().includes(x[0])) || [0, '["shop"]'])[1];
+    const q = '[out:json][timeout:20];nwr(around:15000,' + g[0].lat + ',' + g[0].lon + ')' + tag + ';out center tags 60;';
+    let res = {}; try { const r = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q) }); res = await r.json(); } catch (e) {}
+    const leads = [], seen = new Set();
+    for (const el of res.elements || []) {
+      const t = el.tags || {}; if (!t.name || seen.has(t.name.toLowerCase()) || leads.length >= 20) continue; seen.add(t.name.toLowerCase());
+      leads.push({ name: t.name, city: where, website: t.website || t["contact:website"] || "", phone: cleanPhone(t.phone || t["contact:phone"] || ""), email: (t.email || t["contact:email"] || "").toLowerCase() });
+    }
+    await Promise.all(leads.map(l => (l.phone && l.email) ? null : enrichLead(l)));
+    const score = l => (l.phone ? 2 : 0) + (l.email ? 2 : 0) + (l.website ? 1 : 0);
+    leads.sort((a, b) => score(b) - score(a));
+    if (!leads.length) return "I couldn't find " + what + " leads near " + where + " from public map data.";
+    let n = 0;
+    const lines = leads.map((l, i) => { const c = l.phone || l.email; if (c) n++; return (i + 1) + ". " + l.name + (l.phone ? " | Phone: " + l.phone : "") + (l.email ? " | Email: " + l.email : "") + (l.website ? " | Web: " + l.website : "") + (c ? "" : " | no public phone or email found"); });
+    return "Leads: " + what + " near " + where + " (" + leads.length + " found, leads with phone or email first)\n" + lines.join("\n") + "\n" + n + " of " + leads.length + " leads have a real public phone number or email.";
+  }
+  function leadRequest(h) {
+    if (!/\b(leads?|prospects?|businesses|companies)\b/.test(h) || !/\b(find|get|search|look for|generate|pull|give me|list)\b/.test(h)) return null;
+    let m = h.match(/(?:leads?|prospects?|businesses|companies)\s*(?:for|of|:)?\s*(?:\d+\s+)?(.+?)\s+(?:in|near|around)\s+(.+)$/);
+    if (m) return [m[1], m[2]];
+    m = h.match(/(?:find|get|search|look for|give me|list)\s+(?:me\s+)?(?:\d+\s+)?(.+?)\s+(?:leads?|prospects?)\s+(?:in|near|around)\s+(.+)$/);
+    return m ? [m[1], m[2]] : null;
+  }
+
+  // ---------- Fast-path intents ----------
+  const OPEN = "(?:open|show|show me|bring up|pull up|launch|start|go to|give me|use|where is|where's|i want|i need|i asked for|load|display)";
+  function intercept(text) {
+    const h = norm(text);
+    if (!h) return null;
+    if (/\b(stop|cancel|turn off|disable)\b.*\bdaily (report|briefing)/.test(h)) { S.set("daily_report", Object.assign(drState(), { enabled: false })); return "Daily Report is turned off."; }
+    if (/\bdaily (report|briefing|brief|summary|update)\b/.test(h)) {
+      const d = drState(); const t = parseTime(text);
+      if (t) { d.hour = t[0]; d.minute = t[1]; }
+      d.enabled = true; S.set("daily_report", d);
+      deliverDailyReport().then(r => say432(r));
+      return "Daily Report is set for every day at " + timeText(d) + ". Here is today's Daily Report, coming right below.";
+    }
+    const lr = leadRequest(h);
+    if (lr) { findLeads(lr[0], lr[1]).then(r => say432(r)); return "Finding " + lr[0] + " leads near " + lr[1] + " now, and checking each one's website for real phone numbers and emails. The list comes right below."; }
+    if (/\b(get|fetch|grab|make|create|generate|find|set up|setup|retrieve)\b.*\b(api keys?|keys?|tokens?)\b/.test(h) && !/\b(list|what|which|show) (my |your |the )?keys\b/.test(h) && !/keyboard/.test(h)) {
+      const p = portal(h); getKey(p ? p.name : ""); return (p ? "Opening the " + p.name + " API key page in my Open & Tap-Through Browser. If it asks you to sign in, do that right there; then copy the key and tap Capture & Save Key to CallVars." : "Opening my Open & Tap-Through Browser to get the API key. When the key is copied, tap Capture & Save Key to CallVars.");
+    }
+    const termWord = /\b(terminal|command prompt|command line|console|shell)\b/.test(h);
+    const kernel = /\bkernel\b/.test(h);
+    const sw = /\bswitch (the |my )?servers?\b|\bswitch to (the )?(server|callvars server|server [12]|server one|server two|load balancer|termux)\b|\bserver switch(er)?\b/.test(h);
+    if (termWord || kernel || sw) {
+      let m = h.match(/^(?:please )?(?:run|execute|type) (.+?) (?:in|on|inside) (?:the |your |my )?(?:terminal|shell|command prompt|kernel)/);
+      if (m) { openTerminal(m[1]); return "Running " + m[1] + " in my Terminal."; }
+      if (sw) { const t = h.replace(/^.*switch\s*(to)?\s*/, ""); const id = /servers?$/.test(t.trim()) ? null : serverIdFrom(t); openTerminal(null, id); return id ? "Switched to " + serverLabel(id) + " and opened my Terminal, Kernel & Server screen." : "Opened my Terminal, Kernel & Server screen with the Switch Server bar."; }
+      if (new RegExp("\\b" + OPEN + "\\b").test(h) || h.split(" ").length <= 4 || /\b(your|own)\b/.test(h)) { openTerminal(); return "Opened my Terminal, Kernel & Server screen."; }
+      return null;
+    }
+    if (/workspace|file browser/.test(h)) return null;
+    const tap = /\btap+\s*-?\s*through\b|\bclick through\b/.test(h);
+    const br = /\b(web )?browser\b/.test(h);
+    const nav = h.match(/^(?:please )?(?:browse|go to|navigate to|visit|open) (?:the )?(?:website |site |page )?(?:to )?((?:https?:\/\/)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#][^ ]*)?)$/);
+    if (nav && (h.startsWith("browse") || /website|site/.test(h) || /^(navigate|visit)/.test(h) || /^open (https?:\/\/)?[a-z0-9-]+\.[a-z]{2,}/.test(h))) { openBrowser(nav[1]); return "Opening " + nav[1] + " in my Open & Tap-Through Browser."; }
+    if (tap) { const g = (h.match(/tap+\s*-?\s*through (?:the |this |that )?(?:browser |site |website |page )?(?:to |and |on )?(.+)$/) || [])[1] || ""; const goal = /^(browser|for me|it)?$/.test(g.trim()) ? "" : g.trim(); openBrowser(null, goal); return goal ? "Opening my Open & Tap-Through Browser and doing it now: " + goal + "." : "Opened my Open & Tap-Through Browser."; }
+    if (br && (new RegExp("\\b" + OPEN + "\\b").test(h) || h.split(" ").length <= 4 || /\b(your|own)\b/.test(h))) { openBrowser(); return "Opened my Open & Tap-Through Browser. Tell me what to do on the page and I'll tap through it."; }
+    return null;
+  }
+  if (typeof userSaid === "function") {
+    const prev = userSaid;
+    userSaid = async function (text) {
+      try { const r = intercept(text); if (r != null) { logEntry({ who: "You", kind: "text", text }); say432(r); return; } } catch (e) { console.warn(e); }
+      return prev(text);
+    };
+  }
+
+  // ---------- More menu ----------
+  const origMore = $("bMore").onclick;
+  $("bMore").onclick = function () {
+    origMore.apply(this, arguments);
+    const body = $("pgBody");
+    if (!body || body.querySelector("#cv432term")) return;
+    const mk = (id, label, fn) => { const x = document.createElement("button"); x.className = "big v4menu"; x.id = id; x.innerHTML = label; x.onclick = fn; return x; };
+    const t = mk("cv432term", "&#128187; Terminal, Kernel &amp; Server", () => openTerminal());
+    const b = mk("cv432browser", "&#127760; Open &amp; Tap-Through Browser", () => openBrowser());
+    const anchor = Array.from(body.querySelectorAll(".v4menu")).find(n => /Trading/.test(n.textContent));
+    if (anchor) { anchor.after(b); anchor.after(t); } else { body.insertBefore(b, body.firstChild); body.insertBefore(t, body.firstChild); }
+  };
+
+  window.CV432 = { intercept, runTerm, openTerminal, openBrowser, tapThrough, getKey, portal, findKeys, buildDailyReport, deliverDailyReport, dailyCatchUp, drDue, drState, parseTime, dayKey, emails, phones, cleanPhone, findLeads, leadRequest, stripPassive, serverIdFrom, RULES };
 })();
 
 </script>

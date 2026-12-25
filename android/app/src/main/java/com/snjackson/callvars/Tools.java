@@ -166,7 +166,7 @@ final class Tools {
         t.put(fn("list_calendar_events", "Events on the user's phone calendars (includes synced Google calendars).",
                 props("days_ahead", num("How many days from now, 1 to 31"), "days_back", num("Days in the past to include, usually 0")),
                 (String[]) null));
-        t.put(fn("create_calendar_event", "Add an event to the user's calendar. Read it back and get a yes first, then call with confirmed=true.",
+        t.put(fn("create_calendar_event", "Add a real appointment, meeting or future event to the user's calendar, ONLY when the user explicitly asked to put it on their calendar. NEVER use this to postpone or remind about work you can do right now (finding leads, running commands, opening a site, generating a file, checking markets): do that work now instead. Read it back and get a yes first, then call with confirmed=true.",
                 props("title", str("Title"), "start", str("Local start time, ISO like 2026-12-03T15:00"),
                         "end", str("Local end time, ISO"), "location", str("Place, optional"),
                         "confirmed", bool("True only after the user said yes")),

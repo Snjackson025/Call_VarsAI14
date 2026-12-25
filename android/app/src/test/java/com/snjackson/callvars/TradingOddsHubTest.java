@@ -199,8 +199,8 @@ public class TradingOddsHubTest {
 
     @Test public void versionHubAndKeysAreWired() throws Exception {
         String g = read("build.gradle");
-        assertTrue(g.contains("versionCode 62"));
-        assertTrue(g.contains("versionName '4.9.31'"));
+        assertTrue(g.contains("versionCode 63"));
+        assertTrue(g.contains("versionName '4.9.32'"));
         String feat = read("src/main/java/com/snjackson/callvars/Features.java");
         assertTrue(feat.contains("Trading & Odds Hub (Kalshi + BetMGM)"));
         assertTrue(feat.contains("tradingHubIntercept"));
@@ -213,7 +213,7 @@ public class TradingOddsHubTest {
         assertTrue(ui.contains("Switch to PRODUCTION (Live Money)?"));
         assertTrue(ui.contains("https://demo.kalshi.co"));
         String ip = read("../iphone/index.html");
-        assertTrue(ip.contains("4.9.31"));
+        assertTrue(ip.contains("4.9.32"));
         assertTrue(ip.contains("Trading & Odds Hub"));
         assertFalse(ip.contains("v4.9.30</title>"));
     }
