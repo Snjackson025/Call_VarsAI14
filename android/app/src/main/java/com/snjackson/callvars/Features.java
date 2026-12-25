@@ -206,6 +206,8 @@ final class Features {
     ProSuiteUi proSuite;
     TradingHubUi tradingHub;
     TerminalHubUi terminalHub;   // v4.9.32
+    EuvHubUi euvHub;   // v4.9.33
+    EuvHubUi euvHubUi() { if (euvHub == null) euvHub = new EuvHubUi(a, host.tools().workspace()); return euvHub; }
     TerminalHubUi terminalHubUi() { if (terminalHub == null) terminalHub = new TerminalHubUi(a, host.tools().workspace()); return terminalHub; }
     TradingHubUi tradingHubUi() { if (tradingHub == null) tradingHub = new TradingHubUi(a); return tradingHub; }
     ProSuiteUi proSuiteUi() { if (proSuite == null) proSuite = new ProSuiteUi(a, host.tools().workspace()); return proSuite; }
@@ -249,6 +251,7 @@ final class Features {
                 "\uD83E\uDDF0 Pro Suite (Docs, Grants, SpaceX & Lab)",
                 "\uD83D\uDCC8 Trading & Odds Hub (Kalshi + BetMGM)",
                 "\uD83D\uDCBB Terminal, Kernel & Server",
+                "\uD83D\uDD2C EUV Lithography Hub",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -287,6 +290,7 @@ final class Features {
                 case 30: proSuiteUi().show(); break;
                 case 31: tradingHubUi().show(); break;
                 case 32: terminalHubUi().show(); break;
+                case 33: euvHubUi().show(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -522,7 +526,7 @@ final class Features {
         tracker.schema(t);
         t.put(Tools.fn("uai_eos_hub", "Open the UAI-EOS Hosting & Ecosystem Hub: free website hosting on GitHub Pages, Digital Lifeline website rescue checks, "
                 + "Domain Switchboard, Universal Data Architect, Nson code converter, Omni Weaver ecosystems, Memory & Knowledge vault, Compute & Infrastructure Control Plane (control_plane), Autonomous General Orchestrator (general_orchestrate).",
-                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane, general_orchestrate, interview_mode (open Interview Mode), skills_lab / n8n / github_repos / key_generator (open Skills, n8n & Dev Lab), run_skill:<name> (run a saved Teachable Skill), media_machine / creditless_video / meme_maker (open Media Machine & Meme Studio), pro_suite / docs / paystub / grants / astrology / spacex / public_cams / protocols / drone_link (open Pro Suite: Docs, Grants, SpaceX & Lab), trading_hub / kalshi / kalshi_bot / betmgm / odds_scanner (open Trading & Odds Hub: Kalshi Trading Bot + BetMGM Odds Scanner), terminal / kernel / command_prompt (open Terminal, Kernel & Server), terminal_run:<command> (run a command in the Terminal and return its output), switch_server:<local|server 1|server 2|load balancer|termux|custom> (switch and remember the active server), browser / tap_through:<goal> / browser_open:<url> (open the Open & Tap-Through Browser and do the goal end-to-end), get_key:<service> (open that service's API key page in the Tap-Through Browser and go to its API Keys section)"),
+                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane, general_orchestrate, interview_mode (open Interview Mode), skills_lab / n8n / github_repos / key_generator (open Skills, n8n & Dev Lab), run_skill:<name> (run a saved Teachable Skill), media_machine / creditless_video / meme_maker (open Media Machine & Meme Studio), pro_suite / docs / paystub / grants / astrology / spacex / public_cams / protocols / drone_link (open Pro Suite: Docs, Grants, SpaceX & Lab), trading_hub / kalshi / kalshi_bot / betmgm / odds_scanner (open Trading & Odds Hub: Kalshi Trading Bot + BetMGM Odds Scanner), terminal / kernel / command_prompt (open Terminal, Kernel & Server), terminal_run:<command> (run a command in the Terminal and return its output), switch_server:<local|server 1|server 2|load balancer|termux|custom> (switch and remember the active server), browser / tap_through:<goal> / browser_open:<url> (open the Open & Tap-Through Browser and do the goal end-to-end), get_key:<service> (open that service's API key page in the Tap-Through Browser and go to its API Keys section), euv / euv_hub / euv_lithography / wafer_map / high_na / euv_research / euv_machine (open the EUV Lithography Hub: optics, dose & throughput physics, 300 mm wafer & reticle die map, live arXiv EUV research, process sheet export, EUV machine physics digital model)"),
                         "domain", Tools.str("Domain to check live, for lifeline, domain_check or domain_dns_wire")), (String[]) null));
         fixIt.schema(t);
         machines.schema(t);
@@ -820,6 +824,15 @@ final class Features {
         return fallback;
     }
 
+    /** v4.9.33: voice/chat access to the EUV Lithography Hub. */
+    String euvHubIntercept(String heard) {
+        String tab = EuvEngine.hubTabForPhrase(heard);
+        if (tab == null) return null;
+        final String t = tab;
+        a.runOnUiThread(() -> euvHubUi().show(t));
+        return "Opened the EUV Lithography Hub" + ("machine".equals(tab) ? " on the EUV Machine Console (physics digital model)." : "wafer".equals(tab) ? " on the Wafer & Reticle Die Map." : ".");
+    }
+
     /** v4.9.31: voice/chat access to Trading & Odds Hub (Kalshi + BetMGM). */
     String tradingHubIntercept(String heard) {
         String h = heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
@@ -895,6 +908,8 @@ final class Features {
         if (ld != null) return ld;
         String v432 = terminalBrowserIntercept(heard);
         if (v432 != null) return v432;
+        String euv = euvHubIntercept(heard);   // v4.9.33
+        if (euv != null) return euv;
         String h = heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
         if (h.split(" ").length <= 8 && h.matches(".*\\b(show|open|see|pull up|bring up)\\b.*\\bwyze\\b.*")) {
             a.runOnUiThread(cameras.wyze::page);

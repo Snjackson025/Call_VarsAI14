@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>CallVarsAI214 iPhone v4.9.32</title>
+<title>CallVarsAI214 iPhone v4.9.33</title>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -175,7 +175,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "4.9.32";
+const CV_VERSION = "4.9.33";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -2533,7 +2533,7 @@ window.V424 = V424;
   openSettings = function () {
     origSettings();
     const f = $("setForm");
-    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.32 hubs";
+    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.33 hubs";
     const more = Array.from(f.querySelectorAll("h3")).find(x => x.textContent === "More");
     (more || f).insertAdjacentElement(more ? "beforebegin" : "beforeend", h);
     ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.className = "big v4menu"; x.innerHTML = label; x.onclick = () => { closeSheet("settings"); fn(); }; h.insertAdjacentElement("afterend", x); });
@@ -2561,7 +2561,7 @@ window.V424 = V424;
   [["Chat", () => $("bChat").click()], ["Call", () => $("bCall").click()], ["Apps", () => $("bApps").click()], ["Settings", () => $("bSet").click()], ["More", () => $("bMore").click()]].forEach(([l, fn]) => { const x = document.createElement("button"); x.textContent = l; x.onclick = fn; callPanel.querySelector(".v4fb").appendChild(x); });
   callPanel.classList.add("min"); callPanel.querySelector(".v4fmin").innerHTML = "&#43;";
 
-  document.title = "CallVarsAI214 iPhone v4.9.32";
+  document.title = "CallVarsAI214 iPhone v4.9.33";
 })();
 
 
@@ -5899,7 +5899,7 @@ window.CV430 = CV430;
 })();
 
 
-// ================= v4.9.32: Terminal, Kernel & Server + Open & Tap-Through Browser + Daily Report + Lead Enrichment =================
+// ================= v4.9.33: Terminal, Kernel & Server + Open & Tap-Through Browser + Daily Report + Lead Enrichment =================
 (function () {
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const norm = s => String(s || "").toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z0-9 .:/'?=&_-]/g, " ").replace(/\s+/g, " ").trim();
@@ -5922,7 +5922,7 @@ window.CV430 = CV430;
   {
     const prevLog = logEntry;
     logEntry = function (e) {
-      if (e && e.who !== "You" && typeof e.text === "string" && /^What's next: Say what you'd like next/.test(e.text)) return;   // v4.9.32: no passive "what's next" filler
+      if (e && e.who !== "You" && typeof e.text === "string" && /^What's next: Say what you'd like next/.test(e.text)) return;   // v4.9.33: no passive "what's next" filler
       if (e && e.who !== "You" && typeof e.text === "string" && (!e.kind || e.kind === "text")) e = Object.assign({}, e, { text: stripPassive(e.text) });
       return prevLog(e);
     };
@@ -6359,5 +6359,562 @@ window.CV430 = CV430;
 })();
 
 </script>
+<script>
+// ================= v4.9.33: EUV Lithography Hub (physics, wafer/reticle die map, live research, export, machine digital model) =================
+(() => {
+  const H = 6.62607015e-34, C = 299792458, QE = 1.602176634e-19;
+  const PRESETS = [
+    ["193i", "193i ArF Immersion (193 nm, NA 1.35)", 193, 1.35],
+    ["nxe", "EUV Low-NA NXE (13.5 nm, NA 0.33)", 13.5, 0.33],
+    ["exe", "EUV High-NA EXE (13.5 nm, NA 0.55)", 13.5, 0.55],
+    ["hyper", "Hyper-NA Target (13.5 nm, NA 0.75)", 13.5, 0.75]];
+  const MODES = { lowna: { id: "lowna", name: "Low-NA Full-Field 26 x 33 mm (4x)", w: 26, h: 33, mag: "4x" },
+                  highna: { id: "highna", name: "High-NA Anamorphic Half-Field 26 x 16.5 mm (4x/8x)", w: 26, h: 16.5, mag: "4x / 8x anamorphic" } };
+  const f6 = v => { if (!isFinite(v)) return String(v); let s = Number(v).toPrecision(6); if (s.includes("e")) return s; if (s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, ""); return s; };
+  const fx = (v, n) => Number(v).toFixed(n);
+
+  const cdNm = (k1, l, na) => k1 * l / na;
+  const pitchNm = cd => 2 * cd;
+  const dofNm = (k2, l, na) => k2 * l / (na * na);
+  function opticsReport(label, l, na, k1, k2) {
+    const cd = cdNm(k1, l, na);
+    let s = label + "\n" + "lambda = " + fx(l, 3) + " nm, NA = " + fx(na, 3) + ", k1 = " + fx(k1, 3) + ", k2 = " + fx(k2, 3) + "\n";
+    s += "Resolution CD = k1*lambda/NA = " + fx(cd, 3) + " nm\n";
+    s += "Minimum pitch P = 2*CD = " + fx(pitchNm(cd), 3) + " nm\n";
+    s += "Depth of focus DOF = k2*lambda/NA^2 = " + fx(dofNm(k2, l, na), 3) + " nm\n";
+    s += "Single-exposure physical limit (k1 = 0.25): CD = " + fx(cdNm(0.25, l, na), 3) + " nm, pitch " + fx(2 * cdNm(0.25, l, na), 3) + " nm\n";
+    s += k1 < 0.25 ? "NOTE: k1 below 0.25 is not printable with a single exposure (Rayleigh limit); multi-patterning would be required." : "k1 >= 0.25: within the single-exposure Rayleigh limit.";
+    return s;
+  }
+  const photonEnergyJ = l => H * C / (l * 1e-9);
+  const photonEnergyEv = l => photonEnergyJ(l) / QE;
+  function photons(l, dose, area, abs) {
+    const E = photonEnergyJ(l);
+    const per = (dose * 1e-3 * 1e-14) / E;
+    const inc = per * area;
+    const absorbed = inc * Math.max(0, Math.min(1, abs));
+    const rel = absorbed > 0 ? 1 / Math.sqrt(absorbed) : Infinity;
+    return { E, eV: E / QE, per, inc, absorbed, rel, three: rel * 300 };
+  }
+  function photonReport(l, dose, area, abs) {
+    const p = photons(l, dose, area, abs);
+    return "Photon energy E = h*c/lambda at " + fx(l, 2) + " nm = " + fx(p.eV, 3) + " eV = " + p.E.toExponential(5) + " J\n"
+      + "Resist dose D = " + fx(dose, 2) + " mJ/cm^2, feature area A = " + fx(area, 1) + " nm^2, resist absorption = " + fx(abs * 100, 1) + "%\n"
+      + "Incident photons per nm^2 = (D*1e-3*1e-14)/E = " + fx(p.per, 3) + "\n"
+      + "Incident photons in feature N = " + fx(p.inc, 2) + "\n"
+      + "Absorbed photons N_abs = " + fx(p.absorbed, 2) + "\n"
+      + "Poisson shot noise 1/sqrt(N_abs) = " + fx(p.rel * 100, 3) + "% (relative)\n"
+      + "3-sigma relative dose uncertainty = " + fx(p.three, 3) + "%\n"
+      + "Rule of thumb: stochastic defectivity rises sharply when N_abs is small (dose or absorption too low).";
+  }
+  const waferAreaCm2 = d => Math.PI * (d / 20) * (d / 20);
+  const mirrorTransmission = (r, n) => Math.pow(r, n);
+  const pellicleDoublePass = t => t * t;
+  function throughput(srcW, r, n, tp, dose, dia, overhead, cph) {
+    const mc = mirrorTransmission(r, n), p2 = pellicleDoublePass(tp), tr = mc * p2;
+    const pw = srcW * tr, area = waferAreaCm2(dia), e = dose * 1e-3 * area;
+    const exp = pw > 0 ? e / pw : Infinity, total = exp + Math.max(0, overhead), wph = total > 0 ? 3600 / total : 0;
+    return { mc, p2, tr, pw, area, e, exp, total, wph, cpw: cph > 0 && wph > 0 ? cph / wph : 0 };
+  }
+  function throughputReport(srcW, r, n, tp, dose, dia, overhead, cph) {
+    const t = throughput(srcW, r, n, tp, dose, dia, overhead, cph);
+    let s = "Source power at intermediate focus: " + fx(srcW, 1) + " W\n";
+    s += "Mirror chain: " + n + " mirrors x " + fx(r * 100, 1) + "% -> R^n = " + fx(t.mc * 100, 4) + "%\n";
+    s += "Pellicle: " + fx(tp * 100, 1) + "% single pass -> " + fx(t.p2 * 100, 2) + "% double pass (T^2)\n";
+    s += "Total optical transmission source->wafer: " + fx(t.tr * 100, 5) + "%\n";
+    s += "Power delivered at wafer: " + fx(t.pw, 4) + " W\n";
+    s += "Wafer area (" + fx(dia, 0) + " mm): " + fx(t.area, 3) + " cm^2; dose " + fx(dose, 2) + " mJ/cm^2 -> energy per wafer " + fx(t.e, 4) + " J\n";
+    s += "Exposure time per wafer: " + fx(t.exp, 3) + " s + overhead " + fx(overhead, 2) + " s = " + fx(t.total, 3) + " s\n";
+    s += "Throughput: " + fx(t.wph, 2) + " wafers per hour (WPH)\n";
+    if (cph > 0) s += "Cost of ownership: " + fx(cph, 2) + " per hour / WPH = " + fx(t.cpw, 2) + " per wafer\n";
+    s += "(Idealized energy-limited model: assumes the dose is delivered over the full wafer area and ignores slit/scan dynamics.)";
+    return s;
+  }
+
+  // ---- wafer
+  const inside = (x, y, r) => x * x + y * y <= r * r + 1e-9;
+  function diesForOffset(R, dw, dh, px, py, ox, oy) {
+    const out = [];
+    const c0 = Math.floor((-R - dw - ox) / px) - 1, c1 = Math.ceil((R - ox) / px) + 1;
+    const r0 = Math.floor((-R - dh - oy) / py) - 1, r1 = Math.ceil((R - oy) / py) + 1;
+    for (let c = c0; c <= c1; c++) {
+      const x = ox + c * px;
+      if (x > R || x + dw < -R) continue;
+      for (let r = r0; r <= r1; r++) {
+        const y = oy + r * py;
+        if (y > R || y + dh < -R) continue;
+        if (inside(x, y, R) && inside(x + dw, y, R) && inside(x, y + dh, R) && inside(x + dw, y + dh, R)) out.push({ col: c, row: r, x, y });
+      }
+    }
+    return out;
+  }
+  function fitCount(field, d, s) { if (d <= 0 || d > field + 1e-9) return 0; return Math.floor((field + s + 1e-9) / (d + s)); }
+  function planWafer(D, edge, dw, dh, sx, sy, mode) {
+    const w = { diameterMm: D, edgeMm: edge, dieW: dw, dieH: dh, scribeX: sx, scribeY: sy, mode, dies: [], shotRects: [], grossDies: 0, reticleShots: 0 };
+    w.usableR = D / 2 - edge;
+    w.waferAreaMm2 = Math.PI * D * D / 4;
+    if (dw <= 0 || dh <= 0 || w.usableR <= 0) return w;
+    const px = dw + Math.max(0, sx), py = dh + Math.max(0, sy);
+    const stepsX = Math.min(400, Math.max(40, Math.ceil(px / 0.025))), stepsY = Math.min(400, Math.max(40, Math.ceil(py / 0.025)));
+    const stx = px / stepsX, sty = py / stepsY;
+    let best = null, bx = 0, by = 0;
+    for (let i = 0; i < stepsX; i++) { const ox = -px / 2 + i * stx;
+      for (let j = 0; j < stepsY; j++) { const oy = -py / 2 + j * sty;
+        const ds = diesForOffset(w.usableR, dw, dh, px, py, ox, oy);
+        if (best === null || ds.length > best.length) { best = ds; bx = ox; by = oy; } } }
+    const rx = bx, ry = by;
+    for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
+      const ox = rx + i * stx / 4, oy = ry + j * sty / 4;
+      const ds = diesForOffset(w.usableR, dw, dh, px, py, ox, oy);
+      if (ds.length > best.length) { best = ds; bx = ox; by = oy; }
+    }
+    w.dies = best; w.offsetX = bx; w.offsetY = by; w.grossDies = best.length;
+    w.utilizationPct = 100 * w.grossDies * dw * dh / w.waferAreaMm2;
+    w.diesPerShotX = fitCount(mode.w, dw, sx); w.diesPerShotY = fitCount(mode.h, dh, sy);
+    w.stitchX = dw > mode.w + 1e-9 ? Math.ceil(dw / mode.w - 1e-9) : 1;
+    w.stitchY = dh > mode.h + 1e-9 ? Math.ceil(dh / mode.h - 1e-9) : 1;
+    w.stitchingNeeded = w.stitchX > 1 || w.stitchY > 1;
+    w.diesPerShot = w.diesPerShotX * w.diesPerShotY;
+    if (best.length) {
+      let minC = Infinity, minR = Infinity;
+      for (const d of best) { minC = Math.min(minC, d.col); minR = Math.min(minR, d.row); }
+      const gx = Math.max(1, w.diesPerShotX), gy = Math.max(1, w.diesPerShotY);
+      const groups = new Map();
+      for (const d of best) {
+        const key = Math.floor((d.col - minC) / gx) + ":" + Math.floor((d.row - minR) / gy);
+        const b = groups.get(key);
+        if (!b) groups.set(key, [d.x, d.y, d.x + dw, d.y + dh]);
+        else { b[0] = Math.min(b[0], d.x); b[1] = Math.min(b[1], d.y); b[2] = Math.max(b[2], d.x + dw); b[3] = Math.max(b[3], d.y + dh); }
+      }
+      w.reticleShots = groups.size * w.stitchX * w.stitchY;
+      for (const b of groups.values()) w.shotRects.push([b[0], b[1], b[2] - b[0], b[3] - b[1]]);
+    }
+    return w;
+  }
+  function waferReport(w) {
+    let s = "Wafer " + fx(w.diameterMm, 0) + " mm, edge exclusion " + fx(w.edgeMm, 2) + " mm -> usable radius " + fx(w.usableR, 3) + " mm (usable area " + fx(Math.PI * w.usableR * w.usableR / 100, 2) + " cm^2)\n";
+    s += "Die " + fx(w.dieW, 3) + " x " + fx(w.dieH, 3) + " mm, scribe " + fx(w.scribeX, 3) + " / " + fx(w.scribeY, 3) + " mm, pitch " + fx(w.dieW + w.scribeX, 3) + " x " + fx(w.dieH + w.scribeY, 3) + " mm\n";
+    s += "Reticle: " + w.mode.name + ", reduction " + w.mode.mag + "\n";
+    s += "Gross dies per wafer (all 4 corners inside usable circle): " + w.grossDies + "\n";
+    s += "Best grid offset: x " + fx(w.offsetX, 3) + " mm, y " + fx(w.offsetY, 3) + " mm\n";
+    s += "Dies per reticle shot: " + w.diesPerShot + " (" + w.diesPerShotX + " across x " + w.diesPerShotY + " down)\n";
+    s += "Reticle shots (exposure fields) per wafer: " + w.reticleShots + "\n";
+    s += w.stitchingNeeded ? "STITCHING NEEDED: die is larger than the " + w.mode.name + " field (" + w.stitchX + " x " + w.stitchY + " exposures per die).\n" : "No stitching needed: each die fits inside one reticle field.\n";
+    if (w.mode.id === "highna" && w.dieH > 16.5 + 1e-9) s += "High-NA note: dies taller than 16.5 mm must be stitched from two or more half-field exposures.\n";
+    s += "Silicon utilization (die area x gross dies / full wafer area): " + fx(w.utilizationPct, 2) + "%";
+    return s;
+  }
+  const dieAreaCm2 = (a, b) => a * b / 100;
+  const poissonYield = (d0, a) => Math.exp(-d0 * a);
+  function murphyYield(d0, a) { const x = d0 * a; if (x <= 0) return 1; return Math.pow((1 - Math.exp(-x)) / x, 2); }
+  function negBinomialYield(d0, a, al) { if (al <= 0) return poissonYield(d0, a); return Math.pow(1 + d0 * a / al, -al); }
+  function yieldReport(gross, dw, dh, d0, al) {
+    const a = dieAreaCm2(dw, dh), yp = poissonYield(d0, a), ym = murphyYield(d0, a), yn = negBinomialYield(d0, a, al);
+    return "Die area A = " + fx(a, 4) + " cm^2, defect density D0 = " + fx(d0, 4) + " /cm^2, cluster parameter alpha = " + fx(al, 3) + "\n"
+      + "Poisson yield  exp(-D0*A) = " + fx(yp * 100, 4) + "%  -> GDPW " + fx(gross * yp, 1) + "\n"
+      + "Murphy yield   ((1-exp(-D0*A))/(D0*A))^2 = " + fx(ym * 100, 4) + "%  -> GDPW " + fx(gross * ym, 1) + "\n"
+      + "Negative binomial (1 + D0*A/alpha)^(-alpha) = " + fx(yn * 100, 4) + "%  -> GDPW " + fx(gross * yn, 1) + "\n"
+      + "Gross dies per wafer: " + gross;
+  }
+
+  // ---- machine digital model
+  const lppIfPowerW = (kw, ce) => kw * 1000 * ce / 100;
+  const machine = { model: "NXE:3800E", na: 0.33, laserKw: 30, dropletKhz: 50, cePct: 5.5, h2Pa: 5, mirrorReflPct: 69, mirrors: 11, scanSpeedMmS: 700, anamorphic: false, pelliclePct: 88, doseMjCm2: 30, overheadS: 8 };
+  const machineLabel = m => m.anamorphic ? "EXE High-NA 0.55, 4x/8x anamorphic" : "NXE Low-NA 0.33, 4x";
+  function sourceReport(m) {
+    const ifW = lppIfPowerW(m.laserKw, m.cePct), dps = m.dropletKhz * 1000;
+    return "LPP 13.5 nm SOURCE (digital model)\nCO2 drive laser: " + fx(m.laserKw, 2) + " kW\nTin droplet rate: " + fx(m.dropletKhz, 1) + " kHz (" + fx(dps, 0) + " droplets/s)\n"
+      + "Conversion efficiency: " + fx(m.cePct, 2) + "%\nIntermediate focus (IF) power = laser_kW x 1000 x CE = " + fx(ifW, 2) + " W\nIF energy per droplet: " + fx(dps > 0 ? ifW / dps * 1000 : 0, 4) + " mJ";
+  }
+  function mirrorReport(m) {
+    return "VACUUM & MIRROR TRAIN (digital model)\nH2 buffer gas pressure: " + fx(m.h2Pa, 2) + " Pa (debris mitigation, real scanners run low-pressure H2)\n"
+      + "Mo/Si multilayer Bragg mirrors: " + m.mirrors + " x " + fx(m.mirrorReflPct, 2) + "% reflectivity\nCumulative mirror transmission R^n = " + fx(mirrorTransmission(m.mirrorReflPct / 100, m.mirrors) * 100, 5) + "%";
+  }
+  function reticleReport(m) {
+    return "RETICLE / MASK & PELLICLE STAGE (digital model)\n6-inch reflective mask: Mo/Si multilayer with TaBN absorber\n"
+      + "Projection: " + machineLabel(m) + "\nWafer scan speed: " + fx(m.scanSpeedMmS, 1) + " mm/s; reticle scan speed = 4 x wafer = " + fx(m.scanSpeedMmS * 4, 1) + " mm/s" + (m.anamorphic ? " (cross-scan 8x on High-NA anamorphic optics)" : "") + "\n"
+      + "Pellicle transmission: " + fx(m.pelliclePct, 2) + "% single pass -> " + fx(pellicleDoublePass(m.pelliclePct / 100) * 100, 3) + "% double pass";
+  }
+  const STAGES = ["Load", "Vacuum Pumpdown", "Alignment", "Step-and-Scan Exposure", "Unload"];
+  function thermalBudget(dose, dia, expS) { const e = dose * 1e-3 * waferAreaCm2(dia); return [e, expS > 0 ? e / expS : 0]; }
+  function exposureReport(m, plan) {
+    const ifW = lppIfPowerW(m.laserKw, m.cePct);
+    const t = throughput(ifW, m.mirrorReflPct / 100, m.mirrors, m.pelliclePct / 100, m.doseMjCm2, plan.diameterMm, m.overheadS, 0);
+    const th = thermalBudget(m.doseMjCm2, plan.diameterMm, t.exp);
+    const per = plan.reticleShots > 0 ? t.exp / plan.reticleShots : 0;
+    return "WAFER STAGE & EXPOSURE (digital model, " + m.model + ")\nIF power " + fx(ifW, 2) + " W x optics " + fx(t.tr * 100, 5) + "% = " + fx(t.pw, 4) + " W at wafer\nDose " + fx(m.doseMjCm2, 2) + " mJ/cm^2 over " + fx(t.area, 2) + " cm^2\n"
+      + "Exposure time per wafer: " + fx(t.exp, 3) + " s\nReticle shots on this wafer map: " + plan.reticleShots + " (" + fx(per, 4) + " s exposure per shot)\n"
+      + "Overhead (load, pumpdown, alignment, unload): " + fx(m.overheadS, 2) + " s\nThroughput: " + fx(t.wph, 2) + " WPH\n"
+      + "Thermal budget: " + fx(th[0], 4) + " J incident EUV per wafer, average " + fx(th[1], 4) + " W during exposure";
+  }
+
+  // ---- export
+  const csvEsc = s => { s = String(s == null ? "" : s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  function sheetRows(l, na, k1, k2, dose, area, abs, w, d0, al) {
+    const r = [], cd = cdNm(k1, l, na), p = photons(l, dose, area, abs), a = dieAreaCm2(w.dieW, w.dieH);
+    const add = (s, k, v, u) => r.push([s, k, v, u]);
+    add("optics", "wavelength", f6(l), "nm"); add("optics", "NA", f6(na), ""); add("optics", "k1", f6(k1), ""); add("optics", "k2", f6(k2), "");
+    add("optics", "CD_k1_lambda_over_NA", f6(cd), "nm"); add("optics", "pitch_2CD", f6(pitchNm(cd)), "nm"); add("optics", "DOF_k2_lambda_over_NA2", f6(dofNm(k2, l, na)), "nm");
+    add("stochastics", "photon_energy", f6(p.eV), "eV"); add("stochastics", "dose", f6(dose), "mJ/cm^2"); add("stochastics", "feature_area", f6(area), "nm^2");
+    add("stochastics", "absorbed_photons", f6(p.absorbed), "photons"); add("stochastics", "shot_noise_rel", f6(p.rel * 100), "%"); add("stochastics", "three_sigma_rel", f6(p.three), "%");
+    add("wafer", "diameter", f6(w.diameterMm), "mm"); add("wafer", "edge_exclusion", f6(w.edgeMm), "mm"); add("wafer", "die_width", f6(w.dieW), "mm"); add("wafer", "die_height", f6(w.dieH), "mm");
+    add("wafer", "scribe_x", f6(w.scribeX), "mm"); add("wafer", "scribe_y", f6(w.scribeY), "mm"); add("wafer", "reticle_mode", w.mode.name, "");
+    add("wafer", "gross_dies_per_wafer", String(w.grossDies), "dies"); add("wafer", "dies_per_reticle_shot", String(w.diesPerShot), "dies"); add("wafer", "reticle_shots_per_wafer", String(w.reticleShots), "shots");
+    add("wafer", "stitching_needed", String(w.stitchingNeeded), ""); add("wafer", "silicon_utilization", f6(w.utilizationPct), "%");
+    add("yield", "defect_density_D0", f6(d0), "1/cm^2"); add("yield", "cluster_alpha", f6(al), "");
+    add("yield", "poisson_yield", f6(poissonYield(d0, a) * 100), "%"); add("yield", "poisson_GDPW", f6(w.grossDies * poissonYield(d0, a)), "dies");
+    add("yield", "murphy_yield", f6(murphyYield(d0, a) * 100), "%"); add("yield", "murphy_GDPW", f6(w.grossDies * murphyYield(d0, a)), "dies");
+    add("yield", "neg_binomial_yield", f6(negBinomialYield(d0, a, al) * 100), "%"); add("yield", "neg_binomial_GDPW", f6(w.grossDies * negBinomialYield(d0, a, al)), "dies");
+    return r;
+  }
+  function processSheetCsv(stamp, ...args) {
+    let s = "section,parameter,value,unit\nmeta,timestamp," + csvEsc(stamp) + ",\n";
+    for (const r of sheetRows(...args)) s += r.map(csvEsc).join(",") + "\n";
+    return s;
+  }
+  function processSheetJson(stamp, ...args) {
+    const w = args[7];
+    const root = { app: "CallVarsAI214 EUV Lithography Hub", note: "Physics/planning calculation. Not control of physical lithography hardware.", timestamp: stamp, sections: {} };
+    for (const r of sheetRows(...args)) {
+      const sec = root.sections[r[0]] || (root.sections[r[0]] = {});
+      const v = {};
+      if (r[2] !== "" && !isNaN(Number(r[2]))) v.value = Number(r[2]); else if (r[2] === "true" || r[2] === "false") v.value = r[2] === "true"; else v.value = r[2];
+      if (r[3]) v.unit = r[3];
+      sec[r[1]] = v;
+    }
+    root.die_lower_left_mm = w.dies.map(d => [Math.round(d.x * 1000) / 1000, Math.round(d.y * 1000) / 1000]);
+    return JSON.stringify(root, null, 2);
+  }
+
+  // ---- arXiv
+  function arxivUrl(kw) {
+    kw = (kw || "").trim();
+    let q = 'all:%22EUV%20lithography%22';
+    if (kw && kw.toLowerCase() !== "euv lithography") {
+      const enc = kw.split(/\s+/).map(encodeURIComponent).join("%20");
+      q = kw.toLowerCase().includes("euv lithography") ? 'all:%22' + enc + '%22' : q + '%20AND%20all:%22' + enc + '%22';
+    }
+    return "https://export.arxiv.org/api/query?search_query=" + q + "&sortBy=submittedDate&sortOrder=descending&max_results=10";
+  }
+  function parseArxiv(xmlText) {
+    const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+    return Array.from(doc.getElementsByTagName("entry")).map(e => {
+      const t = n => { const x = e.getElementsByTagName(n)[0]; return x ? x.textContent.replace(/\s+/g, " ").trim() : ""; };
+      const links = Array.from(e.getElementsByTagName("link"));
+      const pdf = links.find(l => l.getAttribute("title") === "pdf");
+      const id = t("id");
+      return { title: t("title"), summary: t("summary"), date: t("published").slice(0, 10), authors: Array.from(e.getElementsByTagName("author")).map(a => (a.getElementsByTagName("name")[0] || {}).textContent || "").join(", "), absUrl: id, pdfUrl: pdf ? pdf.getAttribute("href") : id.replace("/abs/", "/pdf/") };
+    });
+  }
+
+  // ---- phrases
+  function hubTabForPhrase(heard) {
+    const h = String(heard || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+    if (!h) return null;
+    const euv = /\b(euv|extreme ultraviolet|lithography hub|lithograph hub|euv lithograph|euv lithography)\b/.test(h);
+    const wafer = /\bwafer (die )?map\b/.test(h);
+    const hna = /\bhigh na\b/.test(h);
+    const machineP = /\beuv (machine|scanner|console)\b/.test(h);
+    if (!(euv || wafer || hna || machineP)) return null;
+    const openish = /\b(open|show|show me|go to|launch|start|bring up|pull up|give me|load|display|i need|i want|where is)\b/.test(h);
+    if (!openish && h.split(" ").length > 5) return null;
+    if (machineP) return "machine";
+    if (wafer) return "wafer";
+    if (/\b(research|papers?|arxiv|patents?)\b/.test(h)) return "research";
+    if (/\b(export|process sheet)\b/.test(h)) return "export";
+    return "optics";
+  }
+
+  // ---- UI
+  const st = { lambdaNm: 13.5, na: 0.33, k1: 0.3, k2: 1, preset: PRESETS[1][1], dose: 30, featureArea: 400, absorption: 0.5,
+               waferD: 300, edge: 3, dieW: 10, dieH: 10, scribe: 0.1, mode: "lowna", d0: 0.1, alpha: 2, plan: null };
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const inp = (id, v, label) => "<label class='v4lab' style='color:#FDE047'>" + label + "</label><input class='v4in' id='" + id + "' inputmode='decimal' value='" + esc(v) + "'>";
+  const txt = (id, ph, label) => "<label class='v4lab' style='color:#FDE047'>" + label + "</label><input class='v4in' id='" + id + "' placeholder='" + esc(ph) + "' autocapitalize='off'>";
+  const bt = (id, label, color) => "<button class='v4btn' id='" + id + "' style='background:" + (color || "#15803D") + ";font-size:18px'>" + label + "</button>";
+  const outp = id => "<div class='v4out' id='" + id + "' style='font:16px ui-monospace,Menlo,monospace;color:#fff;border-color:#22D3EE'></div>";
+  const cardS = "<div class='v4card'>";
+  let root = null;
+  const q = id => root ? root.querySelector("#" + id) : null;
+  const num = (id, def) => { const e = q(id); const v = e ? parseFloat(e.value) : NaN; return isFinite(v) ? v : def; };
+  const show = (id, s) => { const e = q(id); if (e) { e.textContent = s; e.style.display = "block"; } };
+
+  function drawWafer(cv, w) {
+    if (!cv || !w) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth || 340, Hh = cv.clientHeight || 340;
+    cv.width = W * dpr; cv.height = Hh * dpr;
+    const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.fillStyle = "#000"; c.fillRect(0, 0, W, Hh);
+    const R = w.diameterMm / 2, pad = 8, scale = (Math.min(W, Hh) - 2 * pad) / (2 * R), cx = W / 2, cy = Hh / 2;
+    c.fillStyle = "#111827"; c.beginPath(); c.arc(cx, cy, R * scale, 0, 2 * Math.PI); c.fill();
+    c.fillStyle = "#1D4ED8";
+    for (const d of w.dies) {
+      const l = cx + d.x * scale, t = cy - (d.y + w.dieH) * scale, rw = w.dieW * scale, rh = w.dieH * scale;
+      const ins = rw > 4 ? 0.6 : 0;
+      c.fillRect(l + ins, t + ins, rw - 2 * ins, rh - 2 * ins);
+    }
+    c.strokeStyle = "#FDE047"; c.lineWidth = Math.max(1.5, scale * 0.25);
+    for (const s of w.shotRects) c.strokeRect(cx + s[0] * scale, cy - (s[1] + s[3]) * scale, s[2] * scale, s[3] * scale);
+    c.strokeStyle = "#22D3EE"; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, w.usableR * scale, 0, 2 * Math.PI); c.stroke();
+    c.strokeStyle = "#fff"; c.lineWidth = 4; c.beginPath(); c.arc(cx, cy, R * scale, 0, 2 * Math.PI); c.stroke();
+    c.fillStyle = "#fff"; c.beginPath(); c.arc(cx, cy + R * scale, Math.max(4, scale * 1.5), 0, 2 * Math.PI); c.fill();
+  }
+
+  function open(tab) {
+    const b = V424.hub("\uD83D\uDD2C EUV Lithography Hub", "");
+    root = b.body || b;
+    root.innerHTML = "<div style='color:#A5F3FC;font-weight:bold;font-size:16px;padding:6px 2px'>Real EUV lithography physics, wafer/reticle planning, and live research engineering suite. Calculations use exact published formulas. This does not control any physical laser, scanner or cleanroom hardware.</div>"
+      + "<div id='euvTabs' style='display:flex;gap:6px;overflow-x:auto;padding:4px 0'></div><div id='euvBody'></div>";
+    const tabs = [["optics", "\uD83D\uDD2D Optics, Dose & Throughput"], ["wafer", "\uD83E\uDD5E Wafer & Reticle Die Map"], ["research", "\uD83D\uDCDA Research, Patents & Silicon"], ["export", "\uD83D\uDCC4 Process Sheet Export"], ["machine", "\u2699\uFE0F EUV Machine Console"]];
+    tabs.forEach(([id, label]) => { const x = document.createElement("button"); x.className = "v4btn"; x.id = "euvTab_" + id; x.textContent = label; x.style.whiteSpace = "nowrap"; x.style.background = "#155E75"; x.onclick = () => render(id); q("euvTabs").appendChild(x); });
+    render(tab || "optics");
+    return b;
+  }
+
+  function render(tab) {
+    stopLot();
+    root.querySelectorAll("#euvTabs button").forEach(x => x.style.background = x.id === "euvTab_" + tab ? "#0E7490" : "#155E75");
+    const body = q("euvBody");
+    if (tab === "wafer") renderWafer(body);
+    else if (tab === "research") renderResearch(body);
+    else if (tab === "export") renderExport(body);
+    else if (tab === "machine") renderMachine(body);
+    else renderOptics(body);
+  }
+
+  function renderOptics(body) {
+    body.innerHTML = cardS + "<b>Presets</b><div id='euvPresets'></div><div id='euvSel' style='color:#86EFAC;font-weight:bold;margin-top:6px'></div>"
+      + "<div style='display:flex;gap:8px'><div style='flex:1'>" + inp("euvLam", st.lambdaNm, "Wavelength (nm)") + "</div><div style='flex:1'>" + inp("euvNa", st.na, "NA") + "</div></div>"
+      + "<div style='display:flex;gap:8px'><div style='flex:1'>" + inp("euvK1", st.k1, "k1 (process factor)") + "</div><div style='flex:1'>" + inp("euvK2", st.k2, "k2 (DOF factor)") + "</div></div>"
+      + bt("euvCalc", "\uD83E\uDDEE Calculate Resolution, Pitch & DOF") + outp("euvOptOut") + "</div>"
+      + cardS + "<b>13.5 nm Photon Shot-Noise & Stochastics</b>"
+      + "<div style='display:flex;gap:8px'><div style='flex:1'>" + inp("euvDose", st.dose, "Resist dose (mJ/cm^2)") + "</div><div style='flex:1'>" + inp("euvArea", st.featureArea, "Feature area (nm^2)") + "</div></div>"
+      + inp("euvAbs", st.absorption * 100, "Resist absorption (%)") + bt("euvPhot", "\u269B\uFE0F Calculate Photon Statistics") + outp("euvPhotOut") + "</div>"
+      + cardS + "<b>Source Power, Pellicle & WPH Throughput</b>"
+      + "<div style='display:flex;gap:8px'><div style='flex:1'>" + inp("euvPw", 250, "Source IF power (W)") + "</div><div style='flex:1'>" + inp("euvMr", 69, "Mirror reflectivity (%)") + "</div></div>"
+      + "<div style='display:flex;gap:8px'><div style='flex:1'>" + inp("euvMn", 10, "Number of mirrors") + "</div><div style='flex:1'>" + inp("euvPt", 90, "Pellicle single-pass (%)") + "</div></div>"
+      + "<div style='display:flex;gap:8px'><div style='flex:1'>" + inp("euvTd", st.dose, "Wafer dose (mJ/cm^2)") + "</div><div style='flex:1'>" + inp("euvWd", 300, "Wafer diameter (mm)") + "</div></div>"
+      + "<div style='display:flex;gap:8px'><div style='flex:1'>" + inp("euvOh", 10, "Overhead per wafer (s)") + "</div><div style='flex:1'>" + inp("euvCo", 0, "Cost per hour (optional)") + "</div></div>"
+      + bt("euvThr", "\u23F1\uFE0F Estimate Exposure Time & WPH") + outp("euvThrOut") + "</div>";
+    PRESETS.forEach(p => { const x = document.createElement("button"); x.className = "v4btn blue"; x.style.display = "block"; x.style.width = "100%"; x.textContent = p[1]; x.onclick = () => { st.lambdaNm = p[2]; st.na = p[3]; st.preset = p[1]; render("optics"); }; q("euvPresets").appendChild(x); });
+    q("euvSel").textContent = "Selected: " + st.preset;
+    const calc = () => { st.lambdaNm = num("euvLam", st.lambdaNm); st.na = num("euvNa", st.na); st.k1 = num("euvK1", st.k1); st.k2 = num("euvK2", st.k2);
+      show("euvOptOut", st.na <= 0 || st.lambdaNm <= 0 ? "Wavelength and NA must be greater than zero." : opticsReport(st.preset, st.lambdaNm, st.na, st.k1, st.k2)); };
+    q("euvCalc").onclick = calc; calc();
+    const ph = () => { st.dose = num("euvDose", st.dose); st.featureArea = num("euvArea", st.featureArea); st.absorption = num("euvAbs", st.absorption * 100) / 100; show("euvPhotOut", photonReport(st.lambdaNm, st.dose, st.featureArea, st.absorption)); };
+    q("euvPhot").onclick = ph; ph();
+    const th = () => show("euvThrOut", throughputReport(num("euvPw", 250), num("euvMr", 69) / 100, Math.round(num("euvMn", 10)), num("euvPt", 90) / 100, num("euvTd", st.dose), num("euvWd", 300), num("euvOh", 10), num("euvCo", 0)));
+    q("euvThr").onclick = th; th();
+  }
+
+  function ensurePlan() { if (!st.plan) st.plan = planWafer(st.waferD, st.edge, st.dieW, st.dieH, st.scribe, st.scribe, MODES[st.mode]); return st.plan; }
+
+  function renderWafer(body) {
+    body.innerHTML = cardS + "<b>300 mm Wafer & Reticle Die-Map Planner</b>"
+      + "<div style='display:flex;gap:8px'><div style='flex:1'>" + inp("wD", st.waferD, "Wafer diameter (mm)") + "</div><div style='flex:1'>" + inp("wE", st.edge, "Edge exclusion (mm)") + "</div></div>"
+      + bt("w300", "300 mm", "#1E3A8A") + bt("w200", "200 mm", "#1E3A8A")
+      + "<div style='display:flex;gap:8px'><div style='flex:1'>" + inp("wDw", st.dieW, "Die width (mm)") + "</div><div style='flex:1'>" + inp("wDh", st.dieH, "Die height (mm)") + "</div></div>"
+      + inp("wS", st.scribe, "Scribe lane (mm)")
+      + "<div style='color:#86EFAC;font-weight:bold;margin-top:8px'>Reticle mode: " + MODES[st.mode].name + "</div>"
+      + "<button class='v4btn' id='wLow' style='display:block;width:100%;background:" + (st.mode === "lowna" ? "#0E7490" : "#1E3A8A") + "'>" + MODES.lowna.name + "</button>"
+      + "<button class='v4btn' id='wHigh' style='display:block;width:100%;background:" + (st.mode === "highna" ? "#0E7490" : "#1E3A8A") + "'>" + MODES.highna.name + "</button>"
+      + bt("wPlan", "\uD83E\uDDEE Plan Wafer & Draw Die Map") + outp("wOut")
+      + "<canvas id='wCanvas' style='width:100%;height:340px;background:#000;margin-top:8px;border:1px solid #334155'></canvas>"
+      + "<div style='color:#E5E7EB;font-size:15px;margin-top:6px'>Map: white = wafer edge, cyan = usable circle (edge exclusion), blue = dies, yellow = reticle shot boundaries.</div></div>"
+      + cardS + "<b>Yield Models & Good Dies Per Wafer</b>"
+      + "<div style='display:flex;gap:8px'><div style='flex:1'>" + inp("yD0", st.d0, "Defect density D0 (defects/cm^2)") + "</div><div style='flex:1'>" + inp("yA", st.alpha, "Cluster parameter alpha") + "</div></div>"
+      + bt("yCalc", "\uD83D\uDCCA Calculate Yield & GDPW") + outp("yOut") + "</div>";
+    q("w300").onclick = () => q("wD").value = "300"; q("w200").onclick = () => q("wD").value = "200";
+    q("wLow").onclick = () => { st.mode = "lowna"; render("wafer"); }; q("wHigh").onclick = () => { st.mode = "highna"; render("wafer"); };
+    const plan = () => {
+      st.waferD = num("wD", st.waferD); st.edge = num("wE", st.edge); st.dieW = num("wDw", st.dieW); st.dieH = num("wDh", st.dieH); st.scribe = num("wS", st.scribe);
+      show("wOut", "Planning wafer...");
+      setTimeout(() => { st.plan = planWafer(st.waferD, st.edge, st.dieW, st.dieH, st.scribe, st.scribe, MODES[st.mode]); show("wOut", waferReport(st.plan)); drawWafer(q("wCanvas"), st.plan);
+        show("yOut", yieldReport(st.plan.grossDies, st.dieW, st.dieH, st.d0, st.alpha)); }, 20);
+    };
+    q("wPlan").onclick = plan;
+    q("yCalc").onclick = () => { st.d0 = num("yD0", st.d0); st.alpha = num("yA", st.alpha); const p = ensurePlan(); show("yOut", yieldReport(p.grossDies, st.dieW, st.dieH, st.d0, st.alpha)); };
+    plan();
+  }
+
+  function renderResearch(body) {
+    body.innerHTML = cardS + "<b>Live arXiv EUV Paper Search</b>" + txt("rQ", "Keywords, e.g. High-NA EUV", "Search keywords (combined with \"EUV lithography\")")
+      + "<div id='rChips'></div>" + bt("rGo", "\uD83D\uDD0E Search arXiv") + outp("rStatus") + "<div id='rList'></div></div>"
+      + cardS + "<b>Research & Open-Source Silicon Links</b><div id='rLinks'></div></div>";
+    const search = async () => {
+      const kw = q("rQ").value.trim();
+      show("rStatus", "Searching arXiv live for " + (kw || "EUV lithography") + "...");
+      q("rList").innerHTML = "";
+      const url = arxivUrl(kw);
+      try {
+        let xml = null;
+        try { const r = await fetch(url); if (!r.ok) throw new Error("HTTP " + r.status); xml = await r.text(); }
+        catch (direct) {
+          // Safari cross-site limit: use the user's saved CallVars server proxy when there is one.
+          const base = String(V424.keyGet("callvars_backend_url") || "").replace(/\/+$/, "");
+          const tok = V424.keyGet("callvars_backend_token");
+          if (base && tok) {
+            try { const pr = await fetch(base + "/api/proxy", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ url, method: "GET" }) }); if (pr.ok) xml = await pr.text(); } catch (e) {}
+          }
+          if (!xml) throw direct;
+        }
+        const ps = parseArxiv(xml);
+        show("rStatus", ps.length ? ps.length + " live arXiv results (newest first)." : "No arXiv papers found for that search.");
+        ps.forEach(p => {
+          const d = document.createElement("div"); d.className = "v4card";
+          d.innerHTML = "<a href='" + esc(p.absUrl) + "' target='_blank' rel='noopener' style='color:#67E8F9;font-weight:bold;font-size:18px'>" + esc(p.title) + "</a>"
+            + "<div style='color:#FDE047;font-size:15px'>" + esc(p.authors) + "<br>" + esc(p.date) + "</div><div style='font-size:15px'>" + esc(p.summary.length > 600 ? p.summary.slice(0, 600) + "..." : p.summary) + "</div>"
+            + "<a class='v4btn link' target='_blank' rel='noopener' href='" + esc(p.absUrl) + "'>Abstract</a><a class='v4btn' style='background:#7C3AED' target='_blank' rel='noopener' href='" + esc(p.pdfUrl) + "'>PDF</a>";
+          q("rList").appendChild(d);
+        });
+      } catch (e) {
+        show("rStatus", "Live arXiv search could not be loaded inside this browser (" + e.message + "). Safari blocks cross-site reads from arXiv, and no CallVars server proxy is saved. Tap below to open the same live arXiv search, or use the Android app for inline results.");
+        const a = document.createElement("a"); a.className = "v4btn link"; a.target = "_blank"; a.rel = "noopener"; a.href = url; a.textContent = "Open this live arXiv search";
+        q("rList").appendChild(a);
+      }
+    };
+    ["High-NA EUV", "EUV stochastic resist", "EUV pellicle", "OPC photomask", "13.5nm LPP source"].forEach(c => { const x = document.createElement("button"); x.className = "v4btn blue"; x.style.display = "block"; x.style.width = "100%"; x.textContent = c; x.onclick = () => { q("rQ").value = c; search(); }; q("rChips").appendChild(x); });
+    q("rGo").onclick = search;
+    [["\uD83D\uDCDC Google Patents: EUV lithography", "https://patents.google.com/?q=(EUV+lithography)"], ["KLayout (GDSII/OASIS viewer)", "https://www.klayout.de/"], ["OpenLane (RTL-to-GDSII flow)", "https://github.com/The-OpenROAD-Project/OpenLane"],
+     ["SkyWater 130 nm PDK", "https://github.com/google/skywater-pdk"], ["IHP SG13G2 OpenPDK", "https://github.com/IHP-GmbH/IHP-Open-PDK"], ["Magic VLSI", "http://opencircuitdesign.com/magic/"]].forEach(([l, u]) => {
+      const a = document.createElement("a"); a.className = "v4btn link"; a.style.display = "block"; a.target = "_blank"; a.rel = "noopener"; a.href = u; a.textContent = l; q("rLinks").appendChild(a); });
+  }
+
+  function stamp() { const d = new Date(), p = n => String(n).padStart(2, "0"); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()); }
+  function sheets() {
+    const p = ensurePlan(), s = stamp();
+    const args = [st.lambdaNm, st.na, st.k1, st.k2, st.dose, st.featureArea, st.absorption, p, st.d0, st.alpha];
+    return { s, csv: processSheetCsv(s, ...args), json: processSheetJson(s, ...args) };
+  }
+  function renderExport(body) {
+    const p = ensurePlan();
+    body.innerHTML = cardS + "<b>Process Sheet Export (Workspace)</b><div style='color:#E5E7EB;font-size:16px'>Exports the current optics, stochastic, wafer die-map and yield calculation as .json and .csv into Workspace, ready for Pro Suite Docs/Excel or chat.</div>"
+      + outp("xSum") + bt("xGo", "\uD83D\uDCBE Export Process Sheet (.json + .csv)") + outp("xOut") + "</div>";
+    show("xSum", opticsReport(st.preset, st.lambdaNm, st.na, st.k1, st.k2) + "\n\n" + waferReport(p) + "\n\n" + yieldReport(p.grossDies, st.dieW, st.dieH, st.d0, st.alpha));
+    q("xGo").onclick = async () => {
+      try {
+        const r = sheets();
+        const cn = "euv-process-sheet-" + r.s + ".csv", jn = "euv-process-sheet-" + r.s + ".json";
+        await V424.wsSave(cn, new Blob([r.csv], { type: "text/csv" }), "doc");
+        await V424.wsSave(jn, new Blob([r.json], { type: "application/json" }), "doc");
+        show("xOut", "Saved to Workspace:\n" + cn + "\n" + jn);
+      } catch (e) { show("xOut", "Export failed: " + e.message); }
+    };
+  }
+
+  // ---- machine
+  let lot = { stage: -1, shots: 0, wafers: 0, running: false, timer: null };
+  function stopLot() { lot.running = false; if (lot.timer) { clearTimeout(lot.timer); lot.timer = null; } }
+  let mPlan = null, mKey = "";
+  function machinePlan() {
+    const mode = machine.anamorphic ? MODES.highna : MODES.lowna;
+    const key = mode.id + [st.waferD, st.edge, st.dieW, st.dieH, st.scribe].join(",");
+    if (!mPlan || key !== mKey) { mPlan = planWafer(st.waferD, st.edge, st.dieW, st.dieH, st.scribe, st.scribe, mode); mKey = key; }
+    return mPlan;
+  }
+  function showStage(extra) {
+    const e = q("mStage"); if (!e) return;
+    let s = "Sequence: " + STAGES.map((x, i) => i === lot.stage ? "[ " + x.toUpperCase() + " ]" : x).join("  ->  ");
+    s += "\nWafers completed in this lot: " + lot.wafers;
+    if (lot.stage === 3) s += "\nExposure shots done: " + lot.shots + " / " + machinePlan().reticleShots;
+    if (extra) s += "\n" + extra;
+    e.textContent = s; e.style.display = "block";
+  }
+  function stepLot() {
+    let done = false;
+    if (lot.stage < 0) lot.stage = 0;
+    else if (lot.stage === 3) { lot.shots++; if (lot.shots >= machinePlan().reticleShots) lot.stage = 4; }
+    else if (lot.stage === 4) { lot.wafers++; done = true; lot.stage = 0; lot.shots = 0; }
+    else lot.stage++;
+    showStage(done ? "Wafer unloaded." : null);
+    show("mLot", exposureReport(machine, machinePlan()));
+    return done;
+  }
+  function tick() {
+    if (!lot.running) return;
+    const done = stepLot();
+    if (done && lot.wafers >= 25) { lot.running = false; showStage("Lot finished (25 wafers)."); return; }
+    lot.timer = setTimeout(tick, lot.stage === 3 ? 250 : 900);
+  }
+  function renderMachine(body) {
+    body.innerHTML = "<div style='color:#FCA5A5;font-weight:bold;font-size:16px;padding:6px 2px'>\u2699\uFE0F EUV Machine Console (Physics Digital Model): physics-based software digital model of an EUV scanner (not physical cleanroom hardware). Subsystem values are computed from the exact physics engine; nothing here drives a real machine unless you connect your own telemetry endpoint below.</div>"
+      + cardS + "<b>Scanner Model</b><div id='mSel' style='color:#86EFAC;font-weight:bold'></div><div id='mModels' style='display:flex;flex-wrap:wrap;gap:4px'></div></div>"
+      + cardS + "<b>1. LPP 13.5 nm Source</b><div style='display:flex;gap:8px'><div style='flex:1'>" + inp("mLk", machine.laserKw, "CO2 drive laser (kW)") + "</div><div style='flex:1'>" + inp("mDk", machine.dropletKhz, "Sn droplet rate (kHz)") + "</div></div>"
+      + inp("mCe", machine.cePct, "Conversion efficiency (%)") + bt("mSrc", "Update Source") + outp("mSrcOut") + "</div>"
+      + cardS + "<b>2. Vacuum & Mirror Train</b><div style='display:flex;gap:8px'><div style='flex:1'>" + inp("mH2", machine.h2Pa, "H2 buffer gas (Pa)") + "</div><div style='flex:1'>" + inp("mRf", machine.mirrorReflPct, "Mirror reflectivity (%)") + "</div></div>"
+      + inp("mNm", machine.mirrors, "Number of Mo/Si Bragg mirrors (10-11)") + bt("mMir", "Update Mirror Train") + outp("mMirOut") + "</div>"
+      + cardS + "<b>3. Reticle / Mask & Pellicle Stage</b><div style='display:flex;gap:8px'><div style='flex:1'>" + inp("mSs", machine.scanSpeedMmS, "Wafer scan speed (mm/s)") + "</div><div style='flex:1'>" + inp("mPe", machine.pelliclePct, "Pellicle transmission (%)") + "</div></div>"
+      + bt("mRet", "Update Reticle Stage") + outp("mRetOut") + "</div>"
+      + cardS + "<b>4. Wafer Stage & Exposure Sequence (simulated lot run)</b><div style='display:flex;gap:8px'><div style='flex:1'>" + inp("mDose", machine.doseMjCm2, "Dose (mJ/cm^2)") + "</div><div style='flex:1'>" + inp("mOv", machine.overheadS, "Overhead per wafer (s)") + "</div></div>"
+      + bt("mStart", "\u25B6 Start Lot") + bt("mPause", "\u23F8 Pause", "#B45309") + bt("mReset", "\u23F9 Reset", "#B91C1C") + "<br>" + bt("mStep", "\u23ED Next Stage / Step", "#1E3A8A")
+      + outp("mStage") + outp("mLot") + "<canvas id='mCanvas' style='width:100%;height:320px;background:#000;margin-top:8px;border:1px solid #334155'></canvas></div>"
+      + cardS + "<b>5. Real Telemetry Bridge (optional)</b><div style='color:#E5E7EB;font-size:16px'>If you ever link real lab hardware through an HTTP/JSON or OPC-UA gateway endpoint, enter its URL to read live telemetry. Read-only.</div>"
+      + txt("mUrl", "https://lab-gateway.example/telemetry", "Telemetry endpoint URL") + bt("mTel", "\uD83D\uDCE1 Read Telemetry", "#1E3A8A") + outp("mTelOut") + "</div>";
+    q("mSel").textContent = "Selected: " + machine.model + " (" + machineLabel(machine) + ")";
+    ["NXE:3600D", "NXE:3800E", "EXE:5000", "EXE:5200"].forEach(m => { const x = document.createElement("button"); x.className = "v4btn"; x.textContent = m; x.style.background = machine.model === m ? "#0E7490" : "#1E3A8A";
+      x.onclick = () => { machine.model = m; machine.anamorphic = m.startsWith("EXE"); machine.na = machine.anamorphic ? 0.55 : 0.33; render("machine"); }; q("mModels").appendChild(x); });
+    const src = () => { machine.laserKw = num("mLk", machine.laserKw); machine.dropletKhz = num("mDk", machine.dropletKhz); machine.cePct = num("mCe", machine.cePct); show("mSrcOut", sourceReport(machine)); };
+    q("mSrc").onclick = src; show("mSrcOut", sourceReport(machine));
+    q("mMir").onclick = () => { machine.h2Pa = num("mH2", machine.h2Pa); machine.mirrorReflPct = num("mRf", machine.mirrorReflPct); machine.mirrors = Math.round(num("mNm", machine.mirrors)); show("mMirOut", mirrorReport(machine)); };
+    show("mMirOut", mirrorReport(machine));
+    q("mRet").onclick = () => { machine.scanSpeedMmS = num("mSs", machine.scanSpeedMmS); machine.pelliclePct = num("mPe", machine.pelliclePct); show("mRetOut", reticleReport(machine)); };
+    show("mRetOut", reticleReport(machine));
+    const readLot = () => { machine.doseMjCm2 = num("mDose", machine.doseMjCm2); machine.overheadS = num("mOv", machine.overheadS); };
+    q("mStart").onclick = () => { readLot(); if (lot.stage < 0 || lot.stage >= STAGES.length - 1) { lot.stage = 0; lot.shots = 0; } lot.running = true; showStage("Lot running (simulated)."); lot.timer = setTimeout(tick, 900); };
+    q("mPause").onclick = () => { stopLot(); showStage("Paused."); };
+    q("mReset").onclick = () => { stopLot(); lot.stage = -1; lot.shots = 0; lot.wafers = 0; showStage("Reset."); };
+    q("mStep").onclick = () => { readLot(); stepLot(); };
+    showStage(lot.stage < 0 ? "Idle. Tap Start Lot to run the simulated sequence." : null);
+    show("mLot", "Preparing wafer map...");
+    setTimeout(() => { const p = machinePlan(); show("mLot", exposureReport(machine, p)); drawWafer(q("mCanvas"), p); }, 20);
+    q("mTel").onclick = async () => {
+      const u = q("mUrl").value.trim();
+      if (!/^https?:/.test(u)) { show("mTelOut", "Enter an http:// or https:// telemetry URL."); return; }
+      show("mTelOut", "Reading " + u + " ...");
+      try { const r = await fetch(u); const t = await r.text(); show("mTelOut", "HTTP " + r.status + "\n" + t); }
+      catch (e) { show("mTelOut", "Telemetry read failed: " + e.message + " (the endpoint must allow browser cross-site reads)."); }
+    };
+  }
+
+  // ---- More menu
+  const moreBtn = document.getElementById("bMore");
+  if (moreBtn) {
+    const origMore = moreBtn.onclick;
+    moreBtn.onclick = function () {
+      if (origMore) origMore.apply(this, arguments);
+      const body = document.getElementById("pgBody");
+      if (!body || body.querySelector("#cv433euv")) return;
+      const x = document.createElement("button"); x.className = "big v4menu"; x.id = "cv433euv"; x.innerHTML = "&#128300; EUV Lithography Hub"; x.onclick = () => open("optics");
+      const anchor = Array.from(body.querySelectorAll(".v4menu")).find(n => /Terminal, Kernel/.test(n.textContent));
+      if (anchor) anchor.after(x); else body.insertBefore(x, body.firstChild);
+    };
+  }
+
+  // ---- chat / voice
+  function intercept(text) {
+    const tab = hubTabForPhrase(text);
+    if (!tab) return null;
+    open(tab);
+    return "Opened the EUV Lithography Hub" + (tab === "machine" ? " on the EUV Machine Console (physics digital model)." : tab === "wafer" ? " on the Wafer & Reticle Die Map." : ".");
+  }
+  if (typeof userSaid === "function") {
+    const prev = userSaid;
+    userSaid = async function (text) {
+      try { const r = intercept(text); if (r != null) { logEntry({ who: "You", kind: "text", text }); if (typeof say === "function") say(r); return; } } catch (e) { console.warn(e); }
+      return prev(text);
+    };
+  }
+  if (typeof persona === "function") {
+    const _p = persona;
+    persona = function () { return _p() + " (5) Your EUV Lithography Hub (More > EUV Lithography Hub): open it right away for 'open euv', 'euv lithography', 'euv hub', 'wafer map', 'high-na', 'euv machine'. It has real EUV physics calculators (Rayleigh CD/DOF, photon shot noise, WPH), a 300 mm wafer & reticle die-map planner with yield models, live arXiv EUV research, process sheet export, and an EUV Machine Console that is a physics digital model (not hardware control)."; };
+  }
+
+  window.CV433 = { open, render, intercept, hubTabForPhrase, cdNm, pitchNm, dofNm, dofFor: dofNm, opticsReport, photonEnergyJ, photonEnergyEv, photons, photonReport, throughput, throughputReport,
+    planWafer, waferReport, poissonYield, murphyYield, negBinomialYield, yieldReport, lppIfPowerW, mirrorTransmission, pellicleDoublePass, sourceReport, mirrorReport, exposureReport, machine,
+    processSheetCsv, processSheetJson, sheets, arxivUrl, parseArxiv, MODES, PRESETS, st, stepLot, lotState: () => lot };
+})();
+</script>
+
 </body>
 </html>

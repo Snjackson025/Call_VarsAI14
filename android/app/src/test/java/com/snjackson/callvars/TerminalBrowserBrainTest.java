@@ -9,7 +9,7 @@ import java.util.List;
 
 import static org.junit.Assert.*;
 
-/** v4.9.32: Terminal engine, fast-path intents, brain rules, tap-through planning, daily reports, lead enrichment. */
+/** v4.9.33: Terminal engine, fast-path intents, brain rules, tap-through planning, daily reports, lead enrichment. */
 public class TerminalBrowserBrainTest {
 
     static File src(String name) {
@@ -126,7 +126,7 @@ public class TerminalBrowserBrainTest {
         assertTrue(h.contains("DO IT YOURSELF RULE"));
         assertTrue(h.contains("Terminal, Kernel &amp; Server"));
         assertTrue(h.contains("Open &amp; Tap-Through Browser"));
-        assertTrue(h.contains("4.9.32"));
+        assertTrue(h.contains("4.9.33"));
     }
 
     @Test public void passiveFillerStripped() {
