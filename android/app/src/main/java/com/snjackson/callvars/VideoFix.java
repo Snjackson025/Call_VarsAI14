@@ -61,7 +61,7 @@ final class VideoFix {
     /** Builds the Replicate input for a video model, sending only fields that model accepts. */
     static JSONObject replicateVideoInput(String model, String prompt, String firstFrameUrl) throws Exception {
         String m = model == null ? "" : model.toLowerCase(Locale.ROOT);
-        JSONObject in = new JSONObject().put("prompt", clamp(prompt, m.contains("runway") ? RUNWAY_PROMPT_MAX : 2000));
+        JSONObject in = new JSONObject().put("prompt", (prompt == null ? "" : prompt.trim()) /* v4.9.30: no local prompt cap */);
         boolean frame = firstFrameUrl != null && (firstFrameUrl.startsWith("http") || firstFrameUrl.startsWith("data:image/"));
         if (m.contains("minimax") || m.contains("hailuo")) {
             in.put("prompt_optimizer", true);

@@ -408,6 +408,16 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         ai.offline = features.offline;   // 4.3 Offline mode
         ai.tools = tools;
         ai.brain = brain;
+        // v4.9.30: persistent memory (pictures seen, learned corrections, saved skills, earlier turns) on every turn.
+        tools.describer = f -> {
+            String d = AiClient.dataUrlOf(f);
+            if (d == null || !ai.configured()) return "";
+            return ai.vision("Describe this picture in one or two short sentences for a memory index: the people (appearance, clothing colors, no identity guesses), "
+                    + "objects, setting, and any readable text.", d, "Describe it.", "low");
+        };
+        tools.imageEditor = (src, prompt) -> ai.editImage(src, prompt);
+        ai.memorySource = this::memoryNote;
+        restoreRecentConversation();
         ai.notice = name -> status(toolStatus(name));
         OrchestratorGuard.LiveOrchestratorState.get().addListener(orchListener);
         loadSettings();
@@ -1516,6 +1526,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             File saved = new File(new File(tools.workspace(), "media"), fname);
             logEntry(new Entry("You", "image", extra, saved.getAbsolutePath()));
             ai.attachImage("data:image/jpeg;base64," + android.util.Base64.encodeToString(jpg, android.util.Base64.NO_WRAP));
+            tools.indexImage(saved, null);   // v4.9.30: remember which picture this is
             if (fromGlasses) Glasses.noteMedia(this, Uri.fromFile(saved).toString(), false);
             what = "I'm sharing a photo with you (saved as media/" + fname + ").";
         } else if (code == ADD_VIDEO) {
@@ -1532,10 +1543,10 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                 frames++;
             }
             mr.release();
-            byte[] bytes = readUri(uri, 24 * 1024 * 1024);
+            File savedVideo = copyUriToMedia(uri, fname);   // v4.9.30: any size, streamed to disk
             String heard = "";
-            if (bytes != null) {
-                saveMedia(fname, bytes);
+            if (savedVideo != null) {
+                byte[] bytes = savedVideo.length() <= 24 * 1024 * 1024 ? java.nio.file.Files.readAllBytes(savedVideo.toPath()) : null;
                 if (fromGlasses) Glasses.noteMedia(this, Uri.fromFile(new File(new File(tools.workspace(), "media"), fname)).toString(), true);
                 if (ai.configured()) {
                     status("Listening to the video...");
@@ -1547,27 +1558,57 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                     + (heard.isEmpty() ? "" : ", with its audio transcribed") + ").";
         } else if (code == ADD_AUDIO) {
             String fname = displayName(uri, "audio.m4a");
-            byte[] bytes = readUri(uri, 24 * 1024 * 1024);
-            if (bytes == null) throw new Exception("that audio is over 24 MB");
-            saveMedia(fname, bytes);
+            File savedAudio = copyUriToMedia(uri, fname);   // v4.9.30: any size is accepted and saved
+            if (savedAudio == null) throw new Exception("couldn't open that audio");
+            byte[] bytes = savedAudio.length() <= 24 * 1024 * 1024 ? java.nio.file.Files.readAllBytes(savedAudio.toPath()) : null;
             if (!ai.configured()) throw new Exception("add an AI key in Settings so she can listen to audio");
             status("Listening to it...");
             String mime = getContentResolver().getType(uri);
-            String heard = ai.transcribeFile(bytes, fname, mime == null ? "audio/mpeg" : mime);
+            String heard = bytes != null ? ai.transcribeFile(bytes, fname, mime == null ? "audio/mpeg" : mime)
+                    : "(This recording is " + WorkspaceReader.human(savedAudio.length()) + ", too long to transcribe in one go, but it is saved and playable.)";
             ai.attachText("Transcript of the audio file " + fname + ": " + heard);
             what = "I'm sharing an audio recording, " + fname + ".";
         } else {
             String fname = displayName(uri, "file.txt");
-            byte[] bytes = readUri(uri, 2 * 1024 * 1024);
-            if (bytes == null) throw new Exception("that file is over 2 MB");
             File dest = new File(tools.workspace(), fname);
-            try (FileOutputStream o = new FileOutputStream(dest)) { o.write(bytes); }
-            String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
-            if (text.length() > 30000) text = text.substring(0, 30000) + "\n[truncated]";
-            ai.attachText("File " + fname + " (saved in your workspace):\n" + text);
+            try (InputStream in = getContentResolver().openInputStream(uri); FileOutputStream o = new FileOutputStream(dest)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);   // v4.9.30: any size
+            }
+            WorkspaceReader.Type ft = WorkspaceReader.typeOf(dest);
+            if (ft == WorkspaceReader.Type.IMAGE) {
+                logEntry(new Entry("You", "image", fname, dest.getAbsolutePath()));
+                String d = AiClient.dataUrlOf(dest);
+                if (d != null) ai.attachImage(d);
+                tools.indexImage(dest, null);
+            } else if (ft == WorkspaceReader.Type.VIDEO || ft == WorkspaceReader.Type.AUDIO) {
+                logEntry(new Entry("You", ft == WorkspaceReader.Type.VIDEO ? "video" : "audio", fname, dest.getAbsolutePath()));
+                ai.attachText("The user shared a " + (ft == WorkspaceReader.Type.VIDEO ? "video" : "audio file") + " " + fname + " (" + WorkspaceReader.human(dest.length()) + "), saved in your workspace.");
+            } else if (ft == WorkspaceReader.Type.BINARY) {
+                ai.attachText("File " + fname + " (" + WorkspaceReader.human(dest.length()) + ") is saved in your workspace.");
+            } else {
+                String text = WorkspaceReader.documentText(dest, ft);
+                ai.attachText("File " + fname + " (saved in your workspace):\n" + WorkspaceReader.window(fname + ", " + WorkspaceReader.human(dest.length()), text, 0, -1));
+            }
             what = "I'm sharing a file, " + fname + ".";
         }
         return what;
+    }
+
+    /** v4.9.30: streams a shared file of any size into workspace/media. */
+    private File copyUriToMedia(Uri uri, String name) {
+        try {
+            File dir = new File(tools.workspace(), "media");
+            dir.mkdirs();
+            File dest = new File(dir, name);
+            try (InputStream in = getContentResolver().openInputStream(uri); FileOutputStream o = new FileOutputStream(dest)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+            }
+            return dest;
+        } catch (Exception e) { return null; }
     }
 
     private void saveMedia(String name, byte[] bytes) throws Exception {
@@ -1810,8 +1851,8 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
             ImageView iv = new ImageView(this);
             iv.setAdjustViewBounds(true);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            Bitmap b = BitmapFactory.decodeFile(e.extra);
-            if (b != null) iv.setImageBitmap(scale(b, 900));
+            Bitmap b = safeDecode(new File(e.extra), 900);   // v4.9.30: any size, never fails for being big
+            if (b != null) iv.setImageBitmap(b);
             iv.setOnClickListener(v -> showImageFull(new File(e.extra), e.text));
             wrap.addView(iv, new LinearLayout.LayoutParams(dp(260), -2));
             if (!e.text.isEmpty()) {
@@ -1823,6 +1864,39 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
                 wrap.addView(cap);
             }
             if (!me) addReport(wrap, e);
+            return wrap;
+        }
+
+        if ("video".equals(e.kind) || "audio".equals(e.kind)) {
+            // v4.9.30: playable card for workspace video/audio, any size.
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            TextView nm = new TextView(this);
+            nm.setText(("video".equals(e.kind) ? "\uD83C\uDFAC " : "\uD83C\uDFB5 ") + e.text);
+            nm.setTextSize(15);
+            nm.setTextColor(0xFF111111);
+            card.addView(nm);
+            try {
+                if ("video".equals(e.kind)) {
+                    android.widget.VideoView vv = new android.widget.VideoView(this);
+                    vv.setVideoPath(e.extra);
+                    vv.setMediaController(new android.widget.MediaController(this));
+                    vv.seekTo(1);
+                    card.addView(vv, new LinearLayout.LayoutParams(dp(280), dp(200)));
+                } else {
+                    Button play = pill("\u25B6 Play", 0xFF2D7FF9);
+                    final android.media.MediaPlayer[] mp = {null};
+                    play.setOnClickListener(v -> {
+                        try {
+                            if (mp[0] != null && mp[0].isPlaying()) { mp[0].pause(); play.setText("\u25B6 Play"); return; }
+                            if (mp[0] == null) { mp[0] = new android.media.MediaPlayer(); mp[0].setDataSource(e.extra); mp[0].prepare(); }
+                            mp[0].start(); play.setText("\u23F8 Pause");
+                        } catch (Exception ex) { status("Couldn't play: " + ex.getMessage()); }
+                    });
+                    card.addView(play, new LinearLayout.LayoutParams(-2, dp(40)));
+                }
+            } catch (Exception ignored) { }
+            wrap.addView(card);
             return wrap;
         }
 
@@ -1936,7 +2010,7 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         FrameLayout box = new FrameLayout(this);
         ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        iv.setImageBitmap(BitmapFactory.decodeFile(f.getAbsolutePath()));
+        iv.setImageBitmap(safeDecode(f, 2048));
         box.addView(iv, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout btns = new LinearLayout(this);
         btns.setPadding(dp(10), dp(10), dp(10), dp(10));
@@ -1985,6 +2059,35 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         } catch (Exception e) {
             status("Couldn't save: " + e.getMessage());
         }
+    }
+
+    /** v4.9.30: decodes a picture of any size without running out of memory. */
+    static Bitmap safeDecode(File f, int maxSide) {
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            if (o.outWidth <= 0) return null;
+            int s = 1;
+            while (Math.max(o.outWidth, o.outHeight) / s > maxSide * 2) s *= 2;
+            BitmapFactory.Options o2 = new BitmapFactory.Options();
+            o2.inSampleSize = s;
+            Bitmap b = BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+            return b == null ? null : scale(b, maxSide);
+        } catch (Throwable t) { return null; }
+    }
+
+    /** v4.9.30: shows a workspace picture, video or audio inline in the chat (no forced full-screen pop-up). */
+    @Override
+    public void showMediaInline(File f, String kind, String caption) {
+        String k = "video".equals(kind) ? "video" : "audio".equals(kind) ? "audio" : "image";
+        String path = f.getAbsolutePath();
+        synchronized (chatLog) {
+            for (int i = Math.max(0, chatLog.size() - 30); i < chatLog.size(); i++)
+                if (k.equals(chatLog.get(i).kind) && path.equals(chatLog.get(i).extra)) return;   // already shown
+        }
+        logEntry(new Entry(prefs.getString("name", "Emma"), k, caption == null ? f.getName() : caption, path));
+        runOnUiThread(() -> { if (chatList == null) status("Shown in Chat: " + f.getName()); });
     }
 
     @Override
@@ -2390,6 +2493,58 @@ public class MainActivity extends Activity implements LiveConversation.Ui, LiveC
         c.scale(scale, scale);
         photoFace.draw(c);
         return b;
+    }
+
+    /** v4.9.30: memory injected into every chat and call turn. */
+    String memoryNote() {
+        String skills = "";
+        try {
+            SkillsEngine se = new SkillsEngine(tools.workspace()); se.load(); se.load();
+            StringBuilder sb = new StringBuilder();
+            for (SkillsEngine.Skill k : se.skills) {
+                if (sb.length() > 0) sb.append("; ");
+                sb.append("\"").append(k.name).append("\"");
+                if (k.triggerPhrase != null && !k.triggerPhrase.isEmpty()) sb.append(" (say: ").append(k.triggerPhrase).append(")");
+            }
+            skills = sb.toString();
+        } catch (Throwable ignored) { }
+        String recent = "";
+        try {
+            if (!restoredTurns.isEmpty() && ai != null) recent = restoredTurns;
+        } catch (Throwable ignored) { }
+        return MemoryIndex.promptBlock(tools.imageIndexFile(), tools.notesFile(), tools.workspace(), skills, recent)
+                + "\nFILES AND PICTURES RULE: Never say a file or picture is too big to read, view or show. Use read_file (any size, in chunks), "
+                + "and when the user asks to see pictures use show_image so they appear in the chat. When the user asks to enhance, upscale, restore, "
+                + "retouch or edit their photo, call create_image with action=enhance (or ai_edit) and the photo's source_path; never draw a new person.\n";
+    }
+
+    private String restoredTurns = "";
+
+    /** v4.9.30: after the app restarts, bring back the latest saved conversation so she remembers it. */
+    private void restoreRecentConversation() {
+        try {
+            HistoryDb db = HistoryDb.get(this);
+            long id = db.latestChat();
+            if (id < 0) return;
+            java.util.List<String[]> lines = db.messages(id);
+            if (lines.isEmpty()) return;
+            db.resume(id);
+            ai.restore(lines);
+            StringBuilder sb = new StringBuilder();
+            int start = Math.max(0, lines.size() - 16);
+            for (int i = start; i < lines.size(); i++) {
+                String[] l = lines.get(i);
+                if ("text".equals(l[1]) && l[2] != null && !l[2].isEmpty())
+                    sb.append(l[0]).append(": ").append(l[2].length() > 300 ? l[2].substring(0, 300) : l[2]).append('\n');
+                else if ("image".equals(l[1]) && l[3] != null && !l[3].isEmpty())
+                    sb.append(l[0]).append(": [picture ").append(new File(l[3]).getName()).append("]\n");
+            }
+            restoredTurns = sb.toString();
+            for (String[] l : lines) {
+                chatLog.add(new Entry(l[0], l[1], l[2], l[3]));
+                if ("text".equals(l[1])) transcript.append(transcript.length() > 0 ? "\n\n" : "").append(l[0]).append(": ").append(l[2]);
+            }
+        } catch (Throwable ignored) { }
     }
 
     /** 4.0 History: the old conversation goes back on the chat screen and into her memory; new lines continue it. */

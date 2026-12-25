@@ -4,6 +4,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -188,6 +189,14 @@ final class AiClient {
         int mark = history.size();
         int images = pendingImages.size();
         String fullText = pendingText.length() > 0 ? pendingText + userText : userText;
+        if (tools != null) {
+            tools.lastUserText = userText == null ? "" : userText;
+            tools.drainVisionQueue();
+            try {
+                String taught = MemoryIndex.taughtFact(userText);
+                if (taught != null) MemoryIndex.addNote(tools.notesFile(), taught);
+            } catch (Exception ignored) { }
+        }
         if (images > 0) {
             JSONArray parts = new JSONArray().put(new JSONObject().put("type", "text").put("text", fullText));
             for (JSONObject img : pendingImages) parts.put(img);
@@ -211,6 +220,7 @@ final class AiClient {
                         + projectFocus.promptSection()
                         + (tools != null ? tools.agencyNote() : "")
                         + (brain != null ? brain.promptSection() : "")
+                        + memoryNote()
                         + ResponseSpeed.promptNote()
                         + (typedTurn ? " This message was TYPED in the chat screen: you may include helpful links as [words](https://link); "
                                 + "the voice skips them." : " This message was SPOKEN: don't put URLs in your reply; use share_link "
@@ -270,6 +280,7 @@ final class AiClient {
                         if (!lastToolResult.isEmpty()) projectFocus.recordDeliverable(toolName + ": " + lastToolResult);
                         history.add(new JSONObject().put("role", "tool").put("tool_call_id", call.getString("id")).put("content", lastToolResult));
                     }
+                    attachQueuedVision();
                     if (duplicateToolHits >= 2) {
                         String fallback = lastToolResult.isEmpty()
                                 ? "I stopped a repeating tool loop. Check the Live Orchestrator panel for the completed steps, or tell me the next specific task."
@@ -306,6 +317,35 @@ final class AiClient {
             while (history.size() > mark) history.remove(history.size() - 1);
             throw e;
         }
+    }
+
+    /** v4.9.30: persistent memory block (image index, learned corrections, skills, earlier turns), set by MainActivity. */
+    interface MemorySource { String memoryNote(); }
+    MemorySource memorySource;
+    String memoryNote() { try { return memorySource == null ? "" : memorySource.memoryNote(); } catch (Throwable t) { return ""; } }
+
+    /** v4.9.30: after tools read or show workspace pictures, attach vision copies so the model really sees them. */
+    private void attachQueuedVision() {
+        if (tools == null) return;
+        try {
+            java.util.List<File> pics = tools.drainVisionQueue();
+            if (pics.isEmpty()) return;
+            JSONArray parts = new JSONArray().put(new JSONObject().put("type", "text")
+                    .put("text", "[The workspace picture(s) just read or shown are attached here so you can see them: "
+                            + names(pics) + ". Describe or use what you actually see.]"));
+            int n = 0;
+            for (File f : pics) {
+                String d = dataUrlOf(f);
+                if (d != null) { parts.put(imagePart(d, "high")); n++; }
+            }
+            if (n > 0) history.add(new JSONObject().put("role", "user").put("content", parts));
+        } catch (Exception ignored) { }
+    }
+
+    private static String names(java.util.List<File> pics) {
+        StringBuilder sb = new StringBuilder();
+        for (File f : pics) { if (sb.length() > 0) sb.append(", "); sb.append(f.getName()); }
+        return sb.toString();
     }
 
     private volatile boolean noStreaming;
@@ -685,9 +725,13 @@ final class AiClient {
         }
         Exception last = null;
         JSONObject r = null;
-        for (String model : imageModels(url)) {
+        String sentPrompt = prompt;   // v4.9.30: the full prompt, no local character cap
+        boolean condensedOnce = false;
+        String[] modelsToTry = imageModels(url);
+        for (int mi = 0; mi < modelsToTry.length; mi++) {
+            String model = modelsToTry[mi];
             try {
-                JSONObject body = new JSONObject().put("model", model).put("prompt", prompt).put("n", 1);
+                JSONObject body = new JSONObject().put("model", model).put("prompt", sentPrompt).put("n", 1);
                 if (!model.startsWith("grok")) body.put("size", dalleSize(model, size));
                 if (model.startsWith("dall-e")) body.put("response_format", "b64_json");
                 r = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8), k));
@@ -701,7 +745,16 @@ final class AiClient {
                 if (!modelProblem) throw e;
                 // v4.9.24: a 4xx that is not "model unavailable" is about the request itself; do not spend another call.
                 int hc = VideoFix.httpCode(e.getMessage());
-                if (VideoFix.isClientError(hc) && !VideoFix.modelUnavailable(e.getMessage())) throw new Exception(VideoFix.explain("Image", hc, e.getMessage()));
+                if (VideoFix.isClientError(hc) && !VideoFix.modelUnavailable(e.getMessage())) {
+                    // v4.9.30: only if the provider itself rejects the prompt for length, condense it once and retry.
+                    if (!condensedOnce && isPromptLengthError(e.getMessage())) {
+                        condensedOnce = true;
+                        sentPrompt = condensePrompt(prompt);
+                        mi--;
+                        continue;
+                    }
+                    throw new Exception(VideoFix.explain("Image", hc, e.getMessage()));
+                }
             }
         }
         if (r == null) throw last != null ? last : new Exception("Image generation failed");
@@ -714,6 +767,93 @@ final class AiClient {
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
             return out.toByteArray();
         }
+    }
+
+    /** v4.9.30: true image-to-image edit. Sends the REAL source photo to /images/edits (multipart) with identity-preserving instructions. Never text-to-image. */
+    byte[] editImage(File source, String prompt) throws Exception {
+        String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/images/edits") : "https://api.openai.com/v1/images/edits";
+        String k = key;
+        if (gemini() || !(url.contains("openai.com") || url.contains("x.ai"))) {
+            if (openaiKey == null || openaiKey.trim().isEmpty()) throw new Exception("AI photo editing needs a saved OpenAI key");
+            url = "https://api.openai.com/v1/images/edits";
+            k = openaiKey;
+        }
+        byte[] png = visionJpeg(source, 1536, 92);
+        if (png == null) throw new Exception("couldn't open the source photo");
+        Exception last = null;
+        for (String model : imageModels(url)) {
+            if (model.startsWith("dall-e")) continue;
+            try {
+                String boundary = "----CallVars" + System.currentTimeMillis();
+                ByteArrayOutputStream body = new ByteArrayOutputStream();
+                field(body, boundary, "model", model);
+                field(body, boundary, "prompt", prompt);
+                field(body, boundary, "n", "1");
+                body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"image\"; filename=\"source.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                body.write(png);
+                body.write("\r\n".getBytes(StandardCharsets.UTF_8));
+                body.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+                JSONObject r = new JSONObject(post(url, "multipart/form-data; boundary=" + boundary, body.toByteArray(), k));
+                JSONObject d = r.getJSONArray("data").getJSONObject(0);
+                if (d.has("b64_json")) return android.util.Base64.decode(d.getString("b64_json"), android.util.Base64.DEFAULT);
+                try (InputStream in = new URL(d.getString("url")).openStream()) { return WorkspaceReader.readAll(in); }
+            } catch (Exception e) {
+                last = e;
+                String m = String.valueOf(e.getMessage()).toLowerCase(java.util.Locale.ROOT);
+                if (!(m.contains("model") || m.contains("http 404"))) break;
+            }
+        }
+        throw last != null ? last : new Exception("AI photo edit failed");
+    }
+
+    private static void field(ByteArrayOutputStream body, String boundary, String name, String value) throws Exception {
+        body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n").getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** v4.9.30: a vision-ready JPEG copy of any photo, however large (downscaled in memory, never refused). */
+    static byte[] visionJpeg(File f, int maxSide, int quality) {
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            if (o.outWidth <= 0) return null;
+            int s = 1;
+            while (Math.max(o.outWidth, o.outHeight) / (s * 2) >= maxSide) s *= 2;
+            android.graphics.BitmapFactory.Options o2 = new android.graphics.BitmapFactory.Options();
+            o2.inSampleSize = s;
+            android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+            if (b == null) return null;
+            int m = Math.max(b.getWidth(), b.getHeight());
+            if (m > maxSide) {
+                float sc = (float) maxSide / m;
+                b = android.graphics.Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * sc), Math.round(b.getHeight() * sc), true);
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            b.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, out);
+            return out.toByteArray();
+        } catch (Throwable t) { return null; }
+    }
+
+    static String dataUrlOf(File f) {
+        byte[] j = visionJpeg(f, 1280, 82);
+        return j == null ? null : "data:image/jpeg;base64," + android.util.Base64.encodeToString(j, android.util.Base64.NO_WRAP);
+    }
+
+    static boolean isPromptLengthError(String m) {
+        if (m == null) return false;
+        String t = m.toLowerCase(java.util.Locale.ROOT);
+        return (t.contains("prompt") || t.contains("string")) && (t.contains("too long") || t.contains("maximum length") || t.contains("max length")
+                || t.contains("at most") || t.contains("length") || t.contains("characters"));
+    }
+
+    /** Keeps the start and the end of a very long prompt (scene setting and final details) within a large budget. */
+    static String condensePrompt(String p) {
+        if (p == null) return "";
+        int budget = 30000;
+        if (p.length() <= budget) budget = Math.max(1000, p.length() * 3 / 4);
+        if (p.length() <= budget) return p;
+        int head = budget * 2 / 3, tail = budget - head;
+        return p.substring(0, head) + " ... " + p.substring(p.length() - tail);
     }
 
     /** v4.9.19: studio voiceover with tts-1-hd, onyx (male). Returns mp3 bytes. */

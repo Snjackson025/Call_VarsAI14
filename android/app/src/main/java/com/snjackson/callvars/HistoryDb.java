@@ -93,6 +93,14 @@ final class HistoryDb extends SQLiteOpenHelper {
 
     synchronized long current() { return current; }
 
+    /** v4.9.30: the most recently updated chat conversation, or -1. */
+    synchronized long latestChat() {
+        try (Cursor q = getReadableDatabase().rawQuery("SELECT id FROM convs WHERE kind='chat' ORDER BY updated DESC LIMIT 1", null)) {
+            if (q.moveToFirst()) return q.getLong(0);
+        } catch (Exception ignored) { }
+        return -1;
+    }
+
     /** Continue an old conversation: new lines are added to it. */
     synchronized void resume(long id) { current = id; lastAt = System.currentTimeMillis(); }
 

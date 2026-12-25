@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>CallVarsAI214 iPhone v4.9.29</title>
+<title>CallVarsAI214 iPhone v4.9.30</title>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -175,7 +175,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "4.9.29";
+const CV_VERSION = "4.9.30";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -480,9 +480,9 @@ async function runTurn(text) {
         if (msg.content) { if (spoken) logSaid(msg.content); else say(msg.content); }
         for (const tc of msg.tool_calls) {
           let args = {}; try { args = JSON.parse(tc.function.arguments || "{}"); } catch (e) {}
-          setStatus(TOOL_LABEL[tc.function.name] || "Working...");
+          setStatus((typeof TOOL_LABEL !== "undefined" && TOOL_LABEL[tc.function.name]) || "Working...");   /* v4.9.30: TOOL_LABEL was never defined, so every tool call failed */
           let out; try { out = await runTool(tc.function.name, args); } catch (e) { out = "Error: " + e.message; }
-          hist.push({ role: "tool", tool_call_id: tc.id, content: String(out).slice(0, 12000) });
+          hist.push({ role: "tool", tool_call_id: tc.id, content: String(out).slice(0, 120000) });   // v4.9.30: room for large file chunks
         }
         continue;
       }
@@ -964,7 +964,7 @@ function videoFrames(file, n) {
 // Audio of a video, if the AI service offers transcription (OpenAI's /audio/transcriptions).
 async function transcribeMedia(f) {
   if (!/api\.openai\.com/.test(cfg.url)) throw new Error("your AI service doesn't transcribe here");
-  if (f.size > 25e6) throw new Error("the video is over 25 MB");
+  if (f.size > 25e6) throw new Error("the audio track is too long to transcribe in one go; frames are still used");
   const fd = new FormData();
   const name = (f.name || "video").replace(/\.(mov|qt|m4v)$/i, "") + (/\.(mp4|m4a|mp3|wav|webm)$/i.test(f.name || "") ? "" : ".mp4");
   fd.append("file", new File([f], name, { type: /quicktime/.test(f.type) || !f.type ? "video/mp4" : f.type }));
@@ -2427,7 +2427,7 @@ window.V424 = V424;
           else if (t.startsWith("audio/")) { const au = document.createElement("audio"); au.controls = true; au.src = url; prev.appendChild(au); }
           else if (t.startsWith("video/")) { const vi = document.createElement("video"); vi.controls = true; vi.playsInline = true; vi.src = url; vi.style.width = "100%"; prev.appendChild(vi); }
           else if (it.src === "app" || /html/.test(t) || /\.html?$/.test(it.name)) { const fr = document.createElement("iframe"); fr.style.cssText = "width:100%;height:300px;background:#fff;border-radius:8px"; fr.sandbox = "allow-scripts"; fr.srcdoc = await blob.text(); prev.appendChild(fr); }
-          else { const pre = document.createElement("pre"); pre.className = "v4pre"; pre.textContent = (await blob.text()).slice(0, 20000); prev.appendChild(pre); }
+          else { const pre = document.createElement("pre"); pre.className = "v4pre"; const full = await CV430.docText(it, blob).catch(() => blob.text()); let at = 0; const PAGE = 200000; const more = document.createElement("button"); more.className = "v4btn"; more.textContent = "Show more"; const paint = () => { at = Math.min(full.length, at + PAGE); pre.textContent = full.slice(0, at) + (at < full.length ? "\n[" + at + " of " + full.length + " characters shown]" : ""); more.style.display = at < full.length ? "" : "none"; }; more.onclick = paint; paint(); prev.appendChild(pre); prev.appendChild(more); }
         };
         bs[1].onclick = async () => {
           const blob = await getBlob(it); const t = (blob && blob.type) || "";
@@ -2454,7 +2454,7 @@ window.V424 = V424;
   const origLog = logEntry;
   logEntry = function (e) {
     origLog(e);
-    if (e && e.kind === "image" && e.extra && /^(data:|blob:)/.test(e.extra)) {
+    if (e && e.kind === "image" && e.extra && /^data:/.test(e.extra)) {   // v4.9.30: blob: URLs are Workspace files already saved
       fetch(e.extra).then(r => r.blob()).then(b => V.wsSave("image-" + Date.now() + ".png", b, "Media")).catch(() => {});
     }
   };
@@ -2533,7 +2533,7 @@ window.V424 = V424;
   openSettings = function () {
     origSettings();
     const f = $("setForm");
-    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.29 hubs";
+    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.30 hubs";
     const more = Array.from(f.querySelectorAll("h3")).find(x => x.textContent === "More");
     (more || f).insertAdjacentElement(more ? "beforebegin" : "beforeend", h);
     ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.className = "big v4menu"; x.innerHTML = label; x.onclick = () => { closeSheet("settings"); fn(); }; h.insertAdjacentElement("afterend", x); });
@@ -2561,7 +2561,7 @@ window.V424 = V424;
   [["Chat", () => $("bChat").click()], ["Call", () => $("bCall").click()], ["Apps", () => $("bApps").click()], ["Settings", () => $("bSet").click()], ["More", () => $("bMore").click()]].forEach(([l, fn]) => { const x = document.createElement("button"); x.textContent = l; x.onclick = fn; callPanel.querySelector(".v4fb").appendChild(x); });
   callPanel.classList.add("min"); callPanel.querySelector(".v4fmin").innerHTML = "&#43;";
 
-  document.title = "CallVarsAI214 iPhone v4.9.29";
+  document.title = "CallVarsAI214 iPhone v4.9.30";
 })();
 
 
@@ -3906,7 +3906,7 @@ window.V424 = V424;
 })();
 
 
-// v4.9.29 Pack 3: Pro Suite (Docs, Grants, SpaceX & Lab) - Docs/Spreadsheets/Paystubs (real OOXML .docx/.xlsx),
+// v4.9.30 Pack 3: Pro Suite (Docs, Grants, SpaceX & Lab) - Docs/Spreadsheets/Paystubs (real OOXML .docx/.xlsx),
 // Grant Finder & Application Writer (live Grants.gov), Full Astrology Reader, SpaceX Public Data Hub,
 // Public Live Cams, Internet Protocols Toolkit, Camera Drone Link.
 (() => {
@@ -4648,6 +4648,438 @@ window.V424 = V424;
     julianDay, sunLongitude, moonLongitude, longitudes, ascendant, gmst, sign, fmt, aspect, separation, computeChart, reading, parseDate, parseTime,
     launchLine, parseUpcoming, parseRockets, parseLaunchLibrary, loadSpaceX, parseWindy, validCamUrl, camKind, hostOf, parseDoh, dohAll, parseRdap, rdap, httpInspect, telloCommand, tabFor, open };
 })();
+
+
+// ================= v4.9.30: any-size file reading, image viewing/showing, persistent memory, true photo enhancement =================
+const CV430 = (() => {
+  const CHUNK = 24000, AUTO = 3;
+  const IMG = /\.(png|jpe?g|webp|gif|bmp|heic|heif)$/i, VID = /\.(mp4|mov|webm|m4v|3gp|mkv)$/i, AUD = /\.(mp3|wav|m4a|aac|ogg|flac)$/i;
+  let lastUser = "";
+  const visionQueue = [];
+  const human = b => b < 1024 ? b + " bytes" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(2) + " MB";
+  const idx = () => (window.V424 && V424.wsIndex) ? V424.wsIndex() : S.get("v424_ws", []);
+  const findItem = (name) => {
+    const n = String(name || "").trim().replace(/^\/+/, "").replace(/^(workspace|Workspace)\//, "");
+    const all = idx();
+    return all.find(x => x.name === n) || all.find(x => x.name.toLowerCase() === n.toLowerCase())
+      || all.find(x => x.name.split("/").pop().toLowerCase() === n.split("/").pop().toLowerCase()) || null;
+  };
+  const blobUrl = async (it) => { const b = await DB.get(it.id); return b ? URL.createObjectURL(b) : null; };
+
+  // ---- persistent memory ----
+  const imgIndex = () => S.get("cv430_images", []);
+  function noteImage(name, desc) {
+    const l = imgIndex(); const old = l.find(x => x.name === name);
+    const d = (desc || "").trim() || (old ? old.desc : "");
+    const out = l.filter(x => x.name !== name); out.push({ name, desc: d, at: Date.now() });
+    while (out.length > 200) out.shift();
+    S.set("cv430_images", out);
+  }
+  function addNote(t) { const l = S.get("cv430_notes", []); if (!l.includes(t)) l.push(t); while (l.length > 200) l.shift(); S.set("cv430_notes", l); }
+  const TEACH = /\b(remember|don'?t forget|do not forget|from now on|always|never|i prefer|i like it when|i don'?t like|call me|my name is|no,? i meant|no,? i said|that'?s (wrong|not right|not what)|that is (wrong|not right)|not what i (meant|asked|said)|you got (it|that) wrong|wrong (one|person|picture|image|photo)|actually,? i|correction|learn this|keep in mind|note that)\b/i;
+  function taughtFact(t) { t = String(t || "").trim(); if (t.length < 6 || !TEACH.test(t)) return null; if (t.endsWith("?") && !/^remember/i.test(t)) return null; return "User said: " + t.slice(0, 600); }
+  function skillsSummary() { try { return S.get("skills_v427", []).map(s => '"' + s.name + '"' + (s.triggerPhrase || s.trigger ? " (say: " + (s.triggerPhrase || s.trigger) + ")" : "")).join("; "); } catch (e) { return ""; } }
+  function memoryBlock() {
+    let s = "";
+    const im = imgIndex();
+    if (im.length) s += "\n\nPictures you have seen or shown (newest last; use the exact name with show_image, read_file or create_image source_path):\n" + im.slice(-25).map(x => "- " + x.name + (x.desc ? ": " + x.desc.slice(0, 300) : "")).join("\n");
+    const notes = S.get("cv430_notes", []);
+    if (notes.length) s += "\nWhat the user taught or corrected (follow these):\n- " + notes.slice(-40).join("\n- ");
+    const sk = skillsSummary(); if (sk) s += "\nSaved Teachable Skills: " + sk;
+    const saved = S.get("cv430_hist", []);
+    if (saved.length && !hist.length) s += "\nEarlier conversation (saved on this phone, including before the app was closed):\n" + saved.filter(m => typeof m.content === "string" && (m.role === "user" || m.role === "assistant")).slice(-16).map(m => (m.role === "user" ? "You: " : cfg.name + ": ") + m.content.slice(0, 300)).join("\n");
+    s += "\nFILES AND PICTURES RULE: Never say a file or picture is too big to read, view or show. Use read_file (any size, in chunks) and show_image to show pictures in the chat. To enhance, upscale, restore, retouch or edit the user's photo, call create_image with action=enhance (or ai_edit) and source_path; never draw a new person.";
+    return s;
+  }
+  let histRestoredShown = false;
+
+  // ---- showing media inline ----
+  const shown = new Set();
+  async function showInline(it) {
+    const url = await blobUrl(it); if (!url) return false;
+    const key = it.id; if (shown.has(key)) return true; shown.add(key);
+    if (IMG.test(it.name) || /^image\//.test(it.type || "")) { logEntry({ who: cfg.name, kind: "image", text: it.name, extra: url }); noteImage(it.name); }
+    else if (VID.test(it.name) || /^video\//.test(it.type || "")) logEntry({ who: cfg.name, kind: "video", text: it.name, extra: url });
+    else if (AUD.test(it.name) || /^audio\//.test(it.type || "")) logEntry({ who: cfg.name, kind: "audio", text: it.name, extra: url });
+    else return false;
+    try { openSheet("chat"); } catch (e) {}
+    return true;
+  }
+  const _entryView = entryView;
+  entryView = function (e) {
+    if (e.kind === "video" || e.kind === "audio") {
+      const d = document.createElement("div"); d.className = "msg" + (e.who === "You" ? " me" : "");
+      const w = document.createElement("div"); w.className = "w"; w.textContent = e.who; d.appendChild(w);
+      const m = document.createElement(e.kind === "video" ? "video" : "audio"); m.controls = true; m.playsInline = true; m.src = e.extra; if (e.kind === "video") m.style.cssText = "max-width:280px;border-radius:12px";
+      d.appendChild(m);
+      const t = document.createElement("div"); t.className = "w"; t.textContent = e.text || ""; d.appendChild(t);
+      return d;
+    }
+    return _entryView(e);
+  };
+
+  // ---- vision copies ----
+  function shrinkBlob(blob, maxSide) {
+    return new Promise((res) => {
+      const i = new Image(); const u = URL.createObjectURL(blob);
+      i.onload = () => { const s = Math.min(1, (maxSide || 1280) / Math.max(i.width, i.height)); const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(i.width * s)); c.height = Math.max(1, Math.round(i.height * s)); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL("image/jpeg", 0.85)); };
+      i.onerror = () => { URL.revokeObjectURL(u); res(null); };
+      i.src = u;
+    });
+  }
+  async function visionDescribe(blob, name) {
+    try {
+      const d = await shrinkBlob(blob, 1024); if (!d) return "";
+      const m = await chat([{ role: "system", content: "Describe this picture in one or two short sentences for a memory index: the people (appearance, clothing colors, no identity guesses), objects, setting, and any readable text." },
+        { role: "user", content: [{ type: "text", text: "Describe it." }, { type: "image_url", image_url: { url: d, detail: "low" } }] }], null);
+      const t = (m.content || "").trim(); if (t) noteImage(name, t); return t;
+    } catch (e) { return ""; }
+  }
+
+  // ---- documents ----
+  async function inflateRaw(bytes) {
+    if (typeof DecompressionStream === "undefined") throw new Error("this browser can't unpack documents");
+    const ds = new DecompressionStream("deflate-raw");
+    const r = new Response(new Blob([bytes]).stream().pipeThrough(ds));
+    return new Uint8Array(await r.arrayBuffer());
+  }
+  async function unzip(blob) {
+    const buf = new Uint8Array(await blob.arrayBuffer()); const dv = new DataView(buf.buffer);
+    let eocd = -1;
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (eocd < 0) throw new Error("not a valid document package");
+    const count = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
+    const out = {};
+    for (let k = 0; k < count; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), lho = dv.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nlen));
+      const lnlen = dv.getUint16(lho + 26, true), lxlen = dv.getUint16(lho + 28, true);
+      const start = lho + 30 + lnlen + lxlen;
+      const data = buf.subarray(start, start + csize);
+      out[name] = async () => new TextDecoder().decode(method === 8 ? await inflateRaw(data) : data);
+      p += 46 + nlen + xlen + clen;
+    }
+    return out;
+  }
+  const unesc = s => s.replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos);/gi, (m, e) => { if (e[0] === "#") { try { return String.fromCodePoint(parseInt(e[1] === "x" || e[1] === "X" ? e.slice(2) : e.slice(1), e[1] === "x" || e[1] === "X" ? 16 : 10)); } catch (x) { return m; } } return { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[e.toLowerCase()] || m; });
+  async function docText(it, blob) {
+    const n = it.name.toLowerCase();
+    if (/\.docx$/.test(n)) {
+      const z = await unzip(blob); if (!z["word/document.xml"]) return "";
+      const xml = await z["word/document.xml"]();
+      return unesc(xml.replace(/<w:tab[^>]*\/>/g, "\t").replace(/<w:br[^>]*\/>/g, "\n").replace(/<\/w:p>/g, "\n").replace(/<\/w:tc>/g, "\t").replace(/<\/w:tr>/g, "\n").replace(/<[^>]+>/g, "")).replace(/\n{3,}/g, "\n\n").trim();
+    }
+    if (/\.xlsx$/i.test(n)) {
+      const z = await unzip(blob); const shared = [];
+      if (z["xl/sharedStrings.xml"]) { const ss = await z["xl/sharedStrings.xml"](); for (const m of ss.matchAll(/<si>([\s\S]*?)<\/si>/g)) shared.push(unesc(m[1].replace(/<[^>]+>/g, ""))); }
+      let out = "";
+      for (const sh of Object.keys(z).filter(k => /^xl\/worksheets\/.*\.xml$/.test(k)).sort()) {
+        out += "== " + sh.split("/").pop() + " ==\n";
+        const xml = await z[sh]();
+        for (const row of xml.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
+          const cells = [];
+          for (const c of row[1].matchAll(/<c([^>]*)>([\s\S]*?)<\/c>/g)) {
+            const t = c[2].match(/<t[^>]*>([\s\S]*?)<\/t>/), v = c[2].match(/<v>([\s\S]*?)<\/v>/);
+            let val = t ? unesc(t[1]) : v ? v[1] : "";
+            if (!t && v && /t="s"/.test(c[1])) val = shared[+v[1]] != null ? shared[+v[1]] : val;
+            cells.push(val);
+          }
+          out += cells.join("\t") + "\n";
+        }
+      }
+      return out.trim();
+    }
+    if (/\.pdf$/.test(n)) return pdfText(new Uint8Array(await blob.arrayBuffer()));
+    return blob.text();
+  }
+  async function pdfText(all) {
+    let raw = ""; for (let i = 0; i < all.length; i += 32768) raw += String.fromCharCode.apply(null, all.subarray(i, i + 32768));
+    let out = "", pos = 0;
+    while (true) {
+      const s = raw.indexOf("stream", pos); if (s < 0) break;
+      const ds = raw.lastIndexOf("<<", s); const dict = ds >= 0 ? raw.slice(ds, s) : "";
+      let start = s + 6; if (raw[start] === "\r") start++; if (raw[start] === "\n") start++;
+      const end = raw.indexOf("endstream", start); if (end < 0) break;
+      pos = end + 9;
+      let data = all.subarray(start, end);
+      if (/FlateDecode/.test(dict)) { try { data = await inflateRaw(data); } catch (e) { try { const ds2 = new DecompressionStream("deflate"); data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(ds2)).arrayBuffer()); } catch (x) { continue; } } }
+      else if (/\/Filter/.test(dict)) continue;
+      let c = ""; for (let i = 0; i < data.length; i += 32768) c += String.fromCharCode.apply(null, data.subarray(i, i + 32768));
+      if (!/Tj|TJ/.test(c)) continue;
+      out += contentText(c) + "\n";
+    }
+    return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  function contentText(c) {
+    let sb = "", i = 0; const n = c.length;
+    while (i < n) {
+      const ch = c[i];
+      if (ch === "(") {
+        let depth = 1; i++;
+        while (i < n && depth > 0) {
+          let d = c[i];
+          if (d === "\\" && i + 1 < n) {
+            const e = c[++i];
+            if (e === "n") sb += "\n"; else if ("rtbf".includes(e) || e === "\n") {}
+            else if (e >= "0" && e <= "7") { let v = e.charCodeAt(0) - 48, k = 0; while (k < 2 && i + 1 < n && c[i + 1] >= "0" && c[i + 1] <= "7") { v = v * 8 + (c[++i].charCodeAt(0) - 48); k++; } sb += String.fromCharCode(v); }
+            else sb += e;
+          } else if (d === "(") { depth++; sb += d; }
+          else if (d === ")") { depth--; if (depth > 0) sb += d; }
+          else sb += d;
+          i++;
+        }
+      } else if (ch === "<" && c[i + 1] !== "<") {
+        const e = c.indexOf(">", i); if (e < 0) break;
+        let hex = c.slice(i + 1, e).replace(/\s/g, ""); if (hex.length % 2) hex += "0";
+        const u16 = hex.startsWith("FEFF"); const step = u16 ? 4 : 2;
+        for (let k = u16 ? 4 : 0; k + step <= hex.length; k += step) { const v = parseInt(hex.substr(k, step), 16); if (v >= 32 || v === 10 || v === 9) sb += String.fromCharCode(v); }
+        i = e + 1;
+      } else {
+        if ((ch === "T" && (c[i + 1] === "d" || c[i + 1] === "D" || c[i + 1] === "*")) || ch === "'" || ch === '"') { if (sb && !sb.endsWith("\n")) sb += "\n"; }
+        i++;
+      }
+    }
+    return sb;
+  }
+  function windowText(label, text, chunk, offset) {
+    const len = text.length, total = Math.max(1, Math.ceil(len / CHUNK));
+    let start, end, head;
+    if (offset != null && offset >= 0) { start = Math.min(offset, len); end = Math.min(len, start + CHUNK); head = "[" + label + ": " + len + " characters, " + total + " chunks of " + CHUNK + ". Showing characters " + start + " to " + end + ".]\n"; }
+    else if (!chunk || chunk <= 0) { start = 0; end = total <= AUTO ? len : Math.min(len, AUTO * CHUNK); head = "[" + label + ": " + len + " characters, " + total + " chunk" + (total === 1 ? "" : "s") + ". Showing characters 0 to " + end + ".]\n"; }
+    else { const k = Math.min(chunk, total); start = (k - 1) * CHUNK; end = Math.min(len, start + CHUNK); head = "[" + label + ": " + len + " characters, " + total + " chunks. Chunk " + k + " of " + total + ", characters " + start + " to " + end + ".]\n"; }
+    let s = head + text.slice(start, end);
+    if (end < len) s += "\n[More of this file remains. Call read_file again with chunk=" + (Math.floor(end / CHUNK) + 1) + " (or offset=" + end + ") to continue. Never refuse a file for its size.]";
+    else s += "\n[End of file.]";
+    return s;
+  }
+
+  async function readFile(a) {
+    const it = findItem(a.path); if (!it) return "No such file: " + a.path + ". Use list_files to see the Workspace.";
+    const blob = await DB.get(it.id); if (!blob) return "That Workspace file is missing.";
+    const size = human(blob.size);
+    if (IMG.test(it.name) || /^image\//.test(blob.type)) {
+      await showInline(it);
+      const d = await shrinkBlob(blob, 1280); if (d) visionQueue.push({ name: it.name, url: d });
+      visionDescribe(blob, it.name);
+      const known = (imgIndex().find(x => x.name === it.name) || {}).desc || "";
+      return "Picture " + it.name + " (" + size + ") is now shown inline in the chat; the user can tap it to open it full screen. It is attached to your next step so you can see it yourself. " + (known ? "Earlier description: " + known + " " : "") + "Size is never a problem for pictures.";
+    }
+    if (VID.test(it.name) || AUD.test(it.name) || /^(video|audio)\//.test(blob.type)) {
+      await showInline(it);
+      return it.name + " (" + size + ") is now in the chat as a playable card.";
+    }
+    let text;
+    try { text = await docText(it, blob); } catch (e) { return "Couldn't read " + it.name + ": " + e.message; }
+    if (/\.pdf$/i.test(it.name) && !text.trim()) return "PDF " + it.name + " (" + size + ") has no text layer (probably scanned pages). It is saved in Workspace.";
+    return windowText(it.name + ", " + size, text, +a.chunk || 0, a.offset != null ? +a.offset : -1);
+  }
+  function listFiles() {
+    const all = idx(); if (!all.length) return "The Workspace is empty.";
+    return all.map(x => x.name + " (" + human(x.size || 0) + ")").join("\n");
+  }
+  async function showImages(a) {
+    const p = String(a.path || "").trim();
+    let items = [];
+    if (!p || /^(all|them|\*)$/i.test(p)) items = idx().filter(x => IMG.test(x.name) || /^image\//.test(x.type || ""));
+    else for (const one of p.split(",")) { const it = findItem(one); if (it) items.push(it); }
+    if (!items.length) return "There are no pictures in Workspace to show.";
+    const names = [];
+    for (const it of items.slice(0, 20)) {
+      shown.delete(it.id);
+      await showInline(it);
+      if (IMG.test(it.name) || /^image\//.test(it.type || "")) { const b = await DB.get(it.id); const d = b && await shrinkBlob(b, 1280); if (d) visionQueue.push({ name: it.name, url: d }); }
+      names.push(it.name);
+    }
+    return "Shown inline in the chat (" + names.length + "): " + names.join("; ") + ". The pictures are attached to your next step so you can see them. Tell the user briefly.";
+  }
+
+  // ---- photo enhancement ----
+  const ENH = /\b(enhance|enhanced|enhancement|upscale|upscaled|upscaling|restore|restoration|retouch|retouched|sharpen|sharpness|fix (the |this |my )?(photo|picture|image|pic)|clean up (the |this |my )?(photo|picture|image|pic)|improve (the |this |my )?(photo|picture|image|pic|quality)|make (the |this |my )?(photo|picture|image|pic) (better|clearer|sharper|higher)|higher resolution|hd)\b/i;
+  const EDIT = /\b(edit|change|remove|replace|add|background|colorize|colour|crop|brighten|darken)\b/i;
+  const asksEnhance = t => !!t && ENH.test(t);
+  const asksEdit = t => { if (!t) return false; const pic = /\b(photo|picture|image|pic|portrait|selfie)\b/i.test(t) || /\.(png|jpe?g|webp)\b/i.test(t); return pic && EDIT.test(t) && !/\b(draw|generate|create an image|make an image|imagine)\b/i.test(t); };
+  function latestImageItem() {
+    const all = idx();
+    const im = imgIndex();
+    for (let i = im.length - 1; i >= 0; i--) { const it = all.find(x => x.name === im[i].name); if (it) return it; }
+    const pics = all.filter(x => (IMG.test(x.name) || /^image\//.test(x.type || "")) && !/^(images\/)?(enhanced|edited)-/.test(x.name.split("/").pop()));
+    pics.sort((a, b) => (b.date || 0) - (a.date || 0));
+    return pics[0] || null;
+  }
+  function loadImg(blob) { return new Promise((res, rej) => { const i = new Image(); const u = URL.createObjectURL(blob); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = () => { URL.revokeObjectURL(u); rej(new Error("couldn't open the photo")); }; i.src = u; }); }
+  const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+  async function enhancePixels(blob, upscale) {
+    const img = await loadImg(blob);
+    let w = img.naturalWidth, h = img.naturalHeight;
+    const k = Math.min(1, 4096 / Math.max(w, h)); w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const g = c.getContext("2d"); g.drawImage(img, 0, 0, w, h);
+    const id = g.getImageData(0, 0, w, h), px = id.data, n = w * h;
+    let sr = 0, sg = 0, sb = 0, lum = 0;
+    for (let i = 0; i < px.length; i += 4) { sr += px[i]; sg += px[i + 1]; sb += px[i + 2]; lum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; }
+    const ar = sr / n, ag = sg / n, ab = sb / n, gray = (ar + ag + ab) / 3;
+    const gain = v => Math.max(0.8, Math.min(1.25, v));
+    const kr = ar > 1 ? gain(gray / ar) : 1, kg = ag > 1 ? gain(gray / ag) : 1, kb = ab > 1 ? gain(gray / ab) : 1;
+    const ml = lum / n, exposure = ml < 90 ? 1 + (90 - ml) / 180 : ml > 190 ? 1 - (ml - 190) / 400 : 1, contrast = 1.12;
+    const out = new Uint8ClampedArray(px.length);
+    for (let i = 0; i < px.length; i += 4) {
+      out[i] = clamp(((px[i] * kr * exposure) - 128) * contrast + 128);
+      out[i + 1] = clamp(((px[i + 1] * kg * exposure) - 128) * contrast + 128);
+      out[i + 2] = clamp(((px[i + 2] * kb * exposure) - 128) * contrast + 128);
+      out[i + 3] = px[i + 3];
+    }
+    const sharp = new Uint8ClampedArray(out.length), amt = 0.6;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) { sharp[i] = out[i]; sharp[i + 1] = out[i + 1]; sharp[i + 2] = out[i + 2]; sharp[i + 3] = out[i + 3]; continue; }
+      for (let ch = 0; ch < 3; ch++) {
+        let sum = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) sum += out[((y + dy) * w + x + dx) * 4 + ch];
+        const v = out[i + ch]; sharp[i + ch] = clamp(v + amt * (v - sum / 9));
+      }
+      sharp[i + 3] = out[i + 3];
+    }
+    g.putImageData(new ImageData(sharp, w, h), 0, 0);
+    let res = c;
+    if (upscale && Math.max(w, h) * 2 <= 4096) { const b = document.createElement("canvas"); b.width = w * 2; b.height = h * 2; const bg = b.getContext("2d"); bg.imageSmoothingEnabled = true; bg.imageSmoothingQuality = "high"; bg.drawImage(c, 0, 0, b.width, b.height); res = b; }
+    const dataUrl = res.toDataURL("image/png");
+    return { dataUrl, w: res.width, h: res.height, up: res !== c };
+  }
+  const IDENTITY = "Preserve the exact person, face, skin tone, hair, and identity from the input photo; do not replace or change the person.";
+  async function aiEdit(blob, prompt) {
+    const d = await shrinkBlob(blob, 1536); if (!d) throw new Error("couldn't open the source photo");
+    const jpg = await (await fetch(d)).blob();
+    let last = "";
+    for (const model of ["gpt-image-2.5-flare", "gpt-image-2"]) {
+      const fd = new FormData(); fd.append("model", model); fd.append("prompt", prompt); fd.append("n", "1"); fd.append("image", new File([jpg], "source.jpg", { type: "image/jpeg" }));
+      const r = await fetch("https://api.openai.com/v1/images/edits", { method: "POST", headers: { "Authorization": "Bearer " + cfg.key }, body: fd });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.data && j.data[0]) { const x = j.data[0]; return x.b64_json ? "data:image/png;base64," + x.b64_json : x.url; }
+      last = "HTTP " + r.status + ": " + ((j.error && j.error.message) || "");
+      if (!/model|not found|404/i.test(last)) break;
+    }
+    throw new Error(last || "AI edit failed");
+  }
+  async function saveData(name, dataUrl) { const b = await (await fetch(dataUrl)).blob(); await V424.wsSave(name, b, "Media"); return name; }
+  async function enhance(a) {
+    let it = a.source_path ? findItem(a.source_path) : null;
+    if (!it && lastUser) { const m = lastUser.match(/([\w./ -]+\.(?:png|jpe?g|webp|gif|bmp))/i); if (m) it = findItem(m[1].trim()); }
+    if (!it && !a.source_path) it = latestImageItem();
+    if (!it) return "No source photo was found to enhance or edit, so nothing was generated. Tell the user to share the photo (+ button) or say which Workspace picture to use. Do NOT draw a new picture instead: that would invent a different person.";
+    const blob = await DB.get(it.id); if (!blob) return "The photo " + it.name + " is missing from Workspace. Nothing was generated.";
+    const action = String(a.action || "").toLowerCase(), prompt = String(a.prompt || lastUser || "");
+    const ai = action === "ai_edit" || action === "edit" || (!action || action === "auto") && asksEdit(prompt) && !asksEnhance(prompt);
+    let note = "";
+    if (ai) {
+      try {
+        const src = await aiEdit(blob, prompt + "\n" + IDENTITY);
+        const name = await saveData("edited-" + Date.now() + ".png", src);
+        logEntry({ who: cfg.name, kind: "image", text: "Edited from " + it.name, extra: src }); noteImage(name, "AI edit of " + it.name);
+        return "Edited the real photo " + it.name + " with AI image editing (the source photo was sent to the edit endpoint). Saved as " + name + " and shown in chat.";
+      } catch (e) { note = "The AI edit failed (" + e.message + "). "; }
+    }
+    try {
+      const r = await enhancePixels(blob, true);
+      const name = await saveData("enhanced-" + Date.now() + ".png", r.dataUrl);
+      logEntry({ who: cfg.name, kind: "image", text: "Enhanced from " + it.name, extra: r.dataUrl }); noteImage(name, "Enhanced copy of " + it.name + " (same person, on-device pixel enhancement)");
+      try { openSheet("chat"); } catch (e) {}
+      return note + "Enhanced the real photo " + it.name + " on this device (contrast, exposure, color balance, clarity" + (r.up ? ", 2x upscale to " + r.w + "x" + r.h : "") + "). The exact person, face, skin tone and hair are preserved because the original pixels were used. Saved as " + name + " and shown in chat. Tell the user briefly.";
+    } catch (e) { return note + "Couldn't enhance " + it.name + ": " + e.message + ". Nothing new was generated."; }
+  }
+
+  // ---- tools ----
+  TOOLS.push(
+    fn("list_files", "List the files in the user's Workspace, including pictures, videos and files they shared.", {}, []),
+    fn("read_file", "Read a file from Workspace, any size: large files come in numbered chunks with the total size and how to read the next chunk. Pictures are shown in the chat and attached so you can see them; videos and audio get a playable card.", { path: str("Workspace file name"), chunk: { type: "number", description: "Chunk number, starting at 1 (optional)" }, offset: { type: "number", description: "Character offset (optional)" } }, ["path"]),
+    fn("show_image", "Show picture(s) from Workspace inline in the chat; tap to open full screen. Leave path empty or 'all' to show every picture.", { path: str("File name, several names separated by commas, or empty/all") }, [])
+  );
+  const ci = TOOLS.find(t => t.function.name === "create_image");
+  if (ci) {
+    ci.function.description += " To ENHANCE, upscale, restore, retouch or EDIT an existing photo, pass action=enhance (on-device, keeps the exact person) or action=ai_edit, and source_path = the photo's Workspace name. Never draw a new person when the user wants their own photo enhanced. Prompts have no character limit.";
+    ci.function.parameters.properties.action = str("Optional: enhance, ai_edit or draw");
+    ci.function.parameters.properties.source_path = str("Optional: Workspace name of the existing photo to enhance or edit");
+  }
+  const _runTool = runTool;
+  runTool = async function (name, a) {
+    a = a || {};
+    if (name === "list_files") return listFiles();
+    if (name === "read_file") return readFile(a);
+    if (name === "show_image") return showImages(a);
+    if (name === "create_image") {
+      const action = String(a.action || "").toLowerCase();
+      let wants = ["enhance", "ai_edit", "edit"].includes(action) || !!a.source_path || asksEnhance(lastUser);
+      if (!wants && asksEdit(lastUser) && latestImageItem() && !/\b(draw|generate|create)\b/i.test(lastUser)) wants = true;
+      if (wants) return enhance(a);
+    }
+    return _runTool(name, a);
+  };
+  const _persona = persona;
+  persona = function () { return _persona() + memoryBlock(); };
+
+  // ---- remember turns and shared pictures ----
+  const _logEntry = logEntry;
+  logEntry = function (e) {
+    _logEntry(e);
+    try {
+      if (e && e.kind === "image" && e.who === "You" && e.extra && window.V424) {
+        fetch(e.extra).then(r => r.blob()).then(async b => { const nm = "shared-" + Date.now() + "-" + String(e.text || "photo").replace(/[^\w.-]+/g, "_").replace(/(\.\w+)?$/, "") + ".jpg"; await V424.wsSave(nm, b, "Media"); noteImage(nm); visionDescribe(b, nm); }).catch(() => {});
+      }
+    } catch (x) {}
+  };
+  const _runTurn = runTurn;
+  runTurn = async function (text) {
+    lastUser = String(text || "");
+    const t = taughtFact(lastUser); if (t) addNote(t);
+    visionQueue.length = 0;
+    try { return await _runTurn(text); }
+    finally { try { S.set("cv430_hist", hist.filter(m => (m.role === "user" || m.role === "assistant") && typeof m.content === "string").slice(-40)); } catch (e) {} }
+  };
+  // restore earlier conversation after reload
+  try {
+    const saved = S.get("cv430_hist", []);
+    if (saved.length && !hist.length) { for (const m of saved) hist.push({ role: m.role, content: m.content }); }
+    else histRestoredShown = true;
+  } catch (e) {}
+
+  // attach queued workspace pictures to the next model request so the AI really sees them
+  const _ask = ask;
+  ask = async function (messages, tools, onText) {
+    if (visionQueue.length && tools) {
+      const q = visionQueue.splice(0, visionQueue.length);
+      messages = messages.concat([{ role: "user", content: [{ type: "text", text: "[The Workspace picture(s) just read or shown are attached here so you can see them: " + q.map(x => x.name).join(", ") + ". Describe or use what you actually see.]" }].concat(q.map(x => ({ type: "image_url", image_url: { url: x.url, detail: "high" } }))) }]);
+    }
+    return _ask(messages, tools, onText);
+  };
+
+  // ---- chat attachments: any size ----
+  $("filePick").onchange = async (e) => {
+    const files = Array.from(e.target.files || []); if (!files.length) return;
+    e.target.value = "";
+    if (files.length === 1 && (isVideo(files[0]))) { lookAtMedia(files, false); return; }
+    const notes = [];
+    for (const f of files) {
+      try {
+        if (f.type.startsWith("image/")) {
+          const url = await shrink(f); pendingImages.push(url); logEntry({ who: "You", kind: "image", text: f.name, extra: url });
+          notes.push("picture " + f.name);
+        } else if (isVideo(f)) { lookAtMedia([f], false); return; }
+        else {
+          const nm = f.name || "file.txt";
+          if (window.V424) await V424.wsSave(nm, f, null);
+          const it = findItem(nm) || { name: nm, id: null };
+          const text = await docText(it, f);
+          logEntry({ who: "You", kind: "code", text: text.length > 20000 ? text.slice(0, 20000) + "\n[showing the start; the whole file is saved in Workspace]" : text, extra: nm });
+          notes.push("Here's my file " + nm + " (saved in Workspace):\n\n" + windowText(nm + ", " + human(f.size), text, 0, -1));
+        }
+      } catch (err) { notes.push((f.name || "file") + ": couldn't open it (" + err.message + ")"); }
+    }
+    userSaid(files.length === 1 && files[0].type.startsWith("image/") ? "I'm sharing a picture. Take a look." : "I'm sharing " + (files.length > 1 ? "these files" : "a file") + ". " + notes.join("\n\n"));
+  };
+
+  // ---- Workspace viewer: show the whole text, in pages for very large files ----
+  return { readFile, listFiles, showImages, enhance, enhancePixels, windowText, docText, asksEnhance, asksEdit, taughtFact, memoryBlock, findItem, latestImageItem, noteImage };
+})();
+window.CV430 = CV430;
 
 </script>
 </body>

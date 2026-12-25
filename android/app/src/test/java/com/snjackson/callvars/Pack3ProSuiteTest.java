@@ -16,7 +16,7 @@ import java.util.zip.ZipInputStream;
 
 import static org.junit.Assert.*;
 
-/** v4.9.29 Pack 3: Pro Suite - docx/xlsx packages, paystub math, Grants.gov parsing, astrology ephemeris, SpaceX parsing, drone commands. */
+/** v4.9.30 Pack 3: Pro Suite - docx/xlsx packages, paystub math, Grants.gov parsing, astrology ephemeris, SpaceX parsing, drone commands. */
 public class Pack3ProSuiteTest {
 
     static Map<String, String> unzip(byte[] zip) throws Exception {
@@ -246,8 +246,8 @@ public class Pack3ProSuiteTest {
 
     @Test public void versionAndMenuWiring() throws Exception {
         String g = new String(Files.readAllBytes(new File("build.gradle").isFile() ? new File("build.gradle").toPath() : new File("app/build.gradle").toPath()), StandardCharsets.UTF_8);
-        assertTrue(g.contains("versionCode 60"));
-        assertTrue(g.contains("versionName '4.9.29'"));
+        assertTrue(g.contains("versionCode 61"));
+        assertTrue(g.contains("versionName '4.9.30'"));
         assertEquals("grants", Features.proSuiteTab("open grants"));
         assertEquals("astro", Features.proSuiteTab("open astrology"));
         assertEquals("drone", Features.proSuiteTab("open drone link"));
