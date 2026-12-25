@@ -199,6 +199,8 @@ final class Features {
     SkillsDevUi skillsDev;
     MediaMachineUi mediaMachine;
     ProSuiteUi proSuite;
+    TradingHubUi tradingHub;
+    TradingHubUi tradingHubUi() { if (tradingHub == null) tradingHub = new TradingHubUi(a); return tradingHub; }
     ProSuiteUi proSuiteUi() { if (proSuite == null) proSuite = new ProSuiteUi(a, host.tools().workspace()); return proSuite; }
     MediaMachineUi mediaMachineUi() { if (mediaMachine == null) mediaMachine = new MediaMachineUi(a, host.tools().workspace()); return mediaMachine; }
     SkillsDevUi skillsDevUi() { if (skillsDev == null) skillsDev = new SkillsDevUi(a, host.tools().workspace(), text -> sendSkillToAssistant(text)); return skillsDev; }
@@ -238,6 +240,7 @@ final class Features {
                 "\uD83D\uDEE0\uFE0F Skills, n8n & Dev Lab",
                 "🎬 Media Machine & Meme Studio",
                 "\uD83E\uDDF0 Pro Suite (Docs, Grants, SpaceX & Lab)",
+                "\uD83D\uDCC8 Trading & Odds Hub (Kalshi + BetMGM)",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -274,6 +277,7 @@ final class Features {
                 case 28: skillsDevUi().show(); break;
                 case 29: mediaMachineUi().show(); break;
                 case 30: proSuiteUi().show(); break;
+                case 31: tradingHubUi().show(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -509,7 +513,7 @@ final class Features {
         tracker.schema(t);
         t.put(Tools.fn("uai_eos_hub", "Open the UAI-EOS Hosting & Ecosystem Hub: free website hosting on GitHub Pages, Digital Lifeline website rescue checks, "
                 + "Domain Switchboard, Universal Data Architect, Nson code converter, Omni Weaver ecosystems, Memory & Knowledge vault, Compute & Infrastructure Control Plane (control_plane), Autonomous General Orchestrator (general_orchestrate).",
-                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane, general_orchestrate, interview_mode (open Interview Mode), skills_lab / n8n / github_repos / key_generator (open Skills, n8n & Dev Lab), run_skill:<name> (run a saved Teachable Skill), media_machine / creditless_video / meme_maker (open Media Machine & Meme Studio), pro_suite / docs / paystub / grants / astrology / spacex / public_cams / protocols / drone_link (open Pro Suite: Docs, Grants, SpaceX & Lab)"),
+                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane, general_orchestrate, interview_mode (open Interview Mode), skills_lab / n8n / github_repos / key_generator (open Skills, n8n & Dev Lab), run_skill:<name> (run a saved Teachable Skill), media_machine / creditless_video / meme_maker (open Media Machine & Meme Studio), pro_suite / docs / paystub / grants / astrology / spacex / public_cams / protocols / drone_link (open Pro Suite: Docs, Grants, SpaceX & Lab), trading_hub / kalshi / kalshi_bot / betmgm / odds_scanner (open Trading & Odds Hub: Kalshi Trading Bot + BetMGM Odds Scanner)"),
                         "domain", Tools.str("Domain to check live, for lifeline, domain_check or domain_dns_wire")), (String[]) null));
         fixIt.schema(t);
         machines.schema(t);
@@ -709,6 +713,19 @@ final class Features {
         });
     }
 
+    /** v4.9.31: voice/chat access to Trading & Odds Hub (Kalshi + BetMGM). */
+    String tradingHubIntercept(String heard) {
+        String h = heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
+        if (h.isEmpty() || !h.matches(".*\\b(open|show|go to|launch|start)\\b.*\\b(trading hub|trading and odds hub|trading odds hub|odds hub|kalshi|kalshi bot|kalshi trading bot|betmgm|bet mgm|odds scanner)\\b.*")) return null;
+        String tab = tradingHubTab(h);
+        a.runOnUiThread(() -> tradingHubUi().show(tab));
+        return "Opened Trading & Odds Hub (Kalshi + BetMGM).";
+    }
+
+    static String tradingHubTab(String h) {
+        return h.matches(".*\\b(betmgm|bet mgm|odds scanner)\\b.*") && !h.contains("kalshi") ? "betmgm" : "kalshi";
+    }
+
     /** v4.9.29: voice/chat access to Pro Suite (Docs, Grants, SpaceX & Lab). */
     String proSuiteIntercept(String heard) {
         String h = heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
@@ -771,6 +788,8 @@ final class Features {
         }
         if (skipSkillIntercept) skipSkillIntercept = false;
         else {
+        String th = tradingHubIntercept(heard);
+        if (th != null) return th;
         String ps = proSuiteIntercept(heard);
         if (ps != null) return ps;
         String mm = mediaMachineIntercept(heard);

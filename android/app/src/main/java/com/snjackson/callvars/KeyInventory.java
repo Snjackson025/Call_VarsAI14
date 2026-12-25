@@ -138,6 +138,10 @@ final class KeyInventory {
             for (String f : s[3].split(",")) sk.append(sk.length() > 0 ? "," : "").append("s:store_").append(s[0]).append("_").append(f);
             c.add(e("store_" + s[0], s[1], C6, sk.toString(), "Lets the store agent read and manage products, orders and inventory on " + s[1] + ".", "store,ecommerce", ROTATE, s[2], "none"));
         }
+        // v4.9.31: Trading & Odds Hub (Kalshi + BetMGM)
+        c.add(e("kalshi_key_id", "Kalshi Key ID", C6, "s:kalshi_key_id", "Identifies your Kalshi API key for the Kalshi Trading Bot (Trading & Odds Hub).", "trading,kalshi", ROTATE, "https://kalshi.com/account/profile", "kalshi"));
+        c.add(e("kalshi_private_key", "Kalshi Private Key (PEM)", C6, "s:kalshi_private_key_pem", "Signs Kalshi Trading Bot requests (RSA-PSS or Ed25519). Demo keys work on Demo; kalshi.com keys work on Production.", "trading,kalshi", ROTATE, "https://kalshi.com/account/profile", "kalshi"));
+        c.add(e("odds_api_key", "TheRundown / Odds API Key", C6, "s:odds_api_key", "Reads live BetMGM odds for the BetMGM Odds & Line Scanner (The Odds API or TheRundown free tiers).", "odds,betmgm", ROTATE, "https://the-odds-api.com/", "odds"));
         c.add(e("brave", "Brave Search", C6, "p:brave_key", "Lets CallVars search the web with Brave Search.", "web_search", ROTATE, "https://api-dashboard.search.brave.com/app/keys", "ai:brave"));
         c.add(e("google_cse", "Google Programmable Search", C6, "p:google_cse_key,p:google_cse_cx", "Lets CallVars search the web with Google.", "web_search", ROTATE, "https://programmablesearchengine.google.com/", "none"));
         return c;
@@ -374,6 +378,29 @@ final class KeyInventory {
                 }
             } else if (t.equals("cloudinary")) {
                 k = cloudinary(c);
+            } else if (t.equals("kalshi")) {
+                k.ran = true;
+                String pem = SecureStore.get(c).getString("kalshi_private_key_pem", "");
+                if (!pem.trim().isEmpty()) {
+                    try { KalshiSigner.load(pem); } catch (Exception ex) { k.ok = false; k.msg = "The Kalshi private key could not be read: " + ex.getMessage(); return k; }
+                }
+                if (KalshiClient.keyId(c).isEmpty() || pem.trim().isEmpty()) { k.ok = false; k.msg = "Saved, but both the Kalshi Key ID and the Kalshi Private Key (PEM) are needed."; return k; }
+                KalshiClient.Resp r = KalshiClient.call(c, "GET", "/portfolio/balance", null, true);
+                k.ok = r.ok();
+                k.msg = KalshiClient.envName(KalshiClient.isProd(c)) + " - " + (r.ok() ? "Kalshi accepted the signed request (" + KalshiSigner.keyTypeName(pem) + ")." : KalshiClient.describe(r));
+            } else if (t.equals("odds")) {
+                k.ran = true;
+                String key = BetMgmOdds.key(c);
+                BetMgmOdds.Resp r = BetMgmOdds.get("https://api.the-odds-api.com/v4/sports/?apiKey=" + BetMgmOdds.enc(key), null);
+                if (r.code == 200) { k.ok = true; k.msg = "The Odds API accepted the key."; }
+                else {
+                    // sports list is public, so confirm the key with an events request instead
+                    java.util.Map<String, String> h3 = new java.util.HashMap<>(); h3.put("X-TheRundown-Key", key);
+                    String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+                    BetMgmOdds.Resp r3 = BetMgmOdds.get("https://therundown.io/api/v2/sports/4/events/" + today + "?market_ids=1", h3);
+                    if (r3.code == 200) { k.ok = true; k.msg = "TheRundown accepted the key."; }
+                    else { k.ok = false; k.msg = "Neither The Odds API (HTTP " + r.code + ") nor TheRundown (HTTP " + r3.code + ") accepted this key."; }
+                }
             } else if (t.startsWith("ai:")) {
                 k = aiCheck(c, en, t.substring(3));
             } else {

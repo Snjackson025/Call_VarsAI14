@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>CallVarsAI214 iPhone v4.9.30</title>
+<title>CallVarsAI214 iPhone v4.9.31</title>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -175,7 +175,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "4.9.30";
+const CV_VERSION = "4.9.31";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -2533,7 +2533,7 @@ window.V424 = V424;
   openSettings = function () {
     origSettings();
     const f = $("setForm");
-    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.30 hubs";
+    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.31 hubs";
     const more = Array.from(f.querySelectorAll("h3")).find(x => x.textContent === "More");
     (more || f).insertAdjacentElement(more ? "beforebegin" : "beforeend", h);
     ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.className = "big v4menu"; x.innerHTML = label; x.onclick = () => { closeSheet("settings"); fn(); }; h.insertAdjacentElement("afterend", x); });
@@ -2561,7 +2561,7 @@ window.V424 = V424;
   [["Chat", () => $("bChat").click()], ["Call", () => $("bCall").click()], ["Apps", () => $("bApps").click()], ["Settings", () => $("bSet").click()], ["More", () => $("bMore").click()]].forEach(([l, fn]) => { const x = document.createElement("button"); x.textContent = l; x.onclick = fn; callPanel.querySelector(".v4fb").appendChild(x); });
   callPanel.classList.add("min"); callPanel.querySelector(".v4fmin").innerHTML = "&#43;";
 
-  document.title = "CallVarsAI214 iPhone v4.9.30";
+  document.title = "CallVarsAI214 iPhone v4.9.31";
 })();
 
 
@@ -5080,6 +5080,823 @@ const CV430 = (() => {
   return { readFile, listFiles, showImages, enhance, enhancePixels, windowText, docText, asksEnhance, asksEdit, taughtFact, memoryBlock, findItem, latestImageItem, noteImage };
 })();
 window.CV430 = CV430;
+
+
+
+// ================= v4.9.31: Trading & Odds Hub (Kalshi Trading Bot + BetMGM Odds & Line Scanner) =================
+(() => {
+  const V = V424;
+  const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const LS = {
+    get(k, d) { try { const v = localStorage.getItem("cv431_" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem("cv431_" + k, JSON.stringify(v)); } catch (e) { } }
+  };
+  const btn = (label, cls, id) => V.btn(label, cls, id);
+  const link = (label, url) => V.link(label, url);
+
+  // ---------------- Kalshi signing ----------------
+  const K = {
+    DEMO_READ: "https://external-api-read.demo.kalshi.co/trade-api/v2",
+    DEMO_TRADE: "https://external-api.demo.kalshi.co/trade-api/v2",
+    PROD_READ: "https://external-api-read.kalshi.com/trade-api/v2",
+    PROD_TRADE: "https://external-api.kalshi.com/trade-api/v2"
+  };
+  function signPath(pathOrUrl) {
+    let p = String(pathOrUrl || "").trim();
+    const s = p.indexOf("://");
+    if (s >= 0) { const slash = p.indexOf("/", s + 3); p = slash < 0 ? "/" : p.slice(slash); }
+    const q = p.indexOf("?"); if (q >= 0) p = p.slice(0, q);
+    const h = p.indexOf("#"); if (h >= 0) p = p.slice(0, h);
+    if (!p.startsWith("/")) p = "/" + p;
+    if (p !== "/trade-api/v2" && !p.startsWith("/trade-api/v2/")) p = "/trade-api/v2" + p;
+    return p;
+  }
+  function preSign(ts, method, path) { return String(ts) + String(method).toUpperCase() + signPath(path); }
+  function b64ToBytes(b64) { const bin = atob(b64.replace(/\s+/g, "")); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  function bytesToB64(u) { let s = ""; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
+  function pemDer(pem) {
+    const s = String(pem || "").replace(/\\n/g, "\n");
+    if (/ENCRYPTED/.test(s)) throw new Error("This private key is encrypted with a passphrase. Use the unencrypted PEM Kalshi gives you.");
+    const body = s.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
+    if (!body) throw new Error("The private key is empty.");
+    return b64ToBytes(body);
+  }
+  // minimal DER reader
+  function derRead(b, p) {
+    const tag = b[p++]; let len = b[p++];
+    if (len & 0x80) { const n = len & 0x7f; len = 0; for (let i = 0; i < n; i++) len = (len << 8) | b[p++]; }
+    return { tag, start: p, end: p + len, next: p + len };
+  }
+  function oidStr(b, s, e) {
+    let out = "", v = 0, first = true;
+    for (let i = s; i < e; i++) { v = (v << 7) | (b[i] & 0x7f); if (!(b[i] & 0x80)) { if (first) { out += Math.floor(v / 40) + "." + (v % 40); first = false; } else out += "." + v; v = 0; } }
+    return out;
+  }
+  function derLen(n) { if (n < 128) return [n]; if (n < 256) return [0x81, n]; return [0x82, n >> 8, n & 255]; }
+  function derWrap(tag, bytes) { return new Uint8Array([tag, ...derLen(bytes.length), ...bytes]); }
+  function pkcs1ToPkcs8(pkcs1) {
+    const alg = derWrap(0x30, new Uint8Array([0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00]));
+    const ver = new Uint8Array([0x02, 0x01, 0x00]);
+    const oct = derWrap(0x04, pkcs1);
+    return derWrap(0x30, new Uint8Array([...ver, ...alg, ...oct]));
+  }
+  function loadKeyInfo(pem) {
+    const s = String(pem || "").replace(/\\n/g, "\n");
+    const der = pemDer(s);
+    if (/BEGIN RSA PRIVATE KEY/.test(s)) return { type: "RSA", pkcs8: pkcs1ToPkcs8(der) };
+    const seq = derRead(der, 0);
+    let p = seq.start;
+    const ver = derRead(der, p); p = ver.next;
+    const alg = derRead(der, p); p = alg.next;
+    const oid = derRead(der, alg.start);
+    const o = oidStr(der, oid.start, oid.end);
+    if (o === "1.2.840.113549.1.1.1") return { type: "RSA", pkcs8: der };
+    if (o === "1.3.101.112") {
+      const inner = derRead(der, p);
+      let seed = der.slice(inner.start, inner.end);
+      if (seed[0] === 0x04) { const l = seed[1]; seed = seed.slice(2, 2 + l); }
+      if (seed.length !== 32) throw new Error("Ed25519 private key seed is not 32 bytes.");
+      return { type: "Ed25519", seed };
+    }
+    throw new Error("Unsupported private key type (OID " + o + "). Use an RSA or Ed25519 PEM key from Kalshi.");
+  }
+  function keyTypeName(pem) { try { const k = loadKeyInfo(pem); return k.type === "RSA" ? "RSA-PSS" : "Ed25519"; } catch (e) { return "unknown"; } }
+
+  // Pure-JS Ed25519 (RFC 8032), used when WebCrypto has no Ed25519.
+  const ED = (() => {
+    const P = (1n << 255n) - 19n;
+    const L = (1n << 252n) + 27742317777372353535851937790883648493n;
+    const mod = (a, m = P) => { const r = a % m; return r >= 0n ? r : r + m; };
+    const pow = (b, e, m = P) => { let r = 1n; b = mod(b, m); while (e > 0n) { if (e & 1n) r = r * b % m; b = b * b % m; e >>= 1n; } return r; };
+    const inv = a => pow(a, P - 2n);
+    const D = mod(-121665n * inv(121666n));
+    const I = pow(2n, (P - 1n) / 4n);
+    const recoverX = (y, sign) => {
+      const y2 = y * y % P;
+      const u = mod(y2 - 1n), v = mod(D * y2 + 1n);
+      const uv = u * inv(v) % P;
+      let x = pow(uv, (P + 3n) / 8n);
+      if (mod(x * x - uv) !== 0n) x = x * I % P;
+      if (mod(x * x * v - u) !== 0n) return null;
+      if (x === 0n && sign === 1) return null;
+      if (Number(x & 1n) !== sign) x = P - x;
+      return x;
+    };
+    const By = 4n * inv(5n) % P, Bx = recoverX(By, 0);
+    const B = [Bx, By, 1n, Bx * By % P];
+    const N = [0n, 1n, 1n, 0n];
+    const add = (p, q) => {
+      const a = mod(p[1] - p[0]) * mod(q[1] - q[0]) % P;
+      const b = mod(p[1] + p[0]) * mod(q[1] + q[0]) % P;
+      const c = 2n * p[3] * D % P * q[3] % P;
+      const d = 2n * p[2] % P * q[2] % P;
+      const e = mod(b - a), f = mod(d - c), g = (d + c) % P, h = (b + a) % P;
+      return [e * f % P, g * h % P, f * g % P, e * h % P];
+    };
+    const mul = (s, p) => { let q = N; for (let i = s.toString(2).length - 1; i >= 0; i--) { q = add(q, q); if ((s >> BigInt(i)) & 1n) q = add(q, p); } return q; };
+    const fromLE = b => { let r = 0n; for (let i = b.length - 1; i >= 0; i--) r = (r << 8n) | BigInt(b[i]); return r; };
+    const toLE = (v, n) => { const o = new Uint8Array(n); for (let i = 0; i < n; i++) { o[i] = Number(v & 255n); v >>= 8n; } return o; };
+    const encode = p => { const zi = inv(p[2]); const x = p[0] * zi % P, y = p[1] * zi % P; const o = toLE(y, 32); if (x & 1n) o[31] |= 0x80; return o; };
+    const decode = s => { const c = s.slice(); const sign = c[31] >> 7; c[31] &= 0x7f; const y = fromLE(c); if (y >= P) return null; const x = recoverX(y, sign); if (x == null) return null; return [x, y, 1n, x * y % P]; };
+    const eq = (p, q) => mod(p[0] * q[2] - q[0] * p[2]) === 0n && mod(p[1] * q[2] - q[1] * p[2]) === 0n;
+    const sha512 = async (...parts) => {
+      const len = parts.reduce((a, b) => a + b.length, 0); const all = new Uint8Array(len); let o = 0;
+      for (const p of parts) { all.set(p, o); o += p.length; }
+      return new Uint8Array(await crypto.subtle.digest("SHA-512", all));
+    };
+    async function publicKey(seed) { const h = await sha512(seed); const a = h.slice(0, 32); a[0] &= 248; a[31] &= 127; a[31] |= 64; return encode(mul(fromLE(a), B)); }
+    async function sign(seed, msg) {
+      const h = await sha512(seed); const a = h.slice(0, 32); a[0] &= 248; a[31] &= 127; a[31] |= 64;
+      const s = fromLE(a), prefix = h.slice(32, 64);
+      const A = encode(mul(s, B));
+      const r = fromLE(await sha512(prefix, msg)) % L;
+      const R = encode(mul(r, B));
+      const k = fromLE(await sha512(R, A, msg)) % L;
+      const S = (r + k * s) % L;
+      const out = new Uint8Array(64); out.set(R, 0); out.set(toLE(S, 32), 32); return out;
+    }
+    async function verify(pub, msg, sig) {
+      if (sig.length !== 64 || pub.length !== 32) return false;
+      const A = decode(pub), R = decode(sig.slice(0, 32)); if (!A || !R) return false;
+      const S = fromLE(sig.slice(32)); if (S >= L) return false;
+      const k = fromLE(await sha512(sig.slice(0, 32), pub, msg)) % L;
+      return eq(mul(S, B), add(R, mul(k, A)));
+    }
+    return { sign, verify, publicKey };
+  })();
+
+  async function sign(pem, message) {
+    const info = loadKeyInfo(pem);
+    const msg = new TextEncoder().encode(message);
+    if (info.type === "RSA") {
+      const key = await crypto.subtle.importKey("pkcs8", info.pkcs8, { name: "RSA-PSS", hash: "SHA-256" }, false, ["sign"]);
+      const sig = await crypto.subtle.sign({ name: "RSA-PSS", saltLength: 32 }, key, msg);
+      return bytesToB64(new Uint8Array(sig));
+    }
+    try {
+      const pkcs8 = pemDer(pem);
+      const key = await crypto.subtle.importKey("pkcs8", pkcs8, { name: "Ed25519" }, false, ["sign"]);
+      const sig = await crypto.subtle.sign({ name: "Ed25519" }, key, msg);
+      return bytesToB64(new Uint8Array(sig));
+    } catch (e) {
+      return bytesToB64(await ED.sign(info.seed, msg));
+    }
+  }
+
+  // ---------------- Kalshi API ----------------
+  const isProd = () => LS.get("kalshi_env", "demo") === "prod";
+  const envName = prod => prod ? "PRODUCTION (LIVE MONEY)" : "DEMO (Paper Trading)";
+  const base = (prod, method) => { const read = /^(GET|HEAD)$/i.test(method); return prod ? (read ? K.PROD_READ : K.PROD_TRADE) : (read ? K.DEMO_READ : K.DEMO_TRADE); };
+  const keyId = () => V.keyGet("kalshi_key_id");
+  const pem = () => V.keyGet("kalshi_private_key_pem");
+  const hasKeys = () => !!keyId() && !!pem();
+
+  async function call(method, path, body, auth) {
+    const url = base(isProd(), method) + (path.startsWith("/") ? path : "/" + path);
+    const headers = { Accept: "application/json" };
+    if (auth) {
+      if (!hasKeys()) return { code: 0, body: "", error: "Add your Kalshi Key ID and Kalshi Private Key (PEM) in My Keys & Health first." };
+      const ts = String(Date.now());
+      try {
+        headers["KALSHI-ACCESS-KEY"] = keyId();
+        headers["KALSHI-ACCESS-TIMESTAMP"] = ts;
+        headers["KALSHI-ACCESS-SIGNATURE"] = await sign(pem(), preSign(ts, method, path));
+      } catch (e) { return { code: 0, body: "", error: "Could not sign with the Kalshi private key: " + e.message }; }
+    }
+    const opt = { method, headers };
+    if (body != null) { headers["Content-Type"] = "application/json"; opt.body = typeof body === "string" ? body : JSON.stringify(body); }
+    try { const r = await fetch(url, opt); return { code: r.status, body: await r.text() }; }
+    catch (e) { return { code: 0, body: "", error: "Request failed: " + e.message + (isProd() ? " (Kalshi Production may block some networks.)" : "") }; }
+  }
+  function describe(r) {
+    if (r.error) return r.error;
+    let msg = r.body;
+    try { const j = JSON.parse(r.body); if (j.error) msg = (j.error.code || "") + " " + (j.error.message || ""); else if (j.message) msg = j.message; } catch (e) { }
+    msg = String(msg).replace(/\s+/g, " ").trim().slice(0, 400);
+    let hint = "";
+    if (r.code === 401) hint = " (Kalshi rejected the signature: check the Key ID and private key, and that the key belongs to this environment - Demo keys only work on Demo.)";
+    if (r.code === 403) hint = " (Forbidden: the key may lack trade permission, or Kalshi blocked this network.)";
+    return "HTTP " + r.code + ": " + msg + hint;
+  }
+  const ok = r => r.code >= 200 && r.code < 300;
+  const num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+  const cents = d => Math.round(d * 100);
+  function dollars(m, dk, ck) { if (m[dk] != null) return num(m[dk]); if (m[ck] != null) return num(m[ck]) / 100; return 0; }
+  function parseMarket(m) {
+    return { ticker: m.ticker || "", title: m.title || "", sub: m.yes_sub_title || "", status: m.status || "",
+      yesBid: dollars(m, "yes_bid_dollars", "yes_bid"), yesAsk: dollars(m, "yes_ask_dollars", "yes_ask"),
+      noBid: dollars(m, "no_bid_dollars", "no_bid"), noAsk: dollars(m, "no_ask_dollars", "no_ask"),
+      last: dollars(m, "last_price_dollars", "last_price"), volume: m.volume_fp != null ? num(m.volume_fp) : num(m.volume) };
+  }
+  function marketLine(m) {
+    let t = m.title; if (m.sub && !t.includes(m.sub)) t += " - " + m.sub;
+    return m.ticker + "\n" + t + "\nYES bid " + cents(m.yesBid) + "\u00A2 / ask " + cents(m.yesAsk) + "\u00A2   NO bid " + cents(m.noBid) + "\u00A2 / ask " + cents(m.noAsk) + "\u00A2\nLast " + cents(m.last) + "\u00A2   Volume " + Math.round(m.volume).toLocaleString("en-US");
+  }
+  const hay = m => (m.ticker + " " + m.title + " " + m.sub).toLowerCase();
+  async function markets(search) {
+    const r = await call("GET", "/markets?status=open&mve_filter=exclude&limit=200", null, false);
+    if (!ok(r)) throw new Error(describe(r));
+    const s = String(search || "").trim().toLowerCase();
+    let out = (JSON.parse(r.body).markets || []).map(parseMarket).filter(m => !s || hay(m).includes(s));
+    if (s && !out.length) {
+      const e = await call("GET", "/events?status=open&with_nested_markets=true&limit=200", null, false);
+      if (ok(e)) for (const ev of (JSON.parse(e.body).events || [])) {
+        const et = ((ev.title || "") + " " + (ev.event_ticker || "") + " " + (ev.category || "")).toLowerCase();
+        for (const mm of (ev.markets || [])) { const m = parseMarket(mm); if (!m.title) m.title = ev.title || ""; if (et.includes(s) || hay(m).includes(s)) out.push(m); }
+      }
+    }
+    return out;
+  }
+  async function market(ticker) {
+    const r = await call("GET", "/markets/" + encodeURIComponent(ticker.trim()), null, false);
+    if (!ok(r)) throw new Error(describe(r));
+    return parseMarket(JSON.parse(r.body).market);
+  }
+  async function orderbook(ticker) {
+    const r = await call("GET", "/markets/" + encodeURIComponent(ticker.trim()) + "/orderbook", null, false);
+    if (!ok(r)) throw new Error(describe(r));
+    const j = JSON.parse(r.body);
+    const fp = !!j.orderbook_fp, ob = j.orderbook_fp || j.orderbook;
+    let b = "ORDER BOOK " + ticker.trim() + "\n";
+    if (!ob) return b + r.body;
+    for (const side of ["yes", "no"]) {
+      const a = ob[fp ? side + "_dollars" : side];
+      b += side.toUpperCase() + " bids (price x contracts):\n";
+      if (!a || !a.length) { b += "  none\n"; continue; }
+      for (let i = a.length - 1; i >= 0 && i >= a.length - 10; i--) b += "  " + cents(fp ? num(a[i][0]) : num(a[i][0]) / 100) + "\u00A2 x " + a[i][1] + "\n";
+    }
+    return b + "(A YES bid at X is the same as a NO ask at 100-X.)";
+  }
+  async function balance() {
+    const r = await call("GET", "/portfolio/balance", null, true);
+    if (!ok(r)) throw new Error(describe(r));
+    const j = JSON.parse(r.body);
+    const bal = j.balance_dollars != null ? num(j.balance_dollars) : num(j.balance) / 100;
+    return envName(isProd()) + "\nCash balance: $" + bal.toFixed(2) + "\nPositions value: $" + (num(j.portfolio_value) / 100).toFixed(2);
+  }
+  async function positions() {
+    const r = await call("GET", "/portfolio/positions?limit=100&count_filter=position", null, true);
+    if (!ok(r)) throw new Error(describe(r));
+    const a = JSON.parse(r.body).market_positions || [];
+    if (!a.length) return "No open positions.";
+    let b = "POSITIONS (" + a.length + ")\n";
+    for (const p of a) {
+      const pos = p.position_fp != null ? p.position_fp : p.position;
+      const exp = p.market_exposure_dollars != null ? "$" + p.market_exposure_dollars : "$" + (num(p.market_exposure) / 100).toFixed(2);
+      b += p.ticker + "  contracts " + pos + "  exposure " + exp + (p.realized_pnl_dollars != null ? "  realized P&L $" + p.realized_pnl_dollars : "") + "\n";
+    }
+    return b;
+  }
+  async function orders() {
+    const r = await call("GET", "/portfolio/orders?limit=100&status=resting", null, true);
+    if (!ok(r)) throw new Error(describe(r));
+    return (JSON.parse(r.body).orders || []).map(o => ({
+      id: o.order_id, ticker: o.ticker, side: o.outcome_side || o.side || "",
+      action: o.book_side ? (o.book_side === "bid" ? "buy" : "sell") : (o.action || ""),
+      price: o.yes_price_dollars != null ? o.yes_price_dollars : (o.yes_price != null ? (o.yes_price / 100).toFixed(2) : ""),
+      remaining: o.remaining_count_fp != null ? o.remaining_count_fp : o.remaining_count
+    }));
+  }
+  async function cancel(id) {
+    const r = await call("DELETE", "/portfolio/events/orders/" + encodeURIComponent(id.trim()), null, true);
+    if (r.code === 404 || r.code === 410) { const l = await call("DELETE", "/portfolio/orders/" + encodeURIComponent(id.trim()), null, true); if (ok(l)) return "Cancelled order " + id + "."; }
+    if (!ok(r)) throw new Error(describe(r));
+    return "Cancelled order " + id + ".";
+  }
+  const orderCost = (action, priceCents, count) => priceCents / 100 * count;
+  const trimNum = d => Number.isInteger(d) ? String(d) : String(d);
+  function costText(action, side, priceCents, count) {
+    const cost = orderCost(action, priceCents, count);
+    return action.toUpperCase() + " " + trimNum(count) + " " + side.toUpperCase() + " contracts at " + priceCents + "\u00A2 = $" + cost.toFixed(2) + ". " +
+      (action === "buy" ? "Max payout if " + side.toUpperCase() + " wins: $" + count.toFixed(2) + " (profit up to $" + (count - cost).toFixed(2) + ")." : "You receive about $" + cost.toFixed(2) + " if it fills.");
+  }
+  function uuid() { try { return crypto.randomUUID(); } catch (e) { return "cv" + Date.now() + Math.random().toString(16).slice(2); } }
+  // Kalshi removed legacy POST /portfolio/orders (HTTP 410); V2 POST /portfolio/events/orders quotes from the YES side.
+  function orderBody(ticker, action, side, priceCents, count) {
+    const buy = action.toLowerCase() === "buy", yes = side.toLowerCase() === "yes";
+    const bid = buy === yes;
+    const yesCents = yes ? priceCents : 100 - priceCents;
+    return { ticker: ticker.trim(), client_order_id: "cv-" + uuid(), side: bid ? "bid" : "ask", count: count.toFixed(2), price: (yesCents / 100).toFixed(4), time_in_force: "good_till_canceled", self_trade_prevention_type: "taker_at_cross" };
+  }
+  async function placeOrder(ticker, action, side, priceCents, count) {
+    if (!ticker || !ticker.trim()) throw new Error("Enter a market ticker.");
+    if (priceCents < 1 || priceCents > 99) throw new Error("Limit price must be between 1 and 99 cents.");
+    if (!(count > 0)) throw new Error("Contract count must be more than 0.");
+    const r = await call("POST", "/portfolio/events/orders", orderBody(ticker, action, side, priceCents, count), true);
+    if (!ok(r)) throw new Error(describe(r));
+    let id = ""; try { const j = JSON.parse(r.body); id = j.order_id || (j.order && j.order.order_id) || ""; } catch (e) { }
+    return envName(isProd()) + ": order accepted" + (id ? " (id " + id + ")" : "") + ". " + costText(action, side, priceCents, count);
+  }
+
+  // ---------------- bot rules & guardrails ----------------
+  const rules = () => LS.get("rules", []);
+  const saveRules = r => LS.set("rules", r);
+  const guardCfg = () => LS.get("guard", { maxTrade: 5, maxDay: 25, cooldown: 30, interval: 60 });
+  const killed = () => !!LS.get("kill", false);
+  const today = () => new Date().toISOString().slice(0, 10);
+  const spentToday = () => num(LS.get("spent_" + today(), 0));
+  function guard(isKilled, cost, maxTrade, spent, maxDay, lastMs, nowMs, cooldown) {
+    if (isKilled) return "KILL SWITCH is ON - no orders are sent.";
+    if (cost > maxTrade + 1e-9) return "Blocked: $" + cost.toFixed(2) + " is over the max spend per trade ($" + maxTrade.toFixed(2) + ").";
+    if (spent + cost > maxDay + 1e-9) return "Blocked: daily spend cap reached ($" + spent.toFixed(2) + " spent today + $" + cost.toFixed(2) + " > $" + maxDay.toFixed(2) + ").";
+    if (lastMs > 0 && nowMs - lastMs < cooldown * 1000) return "Waiting: cooldown, " + Math.ceil((cooldown * 1000 - (nowMs - lastMs)) / 1000) + "s left.";
+    return null;
+  }
+  function ruleText(r) {
+    const c = trimNum(r.count);
+    if (r.type === "buy_no_below") return "If " + r.ticker + " NO ask <= " + r.cents + "\u00A2, buy " + c + " NO contracts";
+    if (r.type === "take_profit_yes") return "Take-profit sell when " + r.ticker + " YES bid >= " + r.cents + "\u00A2 (" + c + " contracts)";
+    if (r.type === "stop_loss_yes") return "Stop-loss sell when " + r.ticker + " YES bid <= " + r.cents + "\u00A2 (" + c + " contracts)";
+    return "If " + r.ticker + " YES ask <= " + r.cents + "\u00A2, buy " + c + " YES contracts";
+  }
+  function triggers(r, m) {
+    if (r.type === "buy_no_below") return m.noAsk > 0 && cents(m.noAsk) <= r.cents;
+    if (r.type === "take_profit_yes") return m.yesBid > 0 && cents(m.yesBid) >= r.cents;
+    if (r.type === "stop_loss_yes") return m.yesBid > 0 && cents(m.yesBid) <= r.cents;
+    return m.yesAsk > 0 && m.yesAsk < 0.9999 && cents(m.yesAsk) <= r.cents;
+  }
+  const orderFor = r => (r.type === "buy_no_below" ? ["buy", "no"] : (r.type === "take_profit_yes" || r.type === "stop_loss_yes") ? ["sell", "yes"] : ["buy", "yes"]);
+  function log(line) {
+    const stamp = new Date().toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const all = (stamp + "  " + line + "\n" + LS.get("log", "")).split("\n").slice(0, 200).join("\n");
+    LS.set("log", all);
+    if (botLogEl) show(botLogEl, all);
+  }
+  let botRunning = false, botTimer = null, botLogEl = null, botStateEl = null;
+  function refreshBot() {
+    if (!botStateEl) return;
+    const g = guardCfg();
+    botStateEl.textContent = "Bot: " + (botRunning ? "RUNNING" : "stopped") + (killed() ? "  |  KILL SWITCH ON" : "") + "  |  " + (isProd() ? "LIVE" : "DEMO") + "  |  spent today $" + spentToday().toFixed(2) + " of $" + num(g.maxDay).toFixed(2);
+  }
+  async function runBotOnce() {
+    const env = isProd() ? "LIVE" : "DEMO";
+    if (killed()) { log("[" + env + "] Kill switch is ON. Bot check skipped."); refreshBot(); return; }
+    if (!hasKeys()) { log("[" + env + "] No Kalshi keys saved. Bot check skipped."); refreshBot(); return; }
+    const rs = rules();
+    for (const r of rs) {
+      if (r.enabled === false || r.done) continue;
+      try {
+        const m = await market(r.ticker);
+        const hit = triggers(r, m);
+        log("[" + env + "] Check " + r.ticker + ": YES bid " + cents(m.yesBid) + "c ask " + cents(m.yesAsk) + "c, NO ask " + cents(m.noAsk) + "c -> " + (hit ? "RULE MET" : "not met") + " (" + ruleText(r) + ")");
+        if (!hit) continue;
+        const [action, side] = orderFor(r);
+        const cost = orderCost(action, r.cents, r.count);
+        const g = guardCfg();
+        const why = guard(killed(), action === "buy" ? cost : 0, num(g.maxTrade), spentToday(), num(g.maxDay), num(LS.get("last_order", 0)), Date.now(), num(g.cooldown));
+        if (why) { log("[" + env + "] " + why); continue; }
+        const res = await placeOrder(r.ticker, action, side, r.cents, r.count);
+        LS.set("last_order", Date.now());
+        if (action === "buy") LS.set("spent_" + today(), spentToday() + cost);
+        r.done = true;
+        log("[" + env + "] ORDER SENT: " + res);
+      } catch (e) { log("[" + env + "] Error on " + r.ticker + ": " + e.message); }
+    }
+    saveRules(rs);
+    refreshBot();
+  }
+  function stopBot(reason) { botRunning = false; if (botTimer) clearTimeout(botTimer); botTimer = null; if (reason) log(reason); refreshBot(); }
+  async function botLoop() {
+    if (!botRunning || killed()) { botRunning = false; refreshBot(); return; }
+    await runBotOnce();
+    if (botRunning) botTimer = setTimeout(botLoop, Math.max(15, num(guardCfg().interval)) * 1000);
+  }
+
+  // ---------------- BetMGM odds ----------------
+  const SPORTS = [["americanfootball_nfl", "2", "NFL"], ["americanfootball_ncaaf", "1", "NCAA Football"], ["basketball_nba", "4", "NBA"],
+    ["basketball_ncaab", "5", "NCAA Basketball"], ["baseball_mlb", "3", "MLB"], ["icehockey_nhl", "6", "NHL"],
+    ["mma_mixed_martial_arts", "7", "MMA / UFC"], ["soccer_epl", "11", "EPL Soccer"], ["soccer_usa_mls", "10", "MLS Soccer"]];
+  const implied = a => { a = num(a); if (!a) return NaN; return a > 0 ? 100 / (a + 100) : -a / (-a + 100); };
+  const decimal = a => { a = num(a); if (!a) return NaN; return a > 0 ? 1 + a / 100 : 1 + 100 / -a; };
+  const devig = (a, b) => (a + b) <= 0 ? NaN : a / (a + b);
+  const ev = (price, fair) => fair * decimal(price) - 1;
+  const kalshiEdge = (fair, kp) => fair - kp;
+  const arbMargin = (a, b) => 1 - (1 / decimal(a) + 1 / decimal(b));
+  const pct = p => isNaN(p) ? "-" : (p * 100).toFixed(1) + "%";
+  const am = a => (isNaN(a) || !a) ? "-" : (a > 0 ? "+" : "") + Math.round(a);
+  const meets = (price, thr) => decimal(price) >= decimal(thr) - 1e-9;
+
+  function parseOddsApi(arr) {
+    return arr.map(e => {
+      const g = { id: e.id, home: e.home_team, away: e.away_team, start: e.commence_time || "", outcomes: [] };
+      const idx = {};
+      for (const bk of (e.bookmakers || [])) for (const mo of (bk.markets || [])) for (const o of (mo.outcomes || [])) {
+        const id = mo.key + "|" + String(o.name).toLowerCase();
+        let x = idx[id]; if (!x) { x = idx[id] = { market: mo.key, name: o.name, point: null, quotes: [], betmgm: null }; g.outcomes.push(x); }
+        const price = num(o.price); if (!price) continue;
+        const q = { book: bk.title || bk.key, price, point: o.point != null ? num(o.point) : null };
+        x.quotes.push(q);
+        if (String(bk.key).toLowerCase() === "betmgm") { x.betmgm = q; x.point = q.point; }
+      }
+      return g;
+    });
+  }
+  const teamName = t => { let n = t.name || ""; const m = t.mascot || ""; if (m && !n.includes(m)) n = (n + " " + m).trim(); return n || t.team_name || "?"; };
+  function parseRundown(root, names) {
+    return (root.events || []).map(e => {
+      const t = e.teams || [];
+      const g = { id: e.event_id, away: t.length >= 2 ? teamName(t[0]) : "?", home: t.length >= 2 ? teamName(t[1]) : "?", start: e.event_date || "", outcomes: [] };
+      for (const mo of (e.markets || [])) {
+        if ((mo.period_id || 0) !== 0) continue;
+        const market = mo.market_id === 1 ? "h2h" : mo.market_id === 2 ? "spreads" : mo.market_id === 3 ? "totals" : "market" + mo.market_id;
+        for (const po of (mo.participants || [])) {
+          const name = po.name || (po.team ? teamName(po.team) : String(po.id));
+          for (const ln of (po.lines || [])) {
+            const x = { market, name, point: ln.value != null && ln.value !== "" ? num(ln.value) : null, quotes: [], betmgm: null };
+            for (const aff of Object.keys(ln.prices || {})) {
+              const pr = ln.prices[aff]; if (!pr || pr.closed_at) continue;
+              const price = num(pr.price); if (!price || Math.abs(price) < 1) continue;
+              const q = { book: (names && names[aff]) || "Book " + aff, price, point: x.point };
+              x.quotes.push(q); if (aff === "22") x.betmgm = q;
+            }
+            if (x.quotes.length) g.outcomes.push(x);
+          }
+        }
+      }
+      return g;
+    });
+  }
+  async function rundownAffiliates() {
+    const m = {};
+    try { const r = await fetch("https://therundown.io/api/v2/affiliates"); if (r.ok) for (const a of ((await r.json()).affiliates || [])) m[String(a.affiliate_id)] = a.affiliate_name; } catch (e) { }
+    return m;
+  }
+  async function fetchOdds(sportIdx, date) {
+    const k = V.keyGet("odds_api_key");
+    if (!k) throw new Error("Add your TheRundown / Odds API key in My Keys & Health (or in this tab) first. Both have free tiers.");
+    const pref = LS.get("provider", "auto");
+    const sp = SPORTS[Math.max(0, Math.min(sportIdx, SPORTS.length - 1))];
+    const errs = [];
+    if (pref === "auto" || pref === "oddsapi") {
+      try {
+        const r = await fetch("https://api.the-odds-api.com/v4/sports/" + sp[0] + "/odds/?apiKey=" + encodeURIComponent(k) + "&regions=us&markets=h2h,spreads,totals&oddsFormat=american&dateFormat=iso");
+        if (r.ok) return { provider: "The Odds API", games: parseOddsApi(await r.json()), note: "Requests remaining: " + (r.headers.get("x-requests-remaining") || "?") };
+        errs.push("The Odds API: HTTP " + r.status + " " + (await r.text()).slice(0, 160));
+      } catch (e) { errs.push("The Odds API: " + e.message); }
+      if (pref === "oddsapi") throw new Error(errs.join("\n"));
+    }
+    const rapid = { "X-RapidAPI-Key": k, "X-RapidAPI-Host": "therundown-therundown-v1.p.rapidapi.com" };
+    const tries = pref === "rundown_rapid" ? [["https://therundown-therundown-v1.p.rapidapi.com/api/v2/sports/" + sp[1] + "/events/" + date + "?market_ids=1,2,3", rapid]]
+      : [["https://therundown.io/api/v2/sports/" + sp[1] + "/events/" + date + "?market_ids=1,2,3&line_scope=main", { "X-TheRundown-Key": k }],
+         ["https://therundown-therundown-v1.p.rapidapi.com/api/v2/sports/" + sp[1] + "/events/" + date + "?market_ids=1,2,3", rapid]];
+    for (const [u, h] of tries) {
+      try { const r = await fetch(u, { headers: h }); if (r.ok) return { provider: "TheRundown", games: parseRundown(await r.json(), await rundownAffiliates()), note: "" }; errs.push("TheRundown: HTTP " + r.status + " " + (await r.text()).slice(0, 160)); }
+      catch (e) { errs.push("TheRundown: " + e.message); }
+    }
+    throw new Error(errs.join("\n"));
+  }
+  const title = g => g.away + " @ " + g.home;
+  const marketName = m => m === "h2h" ? "Moneyline" : m === "spreads" ? "Spread" : m === "totals" ? "Total" : m;
+  function consensusFair(g, o) {
+    let opp = null;
+    for (const x of g.outcomes) { if (x === o || x.market !== o.market) continue; if (x.name.toLowerCase() !== o.name.toLowerCase()) { opp = x; break; } }
+    let sum = 0, n = 0;
+    for (const q of o.quotes) {
+      if (o.betmgm && q === o.betmgm) continue;
+      let p = implied(q.price);
+      if (opp) for (const q2 of opp.quotes) if (q2.book === q.book) {
+        if (o.point != null && q.point != null && q2.point != null && o.market !== "h2h" && Math.abs(Math.abs(q.point) - Math.abs(q2.point)) > 0.01) break;
+        p = devig(p, implied(q2.price)); break;
+      }
+      if (!isNaN(p)) { sum += p; n++; }
+    }
+    return n ? sum / n : NaN;
+  }
+  const best = o => o.quotes.reduce((b, q) => (!b || decimal(q.price) > decimal(b.price)) ? q : b, null);
+  function analyze(f, sportLabel) {
+    let b = "BETMGM ODDS SCAN - " + sportLabel + " via " + f.provider + "\n" + (f.note ? f.note + "\n" : "");
+    b += f.games.length + " games. BetMGM lines are compared with the other books (vig removed).\n\n";
+    const snapKey = "snap_" + sportLabel.replace(/\W/g, "");
+    const prev = LS.get(snapKey, {}), now = {};
+    let evCount = 0, arbCount = 0, moves = 0, withMgm = 0;
+    for (const g of f.games) {
+      let gb = "== " + title(g) + "  (" + String(g.start).replace("T", " ").replace("Z", " UTC") + ")\n", any = false;
+      for (const o of g.outcomes) {
+        if (!o.betmgm) continue;
+        any = true; withMgm++;
+        const fair = consensusFair(g, o);
+        const e = isNaN(fair) ? NaN : ev(o.betmgm.price, fair);
+        const pt = o.betmgm.point != null && o.market !== "h2h" ? " " + (o.betmgm.point > 0 && o.market !== "totals" ? "+" : "") + o.betmgm.point : "";
+        gb += "  " + marketName(o.market) + " " + o.name + pt + ": BetMGM " + am(o.betmgm.price) + " (implied " + pct(implied(o.betmgm.price)) + ")";
+        const bst = best(o); if (bst) gb += "  best " + am(bst.price) + " @ " + bst.book;
+        if (!isNaN(fair)) gb += "  fair " + pct(fair);
+        if (!isNaN(e)) { gb += "  EV " + (e >= 0 ? "+" : "") + (e * 100).toFixed(1) + "%"; if (e > 0.01) { gb += "  << +EV"; evCount++; } }
+        const sk = g.id + "|" + o.market + "|" + o.name;
+        now[sk] = o.betmgm.price;
+        if (prev[sk] != null && prev[sk] !== o.betmgm.price) { gb += "  MOVED from " + am(prev[sk]); moves++; }
+        gb += "\n";
+      }
+      for (const o of g.outcomes) {
+        if (!o.betmgm || o.market !== "h2h") continue;
+        for (const x of g.outcomes) {
+          if (x === o || x.market !== "h2h") continue;
+          const bx = best(x); if (!bx) continue;
+          const m = arbMargin(o.betmgm.price, bx.price);
+          if (m > 0) { gb += "  ARBITRAGE: BetMGM " + o.name + " " + am(o.betmgm.price) + " + " + bx.book + " " + x.name + " " + am(bx.price) + " locks " + (m * 100).toFixed(2) + "%\n"; arbCount++; }
+        }
+      }
+      if (any) b += gb + "\n";
+    }
+    if (!withMgm) b += "No BetMGM lines were returned for this sport/date.\n";
+    LS.set(snapKey, now);
+    b += "Summary: " + evCount + " +EV BetMGM lines, " + arbCount + " arbitrage spots, " + moves + " BetMGM line moves since the last scan.\nOdds scanner only: place any wager yourself in the BetMGM app.";
+    return b;
+  }
+  async function kalshiCompare(f) {
+    let b = "KALSHI vs BETMGM (moneyline implied probability vs Kalshi YES price)\n", found = 0;
+    const cache = {};
+    outer: for (const g of f.games) for (const o of g.outcomes) {
+      if (!o.betmgm || o.market !== "h2h" || /^draw$/i.test(o.name)) continue;
+      const words = o.name.split(/\s+/); let kw = words[words.length - 1]; if (kw.length < 3 && words.length > 1) kw = words[words.length - 2];
+      try {
+        if (!cache[kw]) cache[kw] = await markets(kw);
+        const fair = consensusFair(g, o), mgm = implied(o.betmgm.price);
+        for (const m of cache[kw]) {
+          const h = (m.title + " " + m.sub).toLowerCase();
+          if (!h.includes(kw.toLowerCase())) continue;
+          if (!(h.includes("win") || h.includes("beat") || m.ticker.toUpperCase().includes("GAME"))) continue;
+          const kp = m.yesAsk > 0 && m.yesAsk < 1 ? m.yesAsk : m.last;
+          if (kp <= 0) continue;
+          found++;
+          const edge = kalshiEdge(isNaN(fair) ? mgm : fair, kp);
+          b += o.name + " (" + title(g) + "): BetMGM " + am(o.betmgm.price) + " = " + pct(mgm) + (isNaN(fair) ? "" : ", fair " + pct(fair)) + "  |  Kalshi " + m.ticker + " YES " + cents(kp) + "\u00A2 = " + pct(kp) + "  edge " + (edge >= 0 ? "+" : "") + (edge * 100).toFixed(1) + " pts" + (edge > 0.02 ? "  << Kalshi cheaper" : "") + "\n";
+          if (found >= 25) break outer;
+        }
+      } catch (e) { b += "Kalshi lookup failed: " + e.message + "\n"; break outer; }
+    }
+    if (!found) b += "No matching Kalshi markets found for these games right now.";
+    return b;
+  }
+  function checkAlerts(f, sportLabel) {
+    const alerts = LS.get("alerts", []);
+    let out = "", hits = 0;
+    for (const al of alerts) {
+      if (String(al.sport).toLowerCase() !== sportLabel.toLowerCase()) continue;
+      const team = String(al.team).toLowerCase();
+      for (const g of f.games) for (const o of g.outcomes) {
+        if (!o.betmgm || o.market !== (al.market || "h2h")) continue;
+        if (!o.name.toLowerCase().includes(team) && !title(g).toLowerCase().includes(team)) continue;
+        if (meets(o.betmgm.price, al.threshold)) {
+          hits++;
+          const line = "ALERT: BetMGM " + marketName(o.market) + " " + o.name + " (" + title(g) + ") is " + am(o.betmgm.price) + ", at or better than your " + am(al.threshold) + ".";
+          out += line + "\n";
+          LS.set("alert_log", new Date().toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "  " + line + "\n" + LS.get("alert_log", ""));
+        }
+      }
+    }
+    return hits ? out.trim() : "No watch alerts triggered for " + sportLabel + ".";
+  }
+  function speak(text) { try { const u = new SpeechSynthesisUtterance(text); speechSynthesis.speak(u); } catch (e) { } }
+
+  // ---------------- UI ----------------
+  const style = document.createElement("style");
+  style.textContent = ".cv431lab{display:block;font-size:18px;font-weight:700;color:#fde047;margin:10px 0 4px}.cv431in{width:100%;box-sizing:border-box;font-size:18px;color:#fff;background:#1a2233;border:2px solid #38bdf8;border-radius:10px;padding:12px;min-height:50px}.cv431card{background:#0f172a;border:2px solid #38bdf8;border-radius:14px;padding:12px;margin-top:10px;color:#fff}.cv431out{white-space:pre-wrap;word-break:break-word;background:#000;color:#fff;border:1px solid #38bdf8;border-radius:10px;padding:10px;font-size:16px;margin-top:8px;display:none}.cv431banner{font-size:19px;font-weight:700;color:#fff;padding:12px;border-radius:12px;margin-top:8px}";
+  document.head.appendChild(style);
+  let uid = 0;
+  function field(label, ph, value, multi) {
+    const id = "cv431f" + (++uid);
+    return { id, html: "<label class='cv431lab' for='" + id + "'>" + E(label) + "</label>" + (multi ? "<textarea class='cv431in' id='" + id + "' rows='4' placeholder='" + E(ph) + "' autocapitalize='off' spellcheck='false'>" + E(value || "") + "</textarea>" : "<input class='cv431in' id='" + id + "' placeholder='" + E(ph) + "' value='" + E(value || "") + "' autocapitalize='off' spellcheck='false'>") };
+  }
+  function select(label, opts, sel) {
+    const id = "cv431s" + (++uid);
+    return { id, html: "<label class='cv431lab' for='" + id + "'>" + E(label) + "</label><select class='cv431in' id='" + id + "'>" + opts.map((o, i) => "<option value='" + i + "'" + (i === sel ? " selected" : "") + ">" + E(o) + "</option>").join("") + "</select>" };
+  }
+  const pre = id => "<div class='cv431out' id='" + id + "'></div>";
+  function show(el, text) { if (!el) return; el.textContent = text || ""; el.style.display = text ? "block" : "none"; }
+
+  function open(tab) {
+    const b = V.hub("&#128200; Trading &amp; Odds Hub (Kalshi + BetMGM)", "");
+    V.tabs(b, ["\uD83E\uDD16 Kalshi Trading Bot", "\uD83C\uDFC8 BetMGM Odds Scanner"], (i, body) => (i === 1 ? betmgmTab : kalshiTab)(body));
+    if (tab === "betmgm") { const t = b.querySelectorAll(".v4tabs button")[1]; if (t) t.click(); }
+    return b;
+  }
+
+  function kalshiTab(body) {
+    const prod = isProd();
+    const kid = field("Kalshi Key ID", keyId() ? "SAVED - paste a new one to replace" : "Paste your Kalshi Key ID", "");
+    const kp = field("Kalshi Private Key (PEM) - RSA or Ed25519", pem() ? "SAVED - paste a new one to replace" : "-----BEGIN ... PRIVATE KEY-----", "", true);
+    const q = field("Search open markets", "e.g. NFL, bitcoin, pope (blank = open markets)", "");
+    const tk = field("Market ticker", "e.g. KXNEWPOPE-70-PPAR", "");
+    const act = select("Action", ["Buy", "Sell"], 0), side = select("Side", ["YES", "NO"], 0);
+    const price = field("Limit price (cents)", "1 - 99", ""), count = field("Contracts", "1", "1");
+    const rt = field("Rule market ticker", "Market ticker", "");
+    const rtype = select("Rule type", ["Buy YES when YES ask <= price", "Buy NO when NO ask <= price", "Take-profit: sell YES when YES bid >= price", "Stop-loss: sell YES when YES bid <= price"], 0);
+    const rc = field("Price (cents)", "e.g. 40", ""), rn = field("Contracts", "e.g. 2", "1");
+    const g = guardCfg();
+    const mt = field("Max spend per trade ($)", "5", g.maxTrade), md = field("Max daily spend cap ($)", "25", g.maxDay);
+    const cd = field("Cooldown between orders (seconds)", "30", g.cooldown), iv = field("Check every (seconds, min 15)", "60", g.interval);
+    body.innerHTML = "<div class='cv431banner' id='kEnv' style='background:" + (prod ? "#7f1d1d;border:3px solid #fca5a5" : "#14532d;border:3px solid #86efac") + "'>" + (prod ? "\u26A0\uFE0F PRODUCTION - LIVE MONEY. Orders use real funds." : "\uD83E\uDDEA DEMO - Paper Trading (default). No real money.") + "</div>"
+      + btn("\uD83E\uDDEA Demo (Paper Trading)", "ok", "kDemo") + btn("\uD83D\uDCB5 Production (Live Money)", "danger", "kProd")
+      + link("\uD83D\uDD11 Get Kalshi API Key", "https://kalshi.com/account/profile") + link("\uD83E\uDDEA Open Kalshi Demo", "https://demo.kalshi.co")
+      + "<div class='cv431card'><div class='v4h'>Kalshi API Keys</div><p class='v4p'>" + (hasKeys() ? "Keys saved (" + E(keyTypeName(pem())) + " key). Also editable in My Keys &amp; Health." : "No Kalshi keys saved yet. Market browsing works without keys; portfolio, orders and the bot need them.") + "</p>" + kid.html + kp.html + btn("\uD83D\uDCBE Save Kalshi Keys", "ok", "kSave") + "</div>"
+      + "<div class='cv431card'><div class='v4h'>\uD83D\uDD0E Public Market Browser (no keys needed)</div>" + q.html + btn("\uD83D\uDCC8 Load Open Markets", "blue", "kLoad") + pre("kMOut") + "<div id='kMList'></div></div>"
+      + "<div class='cv431card'><div class='v4h'>\uD83D\uDCBC Portfolio &amp; Orders</div>" + btn("Balance", "blue", "kBal") + btn("Positions", "blue", "kPos") + btn("\uD83D\uDCCB Open Orders", "blue", "kOrd") + pre("kPOut") + "<div id='kOList'></div></div>"
+      + "<div class='cv431card'><div class='v4h'>\uD83C\uDFAB Manual Order Ticket (limit orders)</div>" + tk.html + act.html + side.html + price.html + count.html + btn("\uD83E\uDDEE Show Exact Cost", "", "kCost") + btn("\u2705 Review &amp; Place Order", "ok", "kPlace") + pre("kTOut") + "</div>"
+      + "<div class='cv431card'><div class='v4h'>\uD83E\uDD16 Automated Rule Bot</div><p class='v4p'>Rules are saved on this iPhone. The bot checks them on a timer while this page is open, and every order passes the safety limits below.</p>"
+      + rt.html + rtype.html + rc.html + rn.html + btn("\u2795 Save Rule", "ok", "kRule") + "<div id='kRules'></div>"
+      + "<div class='v4h' style='margin-top:10px'>Safety guardrails</div>" + mt.html + md.html + cd.html + iv.html + btn("\uD83D\uDCBE Save Safety Limits", "blue", "kGuard")
+      + "<div class='cv431banner' id='kBotState' style='background:#000;border:2px solid #38bdf8'></div>"
+      + btn("\u25B6\uFE0F Start Bot", "ok", "kStart") + btn("\u23F8 Pause Bot", "", "kPause") + btn("\uD83D\uDED1 STOP / KILL SWITCH", "danger", "kKill") + btn("\u267B\uFE0F Reset Kill Switch", "", "kReset") + btn("\uD83D\uDD04 Run One Check Now", "blue", "kOnce")
+      + "<div class='v4h'>Activity log</div>" + pre("kLog") + btn("\uD83E\uDDF9 Clear Log", "", "kClear") + "</div>";
+    const el = id => body.querySelector("#" + id);
+    const v = f => (el(f.id).value || "").trim();
+    const n = (f, d) => { const x = parseFloat(v(f)); return isNaN(x) ? d : x; };
+    el("kDemo").onclick = () => { LS.set("kalshi_env", "demo"); kalshiTab(body); };
+    el("kProd").onclick = () => { if (confirm("Switch to PRODUCTION (Live Money)?\n\nProduction orders use REAL money from your Kalshi account. Production needs API keys created on kalshi.com (Demo keys do not work there).")) { LS.set("kalshi_env", "prod"); log("Switched to PRODUCTION (live money)."); } kalshiTab(body); };
+    el("kSave").onclick = () => {
+      if (v(kid)) V.keySet("kalshi_key_id", v(kid));
+      if (v(kp)) { V.keySet("kalshi_private_key_pem", v(kp).replace(/\\n/g, "\n")); try { loadKeyInfo(v(kp)); toast("Saved. Key type: " + keyTypeName(v(kp))); } catch (e) { toast("Saved, but the key could not be read: " + e.message); } }
+      else toast("Saved.");
+      kalshiTab(body);
+    };
+    el("kLoad").onclick = async () => {
+      show(el("kMOut"), "Loading live Kalshi markets...");
+      try {
+        const ms = await markets(v(q));
+        show(el("kMOut"), ms.length + " markets" + (v(q) ? " matching \"" + v(q) + "\"" : "") + " (" + envName(isProd()) + ")");
+        const list = el("kMList"); list.innerHTML = "";
+        ms.slice(0, 40).forEach((m, i) => {
+          const c = document.createElement("div"); c.className = "cv431card";
+          c.innerHTML = "<div style='white-space:pre-wrap;font-size:16px'>" + E(marketLine(m)) + "</div>" + btn("Order Book", "blue", "ob" + i) + btn("Use in Ticket", "", "ut" + i);
+          list.appendChild(c);
+          c.querySelector("#ob" + i).onclick = async () => { try { alert(await orderbook(m.ticker)); } catch (e) { alert(e.message); } };
+          c.querySelector("#ut" + i).onclick = () => { el(tk.id).value = m.ticker; toast("Ticker put in the order ticket below."); };
+        });
+      } catch (e) { show(el("kMOut"), "Could not load markets: " + e.message); }
+    };
+    el("kBal").onclick = async () => { show(el("kPOut"), "Loading..."); try { show(el("kPOut"), await balance()); } catch (e) { show(el("kPOut"), e.message); } };
+    el("kPos").onclick = async () => { show(el("kPOut"), "Loading..."); try { show(el("kPOut"), await positions()); } catch (e) { show(el("kPOut"), e.message); } };
+    el("kOrd").onclick = async () => {
+      show(el("kPOut"), "Loading...");
+      try {
+        const os = await orders();
+        show(el("kPOut"), os.length ? "OPEN ORDERS (" + os.length + ")" : "No open (resting) orders.");
+        const list = el("kOList"); list.innerHTML = "";
+        os.forEach((o, i) => {
+          const c = document.createElement("div"); c.className = "cv431card";
+          c.innerHTML = "<div style='white-space:pre-wrap'>" + E(o.ticker + "  " + o.action + " " + String(o.side).toUpperCase() + "\nYES price $" + o.price + "  remaining " + o.remaining + "\nid " + o.id) + "</div>" + btn("\u274C Cancel Order", "danger", "co" + i);
+          list.appendChild(c);
+          c.querySelector("#co" + i).onclick = async () => { if (!confirm("Cancel this order?\n" + o.ticker + " (" + envName(isProd()) + ")")) return; try { show(el("kPOut"), await cancel(o.id)); c.remove(); } catch (e) { show(el("kPOut"), "Cancel failed: " + e.message); } };
+        });
+      } catch (e) { show(el("kPOut"), e.message); }
+    };
+    const ticket = () => [v(tk), el(act.id).value === "0" ? "buy" : "sell", el(side.id).value === "0" ? "yes" : "no", Math.round(n(price, 0)), n(count, 0)];
+    el("kCost").onclick = () => { const [, a, s, p, c] = ticket(); show(el("kTOut"), costText(a, s, p, c)); };
+    el("kPlace").onclick = async () => {
+      const [t, a, s, p, c] = ticket();
+      if (!t || p < 1 || p > 99 || !(c > 0)) { show(el("kTOut"), "Enter a ticker, a price from 1 to 99 cents, and a contract count."); return; }
+      const live = isProd();
+      if (!confirm((live ? "LIVE MONEY order" : "Demo paper order") + "\n\n" + envName(live) + "\n" + t + "\n" + costText(a, s, p, c) + "\n\nPlace this order?")) return;
+      show(el("kTOut"), "Sending order...");
+      try { show(el("kTOut"), await placeOrder(t, a, s, p, c)); } catch (e) { show(el("kTOut"), "Order failed: " + e.message); }
+    };
+    const drawRules = () => {
+      const list = el("kRules"); const rs = rules();
+      list.innerHTML = rs.length ? "" : "<p class='v4p'>No rules yet.</p>";
+      rs.forEach((r, i) => {
+        const c = document.createElement("div"); c.className = "cv431card";
+        c.innerHTML = "<div>" + E((r.done ? "[DONE] " : r.enabled === false ? "[OFF] " : "[ON] ") + ruleText(r)) + "</div>" + btn(r.enabled === false ? "Turn On" : "Turn Off", "blue", "rt" + i) + btn("Delete", "danger", "rd" + i);
+        list.appendChild(c);
+        c.querySelector("#rt" + i).onclick = () => { const all = rules(); all[i].enabled = all[i].enabled === false; all[i].done = false; saveRules(all); drawRules(); };
+        c.querySelector("#rd" + i).onclick = () => { const all = rules(); all.splice(i, 1); saveRules(all); drawRules(); };
+      });
+    };
+    drawRules();
+    el("kRule").onclick = () => {
+      if (!v(rt) || n(rc, 0) < 1 || n(rc, 0) > 99 || !(n(rn, 0) > 0)) { toast("Enter a ticker, cents 1-99 and contracts."); return; }
+      const r = { id: uuid().slice(0, 8), ticker: v(rt), type: ["buy_yes_below", "buy_no_below", "take_profit_yes", "stop_loss_yes"][+el(rtype.id).value], cents: Math.round(n(rc, 50)), count: n(rn, 1), enabled: true, done: false };
+      const all = rules(); all.push(r); saveRules(all); toast("Rule saved: " + ruleText(r)); drawRules();
+    };
+    el("kGuard").onclick = () => { LS.set("guard", { maxTrade: Math.max(0, n(mt, 5)), maxDay: Math.max(0, n(md, 25)), cooldown: Math.max(0, n(cd, 30)), interval: Math.max(15, n(iv, 60)) }); toast("Safety limits saved."); refreshBot(); };
+    botStateEl = el("kBotState"); botLogEl = el("kLog");
+    show(botLogEl, LS.get("log", "") || "No bot activity yet.");
+    refreshBot();
+    el("kStart").onclick = () => {
+      if (killed()) { toast("Kill switch is ON. Tap Reset Kill Switch first."); return; }
+      if (botRunning) { toast("Bot is already running."); return; }
+      if (isProd() && !confirm("Start bot on PRODUCTION (Live Money)?\n\nThe bot will place REAL orders when rules trigger, within your safety limits.")) return;
+      botRunning = true; log("Bot started (" + (isProd() ? "LIVE" : "DEMO") + "), checking every " + guardCfg().interval + "s."); refreshBot(); botLoop();
+    };
+    el("kPause").onclick = () => stopBot("Bot paused.");
+    el("kKill").onclick = () => { LS.set("kill", true); stopBot("KILL SWITCH pressed. Bot stopped; no orders will be sent."); toast("Kill switch ON. Bot stopped."); };
+    el("kReset").onclick = () => { LS.set("kill", false); log("Kill switch reset."); refreshBot(); };
+    el("kOnce").onclick = () => runBotOnce();
+    el("kClear").onclick = () => { LS.set("log", ""); show(botLogEl, "No bot activity yet."); };
+  }
+
+  let lastFetch = null, lastSport = 0;
+  function betmgmTab(body) {
+    const names = SPORTS.map(s => s[2]);
+    const key = field("TheRundown / Odds API Key", V.keyGet("odds_api_key") ? "SAVED - paste a new one to replace" : "Paste The Odds API key or TheRundown key", "");
+    const prov = LS.get("provider", "auto");
+    const ps = select("Provider", ["Auto (The Odds API, then TheRundown)", "The Odds API", "TheRundown", "TheRundown via RapidAPI"], ["auto", "oddsapi", "rundown", "rundown_rapid"].indexOf(prov));
+    const sport = select("Sport", names, 0);
+    const date = field("Date (TheRundown only)", "YYYY-MM-DD", new Date().toISOString().slice(0, 10));
+    const asp = select("Alert sport", names, 0), team = field("Team / game", "e.g. Chiefs", "");
+    const mk = select("Market", ["Moneyline", "Spread", "Total"], 0), thr = field("Target American odds (or better)", "e.g. +150 or -120", "");
+    body.innerHTML = "<div class='cv431card'><div class='v4h'>\uD83C\uDFC8 BetMGM Odds &amp; Line Scanner</div><p class='v4p' style='color:#fde047'>Odds scanner only. BetMGM does not allow automated bot bet placement, so this scans live BetMGM odds, finds line moves, +EV edges and arbitrage against other books and Kalshi, then opens BetMGM so you can place the wager yourself.</p></div>"
+      + "<div class='cv431card'><div class='v4h'>Odds API Key</div>" + key.html + ps.html + btn("\uD83D\uDCBE Save Odds Key &amp; Provider", "ok", "bSave")
+      + link("\uD83D\uDD11 Get free TheRundown key", "https://therundown.io/betmgm-odds-api") + link("\uD83D\uDD11 Get free The Odds API key", "https://the-odds-api.com/") + link("\uD83C\uDFC8 Open BetMGM", "https://sports.betmgm.com") + "</div>"
+      + "<div class='cv431card'><div class='v4h'>\uD83D\uDCE1 Live BetMGM Odds &amp; Edge Scan</div>" + sport.html + date.html + btn("\uD83D\uDD0E Scan BetMGM Odds", "blue", "bScan") + btn("\u2696\uFE0F Compare BetMGM vs Kalshi", "", "bCmp")
+      + "<label style='display:block;font-size:17px;margin-top:8px'><input type='checkbox' id='bSpeak'> Speak triggered alerts out loud</label>" + pre("bOut") + "</div>"
+      + "<div class='cv431card'><div class='v4h'>\uD83D\uDD14 Watch Alerts</div><p class='v4p'>Example: NFL, Chiefs, alert when BetMGM moneyline is +150 or better.</p>" + asp.html + team.html + mk.html + thr.html + btn("\u2795 Save Watch Alert", "ok", "bAdd") + "<div id='bAlerts'></div>"
+      + btn("\uD83D\uDD14 Check Alerts on Last Scan", "blue", "bCheck") + btn("\uD83D\uDCDC Triggered Alert Log", "", "bLog") + pre("bAOut") + "</div>";
+    const el = id => body.querySelector("#" + id);
+    const v = f => (el(f.id).value || "").trim();
+    el("bSave").onclick = () => { if (v(key)) V.keySet("odds_api_key", v(key)); LS.set("provider", ["auto", "oddsapi", "rundown", "rundown_rapid"][+el(ps.id).value]); toast("Saved."); betmgmTab(body); };
+    el("bScan").onclick = async () => {
+      show(el("bOut"), "Scanning live BetMGM odds...");
+      const idx = +el(sport.id).value;
+      try {
+        const f = await fetchOdds(idx, v(date)); lastFetch = f; lastSport = idx;
+        const al = checkAlerts(f, names[idx]);
+        show(el("bOut"), analyze(f, names[idx]) + "\n\n" + al);
+        if (el("bSpeak").checked && al.startsWith("ALERT")) speak(al);
+      } catch (e) { show(el("bOut"), "Scan failed: " + e.message); }
+    };
+    el("bCmp").onclick = async () => { if (!lastFetch) { show(el("bOut"), "Run a BetMGM scan first."); return; } show(el("bOut"), "Comparing with Kalshi markets..."); show(el("bOut"), await kalshiCompare(lastFetch)); };
+    const drawAlerts = () => {
+      const a = LS.get("alerts", []);
+      el("bAlerts").innerHTML = "<div style='white-space:pre-wrap;margin-top:8px'>" + E(a.length ? "WATCH ALERTS\n" + a.map((x, i) => (i + 1) + ". " + x.sport + " - " + x.team + ": alert when BetMGM " + marketName(x.market || "h2h") + " is " + am(x.threshold) + " or better").join("\n") : "No watch alerts saved.") + "</div>" + (a.length ? btn("\uD83D\uDDD1 Delete All Alerts", "danger", "bDel") : "");
+      const d = el("bDel"); if (d) d.onclick = () => { LS.set("alerts", []); drawAlerts(); };
+    };
+    drawAlerts();
+    el("bAdd").onclick = () => {
+      const t = parseFloat(v(thr));
+      if (!v(team) || !t) { toast("Enter a team and target odds."); return; }
+      const a = LS.get("alerts", []); a.push({ sport: names[+el(asp.id).value], team: v(team), market: ["h2h", "spreads", "totals"][+el(mk.id).value], threshold: t }); LS.set("alerts", a); toast("Alert saved."); drawAlerts();
+    };
+    el("bCheck").onclick = () => {
+      if (!lastFetch) { show(el("bAOut"), "Run a BetMGM scan first."); return; }
+      const r = checkAlerts(lastFetch, names[lastSport]);
+      show(el("bAOut"), r + "\n\n" + (LS.get("alert_log", "") || "No triggered alerts yet."));
+      if (el("bSpeak").checked && r.startsWith("ALERT")) speak(r);
+    };
+    el("bLog").onclick = () => show(el("bAOut"), LS.get("alert_log", "") || "No triggered alerts yet.");
+  }
+
+  // My Keys & Health: add the three trading keys as high-contrast lines.
+  const NEW_KEYS = [
+    ["kalshi_key_id", "Kalshi Key ID", "Identifies your Kalshi API key for the Kalshi Trading Bot (Trading & Odds Hub).", "https://kalshi.com/account/profile", 1],
+    ["kalshi_private_key_pem", "Kalshi Private Key (PEM)", "Signs Kalshi Trading Bot requests (RSA-PSS or Ed25519). Demo keys work on Demo; kalshi.com keys work on Production.", "https://kalshi.com/account/profile", 1],
+    ["odds_api_key", "TheRundown / Odds API Key", "Reads live BetMGM odds for the BetMGM Odds & Line Scanner (The Odds API or TheRundown free tiers).", "https://the-odds-api.com/", 1]
+  ];
+  if (V.ui && typeof V.ui.openKeys === "function") {
+    const orig = V.ui.openKeys;
+    V.ui.openKeys = function () {
+      const r = orig.apply(this, arguments);
+      try {
+        const heads = Array.from(document.querySelectorAll("h2,h3,.v4h")).filter(h => /My Keys/.test(h.textContent));
+        const page = heads.length ? heads[heads.length - 1].closest(".v4page, .page, body") : document.body;
+        const hub = (page && page.querySelector(".v4hub")) || document.querySelector(".v4hub");
+        if (hub && !hub.querySelector("#cv431keys")) {
+          const card = document.createElement("div"); card.className = "cv431card"; card.id = "cv431keys"; card.style.borderColor = "#facc15"; card.style.background = "#000";
+          card.innerHTML = "<div class='v4h' style='color:#fde047'>\uD83D\uDCC8 Trading &amp; Odds Keys (Kalshi + BetMGM)</div>" + NEW_KEYS.map(([id, label, what]) => {
+            const f = field(label, V.keyGet(id) ? "SAVED - paste a new one to replace" : "Paste " + label, "", id === "kalshi_private_key_pem");
+            return "<div data-k='" + id + "'>" + f.html.replace("id='" + f.id + "'", "id='" + f.id + "' data-in='" + id + "'") + "<div class='v4p'>" + E(what) + "</div><div style='font-size:16px;color:" + (V.keyGet(id) ? "#86efac" : "#fca5a5") + "'>" + (V.keyGet(id) ? "Status: SAVED" : "Status: NOT SET") + "</div></div>";
+          }).join("") + btn("\uD83D\uDCBE Save Trading &amp; Odds Keys", "ok", "cv431save") + link("\uD83D\uDD11 Get Kalshi API Key", "https://kalshi.com/account/profile");
+          hub.insertBefore(card, hub.children[1] || null);
+          card.querySelector("#cv431save").onclick = () => {
+            let n = 0;
+            card.querySelectorAll("[data-in]").forEach(inp => { const val = inp.value.trim(); if (val) { V.keySet(inp.dataset.in, val.replace(/\\n/g, "\n")); inp.value = ""; n++; } });
+            toast(n ? "Saved " + n + " trading key" + (n === 1 ? "" : "s") + "." : "Nothing to save: paste a key into a line first.");
+            card.querySelectorAll("[data-k]").forEach(d => { const st = d.querySelector("div[style]"); const saved = !!V.keyGet(d.dataset.k); st.textContent = saved ? "Status: SAVED" : "Status: NOT SET"; st.style.color = saved ? "#86efac" : "#fca5a5"; });
+          };
+        }
+      } catch (e) { }
+      return r;
+    };
+  }
+
+  // More menu entry
+  const origMore = $("bMore").onclick;
+  $("bMore").onclick = function () {
+    origMore.apply(this, arguments);
+    const body = $("pgBody");
+    if (!body || body.querySelector("#cv431menu")) return;
+    const x = document.createElement("button"); x.className = "big v4menu"; x.id = "cv431menu"; x.innerHTML = "&#128200; Trading &amp; Odds Hub (Kalshi + BetMGM)"; x.onclick = () => open("kalshi");
+    const pro = Array.from(body.querySelectorAll(".v4menu")).find(n => /Pro Suite/.test(n.textContent));
+    if (pro && pro.nextSibling) body.insertBefore(x, pro.nextSibling); else body.insertBefore(x, body.firstChild);
+  };
+
+  // Chat / voice: "open Kalshi", "open BetMGM odds scanner", "open trading hub"
+  function intercept(text) {
+    const h = String(text || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+    if (!h || !/\b(open|show|go to|launch|start)\b.*\b(trading hub|trading and odds hub|trading odds hub|odds hub|kalshi|kalshi bot|kalshi trading bot|betmgm|bet mgm|odds scanner)\b/.test(h)) return null;
+    const tab = /\b(betmgm|bet mgm|odds scanner)\b/.test(h) && !h.includes("kalshi") ? "betmgm" : "kalshi";
+    open(tab);
+    return "Opened Trading & Odds Hub (Kalshi + BetMGM).";
+  }
+  if (typeof userSaid === "function") {
+    const origUserSaid = userSaid;
+    userSaid = async function (text) {
+      try { const r = intercept(text); if (r != null) { logEntry({ who: "You", kind: "text", text }); return; } } catch (e) { console.warn(e); }
+      return origUserSaid(text);
+    };
+  }
+
+  window.CV431 = { signPath, preSign, sign, loadKeyInfo, keyTypeName, ED, base, orderBody, costText, guard, triggers, orderFor, ruleText, implied, decimal, devig, ev, kalshiEdge, arbMargin, meets, parseOddsApi, parseRundown, consensusFair, analyze, open, intercept, K };
+})();
 
 </script>
 </body>
