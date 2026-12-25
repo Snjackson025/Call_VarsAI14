@@ -15,6 +15,7 @@ public final class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent intent) {
         String a = intent == null ? null : intent.getAction();
         if (!Intent.ACTION_BOOT_COMPLETED.equals(a) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) return;
+        try { DailyReport.arm(c); } catch (Exception ignored) { }   // v4.9.32: re-arm the Daily Report alarm after reboot/update
         if (!ListenService.enabled(c) || !ListenService.micAllowed(c)) return;
         if (Build.VERSION.SDK_INT >= 30) { ListenService.postResume(c); return; }
         ListenService.start(c);

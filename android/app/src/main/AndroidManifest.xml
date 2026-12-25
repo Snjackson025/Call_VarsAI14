@@ -157,6 +157,11 @@
             </intent-filter>
         </activity>
 
+        <!-- v4.9.32: scheduled Daily Report alarm. -->
+        <receiver
+            android:name=".DailyReport$Receiver"
+            android:exported="false" />
+
         <service
             android:name=".ListenService"
             android:exported="false"

@@ -156,6 +156,11 @@ final class Features {
         bidirCamera = new BidirectionalCamera(a, host);
         approval = new ActionApproval(a);
         agentBrowser = new AgentBrowser(a, approval, swarm.biz());
+        agentBrowser.chatPoster = (who, text) -> host.postChatMessage(who, text);   // v4.9.32
+        agentBrowser.tapPlanner = new TapThroughPilot.Planner() {
+            @Override public String complete(String system, String user) throws Exception { return host.ai().complete(system, user); }
+            @Override public boolean configured() { return host.ai().configured(); }
+        };
         web.agentBrowser = agentBrowser;
         swarm.approval = approval;
         commander = new SwarmCommander(agentBrowser, swarm.biz(), approval);
@@ -200,6 +205,8 @@ final class Features {
     MediaMachineUi mediaMachine;
     ProSuiteUi proSuite;
     TradingHubUi tradingHub;
+    TerminalHubUi terminalHub;   // v4.9.32
+    TerminalHubUi terminalHubUi() { if (terminalHub == null) terminalHub = new TerminalHubUi(a, host.tools().workspace()); return terminalHub; }
     TradingHubUi tradingHubUi() { if (tradingHub == null) tradingHub = new TradingHubUi(a); return tradingHub; }
     ProSuiteUi proSuiteUi() { if (proSuite == null) proSuite = new ProSuiteUi(a, host.tools().workspace()); return proSuite; }
     MediaMachineUi mediaMachineUi() { if (mediaMachine == null) mediaMachine = new MediaMachineUi(a, host.tools().workspace()); return mediaMachine; }
@@ -230,7 +237,7 @@ final class Features {
                 "\u2699\uFE0F Machines (OBD-II, Modbus, OPC UA, HMI)",
                 "\uD83D\uDCF4 Offline mode",
                 "AI provider (OpenAI / Gemini)",
-                "\uD83C\uDF10 Browser",
+                "\uD83C\uDF10 Open & Tap-Through Browser",
                 "\uD83D\uDD0E Investigate (public-source research)",
                 (liveStudio.isLive() ? "\uD83D\uDD34 Live Studio (LIVE now)" : "\uD83D\uDD34 Live Studio (stream with her)"),
                 (tracker.running() ? "\uD83D\uDCDD Conversation tracker (listening)" : "\uD83D\uDCDD Conversation tracker (sit in)"),
@@ -241,6 +248,7 @@ final class Features {
                 "🎬 Media Machine & Meme Studio",
                 "\uD83E\uDDF0 Pro Suite (Docs, Grants, SpaceX & Lab)",
                 "\uD83D\uDCC8 Trading & Odds Hub (Kalshi + BetMGM)",
+                "\uD83D\uDCBB Terminal, Kernel & Server",
                 "Help (spoken)",
         };
         new AlertDialog.Builder(a).setTitle("More").setItems(items, (d, w) -> {
@@ -266,7 +274,7 @@ final class Features {
                 case 18: machines.page(); break;
                 case 19: offline.page(); break;
                 case 20: host.openSettings(); break;
-                case 21: web.browser.open(null); break;
+                case 21: agentBrowser.showTapThrough(null); break;
                 case 22: web.investigate.page(); break;
                 case 23: liveStudio.page(); break;
                 case 24: if (tracker.running()) tracker.page(); else tracker.start(); break;
@@ -278,6 +286,7 @@ final class Features {
                 case 29: mediaMachineUi().show(); break;
                 case 30: proSuiteUi().show(); break;
                 case 31: tradingHubUi().show(); break;
+                case 32: terminalHubUi().show(); break;
                 default: guide.speakHelp(VoiceGuide.HELP_OVERVIEW);
             }
         }).show();
@@ -513,7 +522,7 @@ final class Features {
         tracker.schema(t);
         t.put(Tools.fn("uai_eos_hub", "Open the UAI-EOS Hosting & Ecosystem Hub: free website hosting on GitHub Pages, Digital Lifeline website rescue checks, "
                 + "Domain Switchboard, Universal Data Architect, Nson code converter, Omni Weaver ecosystems, Memory & Knowledge vault, Compute & Infrastructure Control Plane (control_plane), Autonomous General Orchestrator (general_orchestrate).",
-                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane, general_orchestrate, interview_mode (open Interview Mode), skills_lab / n8n / github_repos / key_generator (open Skills, n8n & Dev Lab), run_skill:<name> (run a saved Teachable Skill), media_machine / creditless_video / meme_maker (open Media Machine & Meme Studio), pro_suite / docs / paystub / grants / astrology / spacex / public_cams / protocols / drone_link (open Pro Suite: Docs, Grants, SpaceX & Lab), trading_hub / kalshi / kalshi_bot / betmgm / odds_scanner (open Trading & Odds Hub: Kalshi Trading Bot + BetMGM Odds Scanner)"),
+                Tools.props("engine", Tools.str("command, hosting, lifeline, switchboard, get_domain / domain_check (live domain availability), domain_dns_wire, data, nson, omni, knowledge, control_plane, general_orchestrate, interview_mode (open Interview Mode), skills_lab / n8n / github_repos / key_generator (open Skills, n8n & Dev Lab), run_skill:<name> (run a saved Teachable Skill), media_machine / creditless_video / meme_maker (open Media Machine & Meme Studio), pro_suite / docs / paystub / grants / astrology / spacex / public_cams / protocols / drone_link (open Pro Suite: Docs, Grants, SpaceX & Lab), trading_hub / kalshi / kalshi_bot / betmgm / odds_scanner (open Trading & Odds Hub: Kalshi Trading Bot + BetMGM Odds Scanner), terminal / kernel / command_prompt (open Terminal, Kernel & Server), terminal_run:<command> (run a command in the Terminal and return its output), switch_server:<local|server 1|server 2|load balancer|termux|custom> (switch and remember the active server), browser / tap_through:<goal> / browser_open:<url> (open the Open & Tap-Through Browser and do the goal end-to-end), get_key:<service> (open that service's API key page in the Tap-Through Browser and go to its API Keys section)"),
                         "domain", Tools.str("Domain to check live, for lifeline, domain_check or domain_dns_wire")), (String[]) null));
         fixIt.schema(t);
         machines.schema(t);
@@ -713,6 +722,104 @@ final class Features {
         });
     }
 
+    /** v4.9.32: "give me a daily report" / "daily briefing" / "schedule a daily report at 7" - saves the real schedule and posts today's report now. */
+    String dailyReportIntercept(String heard) {
+        if (DailyReport.isStop(heard)) {
+            DailyReport.cancel(a);
+            return "Daily Report is turned off.";
+        }
+        if (!DailyReport.isRequest(heard)) return null;
+        DailyReport.Store st = DailyReport.prefs(a);
+        int[] t = DailyReport.parseTime(heard);
+        boolean already = st.getBool(DailyReport.K_ENABLED, false);
+        if (t != null) DailyReport.schedule(st, t[0], t[1]);
+        else if (!already) DailyReport.schedule(st, 8, 0);
+        else st.putBool(DailyReport.K_ENABLED, true);
+        DailyReport.arm(a);
+        new Thread(() -> {
+            String r = DailyReport.deliver(a, "chat");
+            host.postChatMessage("CallVars", r);
+        }).start();
+        return "Daily Report is set for every day at " + DailyReport.timeText(st) + ". Here is today's Daily Report, coming right below.";
+    }
+
+    /** v4.9.32: "find leads: plumbers in Dallas" - real businesses with contact enrichment. */
+    String leadsIntercept(String heard) {
+        String[] q = LeadEnricher.request(heard);
+        if (q == null) return null;
+        final String what = q[0], where = q[1];
+        new Thread(() -> {
+            String r;
+            try { r = LeadEnricher.format(what, where, LeadEnricher.find(what, where, 20)); }
+            catch (Exception e) { r = "Lead search failed: " + e.getMessage(); }
+            try {
+                java.io.File dir = new java.io.File(host.tools().workspace(), "leads");
+                dir.mkdirs();
+                java.nio.file.Files.write(new java.io.File(dir, "leads-" + (what + "-" + where).replaceAll("[^A-Za-z0-9]+", "-") + ".txt").toPath(), r.getBytes("UTF-8"));
+            } catch (Exception ignored) { }
+            host.postChatMessage("CallVars", r);
+        }).start();
+        return "Finding " + what + " leads near " + where + " now, and checking each one's website and contact pages for real phone numbers and emails. The list comes right below.";
+    }
+
+    /** v4.9.32: instant chat/voice access to Terminal, Kernel & Switch Server, Open & Tap-Through Browser, and key getting. */
+    String terminalBrowserIntercept(String heard) {
+        String key = ScreenIntents.keyRequest(heard);
+        if (key != null) {
+            final String svc = key;
+            a.runOnUiThread(() -> agentBrowser.getKey(svc));
+            String[] p = ScreenIntents.portal(svc);
+            return p != null ? "Opening the " + p[0] + " API key page in my Open & Tap-Through Browser and going to its API Keys section. If it asks you to sign in, do that right there; when the key shows or is copied, tap Capture & Save Key to CallVars and I save it to My Keys & Health."
+                    : "Opening my Open & Tap-Through Browser to get " + (svc.isEmpty() ? "the" : "the " + svc) + " API key. Tell me which service if I don't have its key page, and when the key shows or is copied, tap Capture & Save Key to CallVars.";
+        }
+        ScreenIntents.Intent t = ScreenIntents.terminal(heard);
+        if (t != null) {
+            if ("run".equals(t.mode)) {
+                final String cmd = restoreCommand(heard, t.arg);
+                a.runOnUiThread(() -> terminalHubUi().show(null, null));
+                new Thread(() -> {
+                    String out = terminalHubUi().runForAi(cmd);
+                    host.postChatMessage("Terminal", "$ " + cmd + "\n" + out);
+                }).start();
+                return "Running " + cmd + " in my Terminal now. The output shows on the Terminal screen and in chat.";
+            }
+            final String sw = "switch".equals(t.mode) ? t.arg : null;
+            a.runOnUiThread(() -> terminalHubUi().show(sw, null));
+            if ("switch".equals(t.mode)) {
+                if (sw != null && !sw.isEmpty()) return "Switched to " + TerminalEngine.label(sw) + " and opened my Terminal, Kernel & Server screen.";
+                return "Opened my Terminal, Kernel & Server screen. The Switch Server bar at the top switches between Local Phone Kernel, CallVars Server 1, CallVars Server 2, NGINX Load Balancer, Termux Local and Custom Server URL.";
+            }
+            return "Opened my Terminal, Kernel & Server screen. Active server: " + TerminalEngine.label(terminalHubUi().engine.active()) + ".";
+        }
+        ScreenIntents.Intent b = ScreenIntents.browser(heard);
+        if (b != null) {
+            if ("browse".equals(b.mode)) {
+                final String u = b.arg;
+                new Thread(() -> agentBrowser.open(u)).start();
+                return "Opening " + u + " in my Open & Tap-Through Browser.";
+            }
+            if ("tap".equals(b.mode)) {
+                final String goal = b.arg;
+                a.runOnUiThread(() -> agentBrowser.showTapThrough(null));
+                agentBrowser.startTapThrough(goal);
+                return "Opening my Open & Tap-Through Browser and doing it now: " + goal + ".";
+            }
+            a.runOnUiThread(() -> agentBrowser.showTapThrough(null));
+            return "Opened my Open & Tap-Through Browser. You can tap, scroll and type yourself, or tell me what to do on the page and I'll tap through it.";
+        }
+        return null;
+    }
+
+    /** Keeps shell punctuation (-, /, quotes) that the intent normalizer may have dropped. */
+    static String restoreCommand(String heard, String fallback) {
+        if (heard == null) return fallback;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)\b(?:run|execute|type)\s+(.+?)\s+(?:in|on|inside)\s+(?:the\s+|your\s+|my\s+)?(?:terminal|shell|command prompt|kernel)").matcher(heard);
+        if (m.find()) return m.group(1).trim();
+        m = java.util.regex.Pattern.compile("(?i)^\s*(?:terminal|shell|command prompt)[:,]?\s+(?:run\s+)?(.+)$").matcher(heard);
+        if (m.find()) return m.group(1).trim();
+        return fallback;
+    }
+
     /** v4.9.31: voice/chat access to Trading & Odds Hub (Kalshi + BetMGM). */
     String tradingHubIntercept(String heard) {
         String h = heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
@@ -781,6 +888,13 @@ final class Features {
     }
 
     String intercept(String heard) {
+        // v4.9.32: terminal / browser / key fast paths first, so these requests always open the right screen.
+        String dr = dailyReportIntercept(heard);
+        if (dr != null) return dr;
+        String ld = leadsIntercept(heard);
+        if (ld != null) return ld;
+        String v432 = terminalBrowserIntercept(heard);
+        if (v432 != null) return v432;
         String h = heard == null ? "" : heard.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
         if (h.split(" ").length <= 8 && h.matches(".*\\b(show|open|see|pull up|bring up)\\b.*\\bwyze\\b.*")) {
             a.runOnUiThread(cameras.wyze::page);

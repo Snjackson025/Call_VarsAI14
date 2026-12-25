@@ -532,6 +532,7 @@ final class AgentBrowser {
 
         Button backBtn = Ui.pill(a, "\u2190", 0xFF4B5563, v -> { if (web != null && web.canGoBack()) web.goBack(); });
         Button reloadBtn = Ui.pill(a, "\u21BB", 0xFF4B5563, v -> { if (web != null) web.reload(); });
+        Button fwdBtn = Ui.pill(a, "▶", 0xFF4B5563, v -> { if (web != null && web.canGoForward()) web.goForward(); });   // v4.9.32
         urlBox = new EditText(a);
         urlBox.setSingleLine(true);
         urlBox.setTextSize(12);
@@ -558,7 +559,8 @@ final class AgentBrowser {
         });
         Button closeBtn = Ui.pill(a, "✕", 0xFFFF3B30, v -> dlg.dismiss());
 
-        for (Button b : new Button[]{backBtn, reloadBtn, uaBtn, extBtn, closeBtn}) {
+        Button goBtn = Ui.pill(a, "GO", 0xFF15803D, v -> web.loadUrl(normalizeUrl(urlBox.getText().toString())));   // v4.9.32
+        for (Button b : new Button[]{backBtn, fwdBtn, reloadBtn, goBtn, uaBtn, extBtn, closeBtn}) {
             b.setMinWidth(0);
             b.setMinimumWidth(0);
             b.setPadding(0, 0, 0, 0);
@@ -572,9 +574,11 @@ final class AgentBrowser {
         bp.setMargins(m, 0, m, 0);
         nav.addView(backBtn, bp);
         nav.addView(reloadBtn, new LinearLayout.LayoutParams(bp));
+        nav.addView(fwdBtn, new LinearLayout.LayoutParams(bp));
         LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(0, -2, 2.2f);
         up.setMargins(m, 0, m, 0);
         nav.addView(urlBox, up);
+        nav.addView(goBtn, new LinearLayout.LayoutParams(bp));
         nav.addView(uaBtn, new LinearLayout.LayoutParams(bp));
         nav.addView(extBtn, new LinearLayout.LayoutParams(bp));
         nav.addView(closeBtn, new LinearLayout.LayoutParams(bp));
@@ -667,6 +671,7 @@ final class AgentBrowser {
         pilotRow.addView(bigBtn("A+", 0xFF374151, v -> changeZoom(15)));
         pilotRow.addView(bigBtn(pauseResumeBtn.getText().toString(), 0xFF111827, v -> pauseResumeBtn.performClick()));
         root.addView(scrollRow(pilotRow));
+        root.addView(buildTapThroughBar());   // v4.9.32: Open & Tap-Through Browser bar
         dlg.setContentView(root);
         updateAutoFetchBar();
         fitWindow();
@@ -1017,5 +1022,211 @@ final class AgentBrowser {
 
     private static void sleepQuiet(long ms) {
         try { Thread.sleep(ms); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+    }
+
+    // ================= v4.9.32: Open & Tap-Through Browser =================
+    private EditText tapGoal;
+    private TextView tapLog, tapLogToggle;
+    private android.widget.ScrollView tapLogScroll;
+    private final StringBuilder tapLogText = new StringBuilder();
+    volatile TapThroughPilot.Planner tapPlanner;
+    volatile String keyService = "";
+    private volatile Thread tapThread;
+
+    private LinearLayout buildTapThroughBar() {
+        LinearLayout bar = new LinearLayout(a);
+        bar.setOrientation(LinearLayout.VERTICAL);
+        bar.setBackgroundColor(0xFF000000);
+        bar.setPadding(Ui.dp(a, 6), Ui.dp(a, 4), Ui.dp(a, 6), Ui.dp(a, 6));
+
+        tapLogToggle = new TextView(a);
+        tapLogToggle.setText("\u25B8 Tap log");
+        tapLogToggle.setTextColor(0xFF67E8F9);
+        tapLogToggle.setTextSize(15);
+        tapLog = new TextView(a);
+        tapLog.setTextColor(0xFF4ADE80);
+        tapLog.setTextSize(15);
+        tapLog.setTypeface(Typeface.MONOSPACE);
+        tapLogScroll = new android.widget.ScrollView(a);
+        tapLogScroll.addView(tapLog);
+        tapLogScroll.setVisibility(View.GONE);
+        tapLogToggle.setOnClickListener(v -> {
+            boolean show = tapLogScroll.getVisibility() != View.VISIBLE;
+            tapLogScroll.setVisibility(show ? View.VISIBLE : View.GONE);
+            tapLogToggle.setText((show ? "\u25BE" : "\u25B8") + " Tap log");
+        });
+        bar.addView(tapLogToggle);
+        bar.addView(tapLogScroll, new LinearLayout.LayoutParams(-1, Ui.dp(a, 90)));
+
+        tapGoal = new EditText(a);
+        tapGoal.setHint("Tell CallVars what to tap or do on this page...");
+        tapGoal.setHintTextColor(0xFFD1D5DB);
+        tapGoal.setTextColor(Color.WHITE);
+        tapGoal.setTextSize(18);
+        tapGoal.setBackgroundColor(0xFF111827);
+        tapGoal.setMinLines(1);
+        tapGoal.setMaxLines(3);
+        bar.addView(tapGoal, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout row = new LinearLayout(a);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button tap = bigBtn("\uD83D\uDC46 Tap Through", 0xFF15803D, v -> {
+            String g = tapGoal.getText().toString().trim();
+            if (g.isEmpty()) { Toast.makeText(a, "Type what CallVars should do on this page", Toast.LENGTH_SHORT).show(); return; }
+            startTapThrough(g);
+        });
+        Button read = bigBtn("\uD83D\uDD0D Read Page", 0xFF1D4ED8, v -> new Thread(() -> {
+            String t = pageTextForCapture();
+            String txt = t == null ? "" : t.trim();
+            tapLog("Page: " + (currentTitle.isEmpty() ? currentUrl : currentTitle));
+            postChat("\uD83C\uDF10 " + (currentTitle.isEmpty() ? currentUrl : currentTitle) + "\n" + (txt.length() > 3000 ? txt.substring(0, 3000) + "..." : txt));
+        }).start());
+        Button list = bigBtn("\uD83D\uDCCB List Buttons", 0xFF6D28D9, v -> new Thread(() -> {
+            String s = inspect();
+            int i = s.indexOf("Interactive Elements:");
+            int j = s.indexOf("Visible Text:");
+            String l = i >= 0 ? s.substring(i, j > i ? j : s.length()).trim() : s;
+            tapLog(l);
+            a.runOnUiThread(() -> { tapLogScroll.setVisibility(View.VISIBLE); tapLogToggle.setText("\u25BE Tap log"); });
+        }).start());
+        Button stopB = bigBtn("\u25A0 Stop", 0xFFB91C1C, v -> { if (tapPilot != null) tapPilot.stop = true; });
+        for (Button b : new Button[]{tap, read, list, stopB}) {
+            b.setMinWidth(0); b.setMinimumWidth(0);
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, Ui.dp(a, 56), b == tap ? 1.6f : 1f);
+            bp.setMargins(Ui.dp(a, 2), Ui.dp(a, 4), Ui.dp(a, 2), 0);
+            row.addView(b, bp);
+        }
+        bar.addView(row);
+        Button cap = bigBtn("\uD83D\uDD11 Capture & Save Key to CallVars", 0xFFB45309, v -> new Thread(() -> captureKey(null)).start());
+        bar.addView(cap, new LinearLayout.LayoutParams(-1, Ui.dp(a, 56)));
+        return bar;
+    }
+
+    private volatile TapThroughPilot tapPilot;
+    java.util.function.BiConsumer<String, String> chatPoster;
+
+    void postChat(String text) {
+        if (chatPoster != null) try { chatPoster.accept("CallVars", text); } catch (Exception ignored) { }
+    }
+
+    void tapLog(String line) {
+        a.runOnUiThread(() -> {
+            tapLogText.append("\u2022 ").append(line).append('\n');
+            if (tapLog != null) tapLog.setText(tapLogText.toString());
+            if (tapLogScroll != null) tapLogScroll.post(() -> tapLogScroll.fullScroll(View.FOCUS_DOWN));
+        });
+    }
+
+    /** Opens the Tap-Through Browser visibly (optionally loading a URL). */
+    void showTapThrough(String url) {
+        a.runOnUiThread(() -> {
+            ensureDialog();
+            if (!dlg.isShowing()) dlg.show();
+            if (url != null && !url.trim().isEmpty()) { String u = normalizeUrl(url); urlBox.setText(u); web.loadUrl(u); }
+            else if (web.getUrl() == null) web.loadUrl("https://duckduckgo.com/");
+            setBanner("\uD83C\uDF10 Open & Tap-Through Browser: tap, scroll and type yourself, or tell CallVars what to do below", 0xFF0E7490);
+        });
+    }
+
+    String currentUrlNow() { return currentUrl; }
+
+    void highlight(String target) {
+        String q = JSONObject.quote(target == null ? "" : target.trim());
+        evalJsSync("(function(){var t=" + q + ";var el=document.querySelector('[data-cv-id=\"'+t.replace('#','')+'\"]');"
+                + "if(!el){var low=t.toLowerCase();var all=document.querySelectorAll('a,button,input,textarea,[role=button]');for(var i=0;i<all.length;i++){var x=(all[i].innerText||all[i].value||all[i].placeholder||all[i].getAttribute('aria-label')||'').toLowerCase();if(low&&x.indexOf(low)>=0){el=all[i];break;}}}"
+                + "if(el){el.scrollIntoView({block:'center'});var o=el.style.outline;el.style.outline='5px solid #f59e0b';el.style.boxShadow='0 0 0 6px rgba(245,158,11,.5)';setTimeout(function(){el.style.outline=o;el.style.boxShadow='';},1800);}return 'ok';})();", 4);
+    }
+
+    /** Runs the autonomous multi-step loop in the background. */
+    void startTapThrough(String goal) {
+        Thread t = tapThread;
+        if (t != null && t.isAlive()) { tapLog("Already working on a goal; tap Stop first."); return; }
+        tapThread = new Thread(() -> {
+            String r = runTapThrough(goal);
+            postChat("\uD83D\uDC46 Tap-through: " + goal + "\n" + r);
+        });
+        tapThread.start();
+    }
+
+    String runTapThrough(String goal) {
+        showTapThrough(null);
+        sleepQuiet(600);
+        userPaused = false;
+        tapLog("Goal: " + goal);
+        TapThroughPilot p = new TapThroughPilot(new TapThroughPilot.Driver() {
+            public String inspect() { return AgentBrowser.this.inspect(); }
+            public String click(String target) { return AgentBrowser.this.click(target); }
+            public String type(String target, String text, boolean submit) { return AgentBrowser.this.type(target, text, submit); }
+            public String scroll(String dir) { return AgentBrowser.this.scroll(dir); }
+            public String open(String url) { return AgentBrowser.this.open(url); }
+            public String pageText() { return pageTextForCapture(); }
+            public String currentUrl() { return currentUrl; }
+            public boolean isOpen() { return AgentBrowser.this.isOpen(); }
+            public void log(String line) { tapLog(line); }
+            public void highlight(String target) { AgentBrowser.this.highlight(target); }
+        }, tapPlanner);
+        tapPilot = p;
+        String r = p.run(goal);
+        setBannerSafe("\uD83D\uDC46 " + (r.length() > 160 ? r.substring(0, 160) + "..." : r));
+        return r;
+    }
+
+    private void setBannerSafe(String m) { a.runOnUiThread(() -> setBanner(m, 0xFF0E7490)); }
+
+    /** Opens a key portal and taps through to its API keys section. */
+    String getKey(String service) {
+        String[] p = ScreenIntents.portal(service == null ? "" : service);
+        keyService = p != null ? p[0] : (service == null ? "" : service);
+        String url = p != null ? p[1] : "";
+        showTapThrough(url.isEmpty() ? null : url);
+        final String svc = keyService;
+        new Thread(() -> {
+            sleepQuiet(2500);
+            if (!url.isEmpty()) runTapThrough("go to the API keys section for " + svc + " and click API keys");
+            tapLog("When your key is visible or copied, tap \uD83D\uDD11 Capture & Save Key to CallVars.");
+        }).start();
+        if (url.isEmpty()) return "Opened the Open & Tap-Through Browser" + (svc.isEmpty() ? "" : " for " + svc) + ". I don't have that service's key page saved, so tell me the site and I'll open it. When the key shows or is copied, tap Capture & Save Key to CallVars.";
+        return "Opened the " + svc + " API key page in the Open & Tap-Through Browser and I'm going to its API Keys section. If it asks you to sign in, do that right there; then tap \uD83D\uDD11 Capture & Save Key to CallVars and I'll save it to My Keys & Health.";
+    }
+
+    String clipboardText() {
+        try {
+            ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) {
+                CharSequence c = cm.getPrimaryClip().getItemAt(0).coerceToText(a);
+                return c == null ? "" : c.toString();
+            }
+        } catch (Exception ignored) { }
+        return "";
+    }
+
+    /** Captures a key from the page or clipboard and saves it to My Keys & Health. Never shows the full key. */
+    String captureKey(String service) {
+        String svc = service != null && !service.isEmpty() ? service : keyService;
+        if (svc == null || svc.isEmpty()) {
+            String[] p = ScreenIntents.portal(currentUrl);
+            if (p == null) {
+                String u = currentUrl.toLowerCase(Locale.ROOT);
+                if (u.contains("kalshi")) svc = "kalshi"; else if (u.contains("openai")) svc = "openai"; else if (u.contains("elevenlabs")) svc = "elevenlabs";
+                else if (u.contains("replicate")) svc = "replicate"; else if (u.contains("github")) svc = "github"; else if (u.contains("odds-api") || u.contains("rundown")) svc = "odds";
+            } else svc = p[0];
+        }
+        String page = pageTextForCapture();
+        java.util.Map<String, String> found = TapThroughPilot.findKeys(svc, page);
+        if (found.isEmpty()) found = TapThroughPilot.findKeys(svc, clipboardText());
+        if (found.isEmpty()) {
+            String m = "No key found on this page or in the clipboard yet. Create or copy the key on the page, then tap Capture & Save Key again.";
+            tapLog(m);
+            return m;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, String> e : found.entrySet()) {
+            SecureStore.get(a).edit().putString(e.getKey(), e.getValue()).apply();
+            sb.append("Saved ").append(e.getKey().replace('_', ' ')).append(" (ending ").append(TapThroughPilot.mask(e.getValue())).append(") to My Keys & Health. ");
+        }
+        String m = sb.toString().trim();
+        tapLog("\u2705 " + m);
+        postChat("\uD83D\uDD11 " + m);
+        return m;
     }
 }
