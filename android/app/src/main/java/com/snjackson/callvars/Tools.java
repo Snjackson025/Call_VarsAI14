@@ -59,6 +59,8 @@ final class Tools {
         void previewHtml(File file);
         /** Shows a picture on screen and in the chat. */
         void showImage(File file, String caption);
+        /** v4.9.30: shows a picture, video or audio file inline in the chat (tap a picture for full screen). */
+        default void showMediaInline(File file, String kind, String caption) { if ("image".equals(kind)) showImage(file, caption); }
         /** Draws a picture with the AI image model, shows it, and returns a note for the AI. */
         String createImage(String prompt, String style, String size) throws Exception;
         /** Takes a picture with the front or back camera and describes it. */
@@ -124,11 +126,16 @@ final class Tools {
         t.put(fn("show_code", "Show code you wrote on the user's screen and save it. Always use this for code; never read code aloud.",
                 props("filename", str("File name, like app.py"), "language", str("Language"), "code", str("The complete code")),
                 "filename", "language", "code"));
-        t.put(fn("create_image", "Draw a picture and show it to the user: example images, sketches, rough drafts, blueprints, "
-                        + "diagrams, mockups. Use whenever they ask to see, draw, sketch, design or visualize something.",
-                props("prompt", str("Detailed description of what to draw"),
+        t.put(fn("create_image", "Draw a NEW picture and show it to the user: example images, sketches, rough drafts, blueprints, "
+                        + "diagrams, mockups. Use whenever they ask to see, draw, sketch, design or visualize something. "
+                        + "To ENHANCE, upscale, restore, retouch or EDIT an existing photo, pass action=enhance (on-device, keeps the exact person) "
+                        + "or action=ai_edit (AI edit of the real photo) and source_path = the photo's workspace path. Never draw a new person "
+                        + "when the user wants their own photo enhanced. Prompts have no character limit.",
+                props("prompt", str("Detailed description of what to draw, or the edit instructions. Any length."),
                         "style", str("One of: sketch, draft, blueprint, diagram, photo, illustration"),
-                        "size", str("1024x1024 (square), 1536x1024 (wide) or 1024x1536 (tall)")),
+                        "size", str("1024x1024 (square), 1536x1024 (wide) or 1024x1536 (tall)"),
+                        "action", str("Optional: enhance (on-device pixel enhancement of a real photo), ai_edit (AI edit of a real photo), or draw"),
+                        "source_path", str("Optional: workspace path of the existing photo to enhance or edit, like media/photo-1.jpg")),
                 "prompt"));
         t.put(fn("look_around", "See the user's surroundings right now through the phone's camera (back camera = what the phone points at, "
                         + "front = the user and the room behind them). Use when they ask what you see, to read something, or about their environment.",
@@ -137,13 +144,16 @@ final class Tools {
         t.put(fn("ask_ai", "Ask another AI for a second opinion or help: chatgpt (OpenAI) or gemini (Google). Say whose answer it is.",
                 props("which", str("chatgpt or gemini"), "question", str("The full question, with any context it needs")),
                 "which", "question"));
-        t.put(fn("show_image", "Show a picture from the workspace (like media/photo.jpg or images/x.png) on screen again.",
-                props("path", str("Path inside the workspace")), "path"));
+        t.put(fn("show_image", "Show picture(s) from the workspace (like media/photo.jpg or images/x.png) inline in the chat; tap to open full screen. "
+                        + "Leave path empty, or pass 'all', to show every picture in the workspace.",
+                props("path", str("Path inside the workspace, several paths separated by commas, or empty/all for every picture")), (String[]) null));
         t.put(fn("write_file", "Create or overwrite a file in your code workspace on the phone (code, notes, HTML, JSON). Shows it on screen.",
                 props("path", str("Path inside the workspace, like game/index.html"), "content", str("The complete file content")),
                 "path", "content"));
-        t.put(fn("read_file", "Read a file from your code workspace, including media the user shared (under media/).",
-                props("path", str("Path inside the workspace")), "path"));
+        t.put(fn("read_file", "Read a file from your code workspace, including media the user shared (under media/). Any size: large files come in numbered chunks "
+                        + "with the total size and how to read the next chunk. Pictures are shown in the chat and attached so you can see them; videos and audio get a playable card.",
+                props("path", str("Path inside the workspace"), "chunk", num("Chunk number to read, starting at 1 (optional)"),
+                        "offset", num("Character offset to start from (optional)")), "path"));
         t.put(fn("list_files", "List the files in your code workspace and the media the user shared.", props(), (String[]) null));
         t.put(fn("delete_file", "Delete a file from your code workspace.", props("path", str("Path inside the workspace")), "path"));
         t.put(fn("run_javascript", "Run JavaScript on the phone and get back what it logs with console.log and its last value. "
@@ -215,15 +225,10 @@ final class Tools {
                 case "look_around": return codeSink.look(a.optString("camera", "back"), a.optString("question", ""));
                 case "where_am_i": return whereAmI();
                 case "ask_ai": return codeSink.askAi(a.optString("which", "chatgpt"), a.getString("question"));
-                case "create_image": return codeSink.createImage(a.getString("prompt"), a.optString("style", ""), a.optString("size", ""));
-                case "show_image": {
-                    File f = new File(workspace(), a.getString("path")).getCanonicalFile();
-                    if (!f.getPath().startsWith(workspace().getCanonicalPath()) || !f.exists()) return "No such picture.";
-                    codeSink.showImage(f, "");
-                    return "Shown.";
-                }
+                case "create_image": return createImageGuarded(a);
+                case "show_image": return showImages(a.optString("path", ""));
                 case "write_file": return writeFile(a.getString("path"), a.optString("content", ""));
-                case "read_file": return readFile(a.getString("path"));
+                case "read_file": return readFile(a.getString("path"), a.optInt("chunk", 0), a.has("offset") ? a.optLong("offset", -1) : -1);
                 case "list_files": return listFiles();
                 case "delete_file": return file(a.getString("path")).delete() ? "Deleted." : "No such file.";
                 case "run_javascript": return runJs(a);
@@ -289,12 +294,170 @@ final class Tools {
         return "Saved " + path + " (" + content.length() + " chars).";
     }
 
-    private String readFile(String path) throws Exception {
+    // ---------- v4.9.30: any-size file reading, image viewing and memory ----------
+
+    /** The user's latest message, set by AiClient each turn (used to find the photo they mean). */
+    volatile String lastUserText = "";
+    /** Pictures read or shown during this turn, attached to the AI's next step so it can actually see them. */
+    final java.util.List<File> visionQueue = new java.util.ArrayList<>();
+    /** Describes a picture with the AI's vision (set by MainActivity). */
+    interface Describer { String describe(File image) throws Exception; }
+    Describer describer;
+    /** AI image edit with the source photo attached (set by MainActivity). */
+    interface ImageEditor { byte[] edit(File source, String prompt) throws Exception; }
+    ImageEditor imageEditor;
+
+    File imageIndexFile() { return new File(ctx.getFilesDir(), "image-index.json"); }
+    File notesFile() { return new File(ctx.getFilesDir(), "learned-notes.json"); }
+
+    static String relPath(File root, File f) {
+        try {
+            String a = root.getCanonicalPath(), b = f.getCanonicalPath();
+            return b.startsWith(a) ? b.substring(a.length()).replaceFirst("^/", "") : f.getName();
+        } catch (Exception e) { return f.getName(); }
+    }
+
+    /** Records a picture in the persistent image index; describes it with vision once, in the background. */
+    void indexImage(File f, String knownDesc) {
+        final String rel = relPath(workspace(), f);
+        MemoryIndex.noteImage(imageIndexFile(), rel, knownDesc, f.length());
+        if (knownDesc != null && !knownDesc.isEmpty()) return;
+        if (!MemoryIndex.imageDesc(imageIndexFile(), rel).isEmpty() || describer == null) return;
+        Thread t = new Thread(() -> {
+            try {
+                String d = describer.describe(f);
+                if (d != null && !d.trim().isEmpty()) MemoryIndex.noteImage(imageIndexFile(), rel, d.trim(), f.length());
+            } catch (Exception ignored) { }
+        }, "image-index");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    synchronized java.util.List<File> drainVisionQueue() {
+        java.util.List<File> out = new java.util.ArrayList<>(visionQueue);
+        visionQueue.clear();
+        return out;
+    }
+
+    private void queueVision(File f) {
+        synchronized (visionQueue) { if (!visionQueue.contains(f) && visionQueue.size() < 8) visionQueue.add(f); }
+    }
+
+    private String readFile(String path, int chunk, long offset) throws Exception {
         File f = file(path);
-        if (!f.isFile()) return "No such file.";
-        if (f.length() > 400_000) return "That file is " + f.length() + " bytes, too big to read as text.";
-        String text = new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-        return text.length() > 12000 ? text.substring(0, 12000) + "\n[truncated]" : text;
+        if (!f.isFile()) {
+            File byName = PhotoEnhance.findByName(workspace(), new File(path).getName(), 0);
+            if (byName == null) return "No such file: " + path + ". Use list_files to see the workspace.";
+            f = byName;
+        }
+        String rel = relPath(workspace(), f);
+        WorkspaceReader.Type t = WorkspaceReader.typeOf(f);
+        switch (t) {
+            case IMAGE: {
+                int[] wh = WorkspaceReader.imageSize(f);
+                codeSink.showMediaInline(f, "image", rel);
+                queueVision(f);
+                indexImage(f, null);
+                String known = MemoryIndex.imageDesc(imageIndexFile(), rel);
+                return "Picture " + rel + " (" + WorkspaceReader.human(f.length())
+                        + (wh[0] > 0 ? ", " + wh[0] + "x" + wh[1] + " px" : "") + ") is now shown inline in the chat; the user can tap it to open it full screen. "
+                        + "It is attached to your next step so you can see it yourself: describe what is in it if the user asks. "
+                        + (known.isEmpty() ? "" : "Earlier description: " + known + " ")
+                        + "Size is never a problem for pictures.";
+            }
+            case VIDEO: case AUDIO: {
+                String kind = t == WorkspaceReader.Type.VIDEO ? "video" : "audio";
+                codeSink.showMediaInline(f, kind, rel);
+                return "The " + kind + " " + rel + " (" + WorkspaceReader.human(f.length()) + ") is now in the chat as a playable card. Tell the user they can play it there.";
+            }
+            case BINARY: {
+                if (f.getName().toLowerCase(Locale.ROOT).endsWith(".zip")) return "ZIP archive " + rel + " (" + WorkspaceReader.human(f.length()) + "). It is saved in the workspace.";
+                return "File " + rel + " (" + WorkspaceReader.human(f.length()) + ") is a binary file, so there is no text to read. It is saved in the workspace and can be shared with send_to_app.";
+            }
+            default: {
+                String text;
+                try { text = WorkspaceReader.documentText(f, t); }
+                catch (Exception e) { return "Couldn't read " + rel + ": " + e.getMessage(); }
+                String label = rel + ", " + WorkspaceReader.human(f.length());
+                if (t == WorkspaceReader.Type.PDF && text.trim().isEmpty())
+                    return "PDF " + label + ": this PDF has no text layer (it is probably scanned pages). It is saved in the workspace.";
+                return WorkspaceReader.window(label, text, chunk, offset);
+            }
+        }
+    }
+
+    private String showImages(String path) throws Exception {
+        java.util.List<File> pics = new java.util.ArrayList<>();
+        String p = path == null ? "" : path.trim();
+        if (p.isEmpty() || p.equalsIgnoreCase("all") || p.equalsIgnoreCase("them") || p.equalsIgnoreCase("*")) {
+            collectImages(workspace(), pics, 0);
+            pics.sort((x, y) -> Long.compare(y.lastModified(), x.lastModified()));
+        } else {
+            for (String one : p.split(",")) {
+                one = one.trim();
+                if (one.isEmpty()) continue;
+                File f = file(one);
+                if (!f.isFile()) f = PhotoEnhance.findByName(workspace(), new File(one).getName(), 0);
+                if (f != null && f.isFile()) pics.add(f);
+            }
+        }
+        if (pics.isEmpty()) return "There are no pictures in the workspace to show.";
+        StringBuilder sb = new StringBuilder("Shown inline in the chat (" + pics.size() + "): ");
+        int shown = 0;
+        for (File f : pics) {
+            if (shown >= 20) break;
+            WorkspaceReader.Type t = WorkspaceReader.typeOf(f);
+            String rel = relPath(workspace(), f);
+            if (t == WorkspaceReader.Type.VIDEO || t == WorkspaceReader.Type.AUDIO) {
+                codeSink.showMediaInline(f, t == WorkspaceReader.Type.VIDEO ? "video" : "audio", rel);
+            } else {
+                codeSink.showMediaInline(f, "image", rel);
+                queueVision(f);
+                indexImage(f, null);
+            }
+            sb.append(rel).append("; ");
+            shown++;
+        }
+        sb.append("The pictures are attached to your next step so you can see them. Tell the user briefly.");
+        return sb.toString();
+    }
+
+    private void collectImages(File dir, java.util.List<File> out, int depth) {
+        File[] kids = dir.listFiles();
+        if (kids == null || depth > 6) return;
+        for (File k : kids) {
+            if (k.isDirectory()) { if (!k.getName().equals("skills")) collectImages(k, out, depth + 1); }
+            else if (WorkspaceReader.typeOf(k) == WorkspaceReader.Type.IMAGE) out.add(k);
+        }
+    }
+
+    private String createImageGuarded(JSONObject a) throws Exception {
+        String prompt = a.optString("prompt", "");
+        String action = a.optString("action", "").trim().toLowerCase(Locale.ROOT);
+        String source = a.optString("source_path", a.optString("source", "")).trim();
+        String said = lastUserText == null ? "" : lastUserText;
+        boolean wantsEnhance = action.equals("enhance") || action.equals("ai_edit") || action.equals("edit") || !source.isEmpty()
+                || PhotoEnhance.asksEnhance(said);
+        if (!wantsEnhance && PhotoEnhance.asksEdit(said) && PhotoEnhance.newestImage(workspace()) != null
+                && !said.toLowerCase(Locale.ROOT).matches("(?s).*\\b(draw|generate|create)\\b.*")) wantsEnhance = true;
+        if (wantsEnhance) {
+            String mode = action.equals("ai_edit") || action.equals("edit") ? "ai_edit" : action.equals("enhance") ? "enhance" : "auto";
+            return PhotoEnhance.run(enhanceHost(), imageIndexFile(), source, mode, prompt.isEmpty() ? said : prompt);
+        }
+        return codeSink.createImage(prompt, a.optString("style", ""), a.optString("size", ""));
+    }
+
+    PhotoEnhance.Host enhanceHost() {
+        return new PhotoEnhance.Host() {
+            public File workspace() { return Tools.this.workspace(); }
+            public void show(File f, String caption) { codeSink.showMediaInline(f, "image", caption); }
+            public byte[] aiEdit(File source, String prompt) throws Exception {
+                if (imageEditor == null) throw new Exception("AI image editing isn't set up");
+                return imageEditor.edit(source, prompt);
+            }
+            public String lastUserText() { return lastUserText; }
+            public void remember(String path, String desc) { MemoryIndex.noteImage(imageIndexFile(), path, desc, new File(workspace(), path).length()); }
+        };
     }
 
     private String listFiles() {
@@ -316,7 +479,11 @@ final class Tools {
     private String runJs(JSONObject a) throws Exception {
         if (!prefs.getBoolean("allow_run_code", true)) return "Running code is turned off in Settings.";
         String code = a.optString("code", "");
-        if (code.isEmpty() && !a.optString("path", "").isEmpty()) code = readFile(a.getString("path"));
+        if (code.isEmpty() && !a.optString("path", "").isEmpty()) {
+            File jf = file(a.getString("path"));
+            if (!jf.isFile()) return "No such file.";
+            code = new String(java.nio.file.Files.readAllBytes(jf.toPath()), StandardCharsets.UTF_8);
+        }
         if (code.isEmpty()) return "No code given.";
         return codeSink.runJavaScript(code);
     }

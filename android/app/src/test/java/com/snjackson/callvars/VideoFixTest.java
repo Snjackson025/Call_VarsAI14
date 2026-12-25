@@ -29,7 +29,7 @@ public class VideoFixTest {
         assertEquals(1, other.length());
         StringBuilder big = new StringBuilder();
         for (int i = 0; i < 1500; i++) big.append('a');
-        assertEquals(1000, VideoFix.replicateVideoInput("runwayml/gen4", big.toString(), null).getString("prompt").length());
+        assertEquals(1500, VideoFix.replicateVideoInput("runwayml/gen4", big.toString(), null).getString("prompt").length());
     }
 
     @Test public void preflight() {
