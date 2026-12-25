@@ -12,6 +12,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
@@ -52,6 +53,7 @@ final class KeyInventoryUi {
         list.setOrientation(LinearLayout.VERTICAL);
         final Runnable[] render = new Runnable[1];
         render[0] = () -> renderList(a, list, summary, filter[0], render[0]);
+        root.addView(tradingKeysCard(a, render));
 
         root.addView(big(a, "\uD83E\uDE7A Check All Keys Live", 0xFF15803D, v -> {
             progress.setText("Checking every saved key with real live requests...");
@@ -84,6 +86,75 @@ final class KeyInventoryUi {
         root.addView(list);
         render[0].run();
         dlg.show();
+    }
+
+    /** v4.9.31: high-contrast entry lines for the Trading & Odds Hub keys (Kalshi + BetMGM odds). */
+    private static View tradingKeysCard(Activity a, Runnable[] rerender) {
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(a, 12);
+        card.setPadding(p, p, p, p);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF000000);
+        bg.setStroke(Ui.dp(a, 3), 0xFFFACC15);
+        bg.setCornerRadius(Ui.dp(a, 12));
+        card.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = Ui.dp(a, 8);
+        card.setLayoutParams(lp);
+        TextView h = text(a, "\uD83D\uDCC8 Trading & Odds Keys (Kalshi + BetMGM)", 20, 0xFFFDE047);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(h);
+        card.addView(text(a, "Saved keys are encrypted on this phone and never shown in full.", 16, Color.WHITE));
+        final EditText[] fields = new EditText[3];
+        String[] labels = {"Kalshi Key ID", "Kalshi Private Key (PEM)", "TheRundown / Odds API Key"};
+        String[] prefs = {"kalshi_key_id", "kalshi_private_key_pem", "odds_api_key"};
+        String[] hints = {"Paste your Kalshi Key ID", "Paste the PEM: -----BEGIN ... PRIVATE KEY-----", "Paste your TheRundown or The Odds API key"};
+        for (int i = 0; i < 3; i++) {
+            TextView l = text(a, labels[i], 19, 0xFFFDE047);
+            l.setTypeface(Typeface.DEFAULT_BOLD);
+            l.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 4));
+            card.addView(l);
+            EditText e = ElevenKeyUi.keyField(a);
+            e.setTextSize(18);
+            e.setTextColor(Color.WHITE);
+            e.setHintTextColor(0xFFE5E7EB);
+            boolean saved = !SecureStore.get(a).getString(prefs[i], "").trim().isEmpty();
+            e.setHint(saved ? "SAVED - paste a new one to replace" : hints[i]);
+            if (i == 1) {
+                e.setSingleLine(false);
+                e.setMinLines(3);
+                e.setGravity(Gravity.TOP | Gravity.START);
+                e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            } else {
+                e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            }
+            fields[i] = e;
+            card.addView(e, new LinearLayout.LayoutParams(-1, -2));
+            TextView st = text(a, saved ? "Status: SAVED" : "Status: NOT SET", 16, saved ? 0xFF86EFAC : 0xFFFCA5A5);
+            card.addView(st);
+        }
+        card.addView(big(a, "\uD83D\uDCBE Save Trading & Odds Keys", 0xFF15803D, v -> {
+            android.content.SharedPreferences.Editor ed = SecureStore.get(a).edit();
+            int n = 0;
+            for (int i = 0; i < 3; i++) {
+                String val = fields[i].getText().toString().trim();
+                if (val.isEmpty()) continue;
+                if (i == 1) val = val.replace("\\n", "\n");
+                ed.putString(prefs[i], val);
+                n++;
+            }
+            ed.apply();
+            Toast.makeText(a, n == 0 ? "Nothing to save: paste a key into a line first." : "Saved " + n + " trading key" + (n == 1 ? "" : "s") + ".", Toast.LENGTH_LONG).show();
+            if (n > 0) {
+                for (EditText f : fields) f.setText("");
+                rerender[0].run();
+            }
+        }));
+        card.addView(big(a, "\uD83D\uDD11 Get Kalshi API Key", 0xFF1D4ED8, v -> {
+            try { a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://kalshi.com/account/profile"))); } catch (Exception ignored) { }
+        }));
+        return card;
     }
 
     private static void renderList(Activity a, LinearLayout list, TextView summary, String filter, Runnable rerender) {

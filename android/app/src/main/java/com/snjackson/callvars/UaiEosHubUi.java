@@ -738,6 +738,11 @@ final class UaiEosHubUi {
             });
             return wire ? "Opened Domain Switchboard > Get a Domain > Auto-Wire DNS." : "Opened Domain Switchboard > Get a Domain" + (q.isEmpty() ? "." : " and started a live availability check for " + q + ". Results appear on screen.");
         }
+        if (act.contains("trading") || act.contains("kalshi") || act.contains("betmgm") || act.contains("bet_mgm") || act.contains("odds")) {
+            final String tab = Features.tradingHubTab(act.replace('_', ' '));
+            ui(() -> { if (a instanceof MainActivity && ((MainActivity) a).features != null) ((MainActivity) a).features.tradingHubUi().show(tab); else new TradingHubUi(a).show(tab); });
+            return "Opened Trading & Odds Hub (Kalshi + BetMGM).";
+        }
         if (act.contains("pro_suite") || act.contains("pro suite") || act.matches(".*(docs|paystub|grant|astrolog|spacex|public_cam|protocol|drone).*")) {
             final String tab = Features.proSuiteTab(act.replace('_', ' '));
             ui(() -> { if (a instanceof MainActivity && ((MainActivity) a).features != null) ((MainActivity) a).features.proSuiteUi().show(tab); else new ProSuiteUi(a, ws).show(tab); });
