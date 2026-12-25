@@ -144,7 +144,8 @@ final class ScreenIntents {
             + "(2) Your own Open & Tap-Through Browser (More > Open & Tap-Through Browser): a visible full-screen browser where you navigate, read, type and tap/click for the user end-to-end. "
             + "Use uai_eos_hub with engine browser, browser_open:<url>, or tap_through:<goal>. "
             + "(3) Getting API keys: uai_eos_hub engine get_key:<service> opens that service's API key page in the Tap-Through Browser and goes to its API Keys section; the browser has a Capture & Save Key button. "
-            + "(4) Your other hubs: Trading & Odds Hub (Kalshi + BetMGM), Pro Suite (Docs, Grants, SpaceX & Lab), Media Machine & Meme Studio, Skills, n8n & Dev Lab, Workspace, My Keys & Health, UAI-EOS Hosting, Creative Studio, Live Studio. ";
+            + "(4) Your other hubs: Trading & Odds Hub (Kalshi + BetMGM), Pro Suite (Docs, Grants, SpaceX & Lab), Media Machine & Meme Studio, Skills, n8n & Dev Lab, Workspace, My Keys & Health, UAI-EOS Hosting, Creative Studio, Live Studio. "
+            + "(5) Your EUV Lithography Hub (More > EUV Lithography Hub): open it for \"open euv\", \"euv lithography\", \"euv hub\", \"wafer map\", \"high-na\", \"euv machine\"; it has real EUV physics calculators (Rayleigh CD/DOF, photon shot noise, WPH), a 300 mm wafer & reticle die-map planner with yield models, live arXiv EUV research, process sheet export, and an EUV Machine Console that is a physics digital model (not hardware control). Use uai_eos_hub with engine euv_hub, wafer_map, euv_research or euv_machine. ";
 
     static final String PROACTIVE =
             " PROACTIVE EXECUTION RULE (top priority): NEVER end a reply with passive filler like \"Let me know what you want to do next!\", \"What would you like me to do next?\", \"What's next?\", or \"Just let me know if you need anything else!\". "

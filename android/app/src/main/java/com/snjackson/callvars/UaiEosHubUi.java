@@ -779,6 +779,13 @@ final class UaiEosHubUi {
             }
             return "Opened the Open & Tap-Through Browser" + (open ? " at " + goal : "") + ".";
         }
+        // v4.9.33: EUV Lithography Hub
+        if (act.contains("euv") || act.contains("lithograph") || act.contains("wafer_map") || act.contains("wafer map") || act.contains("high_na") || act.contains("high-na")) {
+            final String tab = act.contains("machine") || act.contains("scanner") || act.contains("console") ? "machine" : act.contains("wafer") ? "wafer"
+                    : (act.contains("research") || act.contains("arxiv") || act.contains("patent")) ? "research" : act.contains("export") || act.contains("sheet") ? "export" : "optics";
+            ui(() -> { if (a instanceof MainActivity && ((MainActivity) a).features != null) ((MainActivity) a).features.euvHubUi().show(tab); else new EuvHubUi(a, ws).show(tab); });
+            return "Opened the EUV Lithography Hub (" + tab + ").";
+        }
         if (act.contains("trading") || act.contains("kalshi") || act.contains("betmgm") || act.contains("bet_mgm") || act.contains("odds")) {
             final String tab = Features.tradingHubTab(act.replace('_', ' '));
             ui(() -> { if (a instanceof MainActivity && ((MainActivity) a).features != null) ((MainActivity) a).features.tradingHubUi().show(tab); else new TradingHubUi(a).show(tab); });
