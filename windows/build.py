@@ -40,7 +40,8 @@ def build_ui():
     s = s.replace('"pong (browser sandbox)', '"pong (Windows kernel)')
     idx = s.rfind("</body>")
     desktop = open(os.path.join(WEB, "desktop.js"), encoding="utf-8").read()
-    s = s[:idx] + "<script>\n" + bridge + "\n</script>\n<script>\n" + desktop + "\n</script>\n" + s[idx:]
+    home = open(os.path.join(WEB, "home.js"), encoding="utf-8").read()
+    s = s[:idx] + "<script>\n" + bridge + "\n</script>\n<script>\n" + desktop + "\n</script>\n<script>\n" + home + "\n</script>\n" + s[idx:]
     out = os.path.join(WEB, "index.html")
     open(out, "w", encoding="utf-8").write(s)
     print("UI built:", out, len(s), "bytes")

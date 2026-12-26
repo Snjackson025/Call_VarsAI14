@@ -490,11 +490,10 @@
   }
 
   function start() {
-    buildSidebar();
+    // Android-match home screen: no permanent sidebar (hubs live under ... / Brain / Set).
     watch();
     hookChat();
-    // Desktop home = Chat, beside the docked sidebar.
-    try { document.getElementById("bChat").click(); setActive("chat"); } catch (e) {}
+    // Desktop home = the Call-Vars face screen, exactly like Android.
     autoLoad();
     setInterval(function () { enhanceKeysPage(); }, 1500);
     // keep keys-backup.json current with whatever the user saves by hand

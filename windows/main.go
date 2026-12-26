@@ -28,7 +28,7 @@ const (
 	defaultPort = 21400
 )
 
-//go:embed web/index.html web/bridge.js web/head.js web/desktop.js web/desktop.css
+//go:embed web/index.html web/bridge.js web/head.js web/desktop.js web/desktop.css web/home.js web/avatar3d.jpg
 var webFS embed.FS
 
 func newToken() string {
@@ -200,6 +200,21 @@ func (s *server) auth(h http.HandlerFunc) http.HandlerFunc {
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/favicon.ico" {
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.URL.Path == "/avatar3d.jpg" {
+		if c, err := r.Cookie("cv_win"); err != nil || !s.tokenOK(c.Value) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		b, err := fs.ReadFile(webFS, "web/avatar3d.jpg")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(b)
 		return
 	}
 	if r.URL.Path != "/" && r.URL.Path != "/index.html" {
