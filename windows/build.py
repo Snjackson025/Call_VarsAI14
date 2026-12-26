@@ -19,9 +19,10 @@ def must_replace(s, old, new, count=1):
 def build_ui():
     s = open(SRC, encoding="utf-8").read()
     s = must_replace(s, "<title>CallVarsAI214 iPhone v4.9.33</title>", "<title>CallVarsAI214 Windows v4.9.33</title>")
+    css = open(os.path.join(WEB, "desktop.css"), encoding="utf-8").read()
     head = open(os.path.join(WEB, "head.js"), encoding="utf-8").read()
     bridge = open(os.path.join(WEB, "bridge.js"), encoding="utf-8").read()
-    inject_head = ('<script>window.__CV_WIN_TOKEN__="CVWIN_TOKEN_PLACEHOLDER";</script>\n<script>\n' + head + '\n</script>\n</head>')
+    inject_head = ('<style id="cvDesktopCss">\n' + css + '\n</style>\n<script>window.__CV_WIN_TOKEN__="CVWIN_TOKEN_PLACEHOLDER";</script>\n<script>\n' + head + '\n</script>\n</head>')
     s = must_replace(s, "</head>", inject_head, s.count("</head>"))
     s = s.replace(inject_head, "</head>", s.count(inject_head) - 1) if False else s
     # only the document head (first occurrence) gets the bridge
@@ -38,7 +39,8 @@ def build_ui():
     s = s.replace('print("Local Browser Sandbox has no URL.")', 'print("Local Windows Kernel runs right here; no URL needed.")')
     s = s.replace('"pong (browser sandbox)', '"pong (Windows kernel)')
     idx = s.rfind("</body>")
-    s = s[:idx] + "<script>\n" + bridge + "\n</script>\n" + s[idx:]
+    desktop = open(os.path.join(WEB, "desktop.js"), encoding="utf-8").read()
+    s = s[:idx] + "<script>\n" + bridge + "\n</script>\n<script>\n" + desktop + "\n</script>\n" + s[idx:]
     out = os.path.join(WEB, "index.html")
     open(out, "w", encoding="utf-8").write(s)
     print("UI built:", out, len(s), "bytes")
@@ -87,6 +89,10 @@ WHAT IS INCLUDED
   (type: powershell Get-Date) inside your Workspace folder, with real Windows system info.
 - Real Workspace folder: %%USERPROFILE%%\\CallVarsAI214-Workspace - files of any size.
 - CORS-free local proxy so live arXiv, odds, Kalshi, lead pages and web pages load inline.
+- Dark high-contrast CallVarsAI214 desktop layout with a docked left sidebar for every section.
+- Zero-hassle keys: auto-loads keys from Workspace keys-backup.json, Workspace .env and Windows
+  environment variables on launch; 1-click Import All Keys (drop/pick a file or paste all keys);
+  Sync Keys from Phone (Same Wi-Fi) with a one-time PIN; Get Key + Paste & Save on every key line.
 - Your keys, settings and campaigns are backed up to the Workspace folder, so future
   Windows upgrades of CallVarsAI214 keep them.
 

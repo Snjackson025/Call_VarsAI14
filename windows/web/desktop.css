@@ -1,0 +1,105 @@
+/* CallVarsAI214 Windows v4.9.33 - dark high-contrast desktop shell matching the CallVarsAI214 Android hubs. */
+:root{--cv-bg:#0B1020;--cv-bg2:#0F172A;--cv-card:#162033;--cv-card2:#1E293B;--cv-text:#F8FAFC;--cv-cyan:#38BDF8;--cv-gold:#FDE047;--cv-line:#22D3EE;--cv-side:312px}
+html,body{background:var(--cv-bg)!important;color:var(--cv-text)!important;font-family:"Segoe UI",Roboto,-apple-system,sans-serif!important;font-size:18px!important}
+body{overflow:hidden}
+
+/* content area sits to the right of the docked sidebar */
+#call,.sheet,#viewer{left:var(--cv-side)!important;right:0!important;width:auto!important}
+#call{background:radial-gradient(circle at 50% 35%,#162033 0%,#0B1020 70%)!important}
+#faceIdle{color:#CBD5E1!important;font-size:20px}
+#who{color:#FDE047!important;font-size:28px!important}
+#status{color:#E0F2FE!important;font-size:18px!important}
+#cap{background:rgba(15,23,42,.92)!important;color:#F8FAFC!important;font-size:20px!important;border:2px solid #38BDF8}
+.round{background:#1E293B!important;border:2px solid #38BDF8!important;color:#F8FAFC!important;font-weight:700;font-size:16px!important}
+.round.green{background:#15803D!important;border-color:#86EFAC!important}
+.mini{background:#1E293B!important;border:2px solid #38BDF8!important;color:#FDE047!important}
+
+/* sheets: dark everywhere, including Chat, Apps, Settings, More and hubs */
+.sheet{background:var(--cv-bg)!important;color:var(--cv-text)!important}
+.sheet .bar,.bar{background:var(--cv-bg2)!important;color:var(--cv-text)!important;border-bottom:2px solid #1E3A5F;min-height:64px}
+.bar h2{color:var(--cv-gold)!important;font-size:24px!important;font-weight:800}
+.bar button{font-size:17px!important;font-weight:700;min-height:44px;padding:8px 18px!important}
+.bar button.gray{background:#374151!important;color:#F8FAFC!important}
+.scroll{color:var(--cv-text)}
+#pg:has(.v4hub){background:var(--cv-bg)!important}
+#pg:has(.v4hub) .bar{background:var(--cv-bg2)!important}
+
+/* chat */
+.msg .w{color:#CBD5E1!important;font-size:14px!important}
+.bub{background:var(--cv-card2)!important;color:var(--cv-text)!important;font-size:18px;border:1px solid #334155}
+.me .bub{background:#1D4ED8!important;color:#fff!important;border-color:#60A5FA}
+.msg a{color:#7DD3FC!important}
+.compose{background:var(--cv-bg2)!important;border-top:2px solid #1E3A5F;padding:12px!important}
+.compose textarea{background:#000!important;color:#F8FAFC!important;border:2px solid #22D3EE!important;font-size:19px!important;min-height:52px}
+.compose textarea::placeholder{color:#9CA3AF}
+.compose button{min-height:50px;font-size:18px!important;font-weight:700}
+.compose button.gray{background:#374151!important}
+.code{background:#020617!important;border:1px solid #334155}
+
+/* forms, settings, cards */
+.form h3{color:var(--cv-cyan)!important;font-size:17px!important}
+.form label{color:var(--cv-text)!important;font-size:17px!important}
+.form input,.form select,.form textarea,input,select,textarea{background:#000!important;color:#F8FAFC!important;border-color:#22D3EE}
+.form input,.form select{border:2px solid #22D3EE!important;font-size:18px!important;min-height:48px}
+.form small{color:#CBD5E1!important}
+.form p,.form li{color:#E5E7EB!important;font-size:17px!important}
+.form .row{color:var(--cv-text)!important;font-size:18px!important}
+.form code{background:#020617!important;color:#FDE047!important}
+.card{background:var(--cv-card)!important;border:2px solid #1E3A5F!important;color:var(--cv-text)!important}
+.card *{color:inherit}
+.form .big{background:#1E3A5F!important;color:#F8FAFC!important;font-size:19px!important;font-weight:700;min-height:56px;border:2px solid #38BDF8!important;border-radius:14px!important}
+.form .big.gray{background:#374151!important;border-color:#94A3B8!important}
+.form .big.v4menu{background:linear-gradient(135deg,#1E3A5F,#111827)!important;border-color:#38BDF8!important}
+.form a.btn{background:#2563EB!important;font-size:17px!important}
+.seg button{color:#fff}
+#apps .card,#appList{color:var(--cv-text)}
+#toast{background:#0F172A!important;color:#FDE047!important;border:2px solid #FDE047;font-size:17px!important;z-index:80}
+#viewer .bar{background:#0F172A!important}
+
+/* remove the floating iPhone overlays entirely */
+.v4float,#v4Orch,#v4CallPanel{display:none!important}
+
+/* docked desktop sidebar */
+#cvDeskSide{position:fixed;left:0;top:0;bottom:0;width:var(--cv-side);z-index:60;background:#0F172A;border-right:3px solid #1E3A5F;display:flex;flex-direction:column;color:#F8FAFC}
+#cvDeskSide .cvBrand{padding:14px 14px 10px;border-bottom:2px solid #1E3A5F}
+#cvDeskSide .cvBrand b{display:block;font-size:22px;color:#FDE047;letter-spacing:.01em}
+#cvDeskSide .cvBrand span{display:block;font-size:15px;color:#7DD3FC;margin-top:2px}
+#cvDeskNav{flex:1;overflow-y:auto;padding:8px 10px 16px}
+#cvDeskNav button{display:block;width:100%;text-align:left;background:#162033;color:#F8FAFC;border:2px solid #334155;border-radius:12px;padding:11px 12px;margin:6px 0;font-size:18px;font-weight:700;line-height:1.25;min-height:50px;cursor:pointer}
+#cvDeskNav button:hover{border-color:#38BDF8;background:#1E293B}
+#cvDeskNav button.on{background:#0E7490;border-color:#FDE047;color:#fff;box-shadow:0 0 0 2px #FDE047 inset}
+#cvDeskNav button.cvImport{background:#B45309;border-color:#FDE047;color:#fff;font-size:19px}
+#cvDeskNav button.cvSync{background:#1D4ED8;border-color:#93C5FD;color:#fff}
+#cvDeskSide .cvFoot{padding:8px 12px;border-top:2px solid #1E3A5F;font-size:14px;color:#CBD5E1}
+
+/* banners and dialogs */
+#cvKeyBanner{position:static;margin:8px 10px;z-index:90;background:#064E3B;color:#D1FAE5;border:2px solid #34D399;border-radius:12px;padding:10px 16px;font-size:18px;font-weight:700;font-size:16px;box-shadow:none}
+#cvKeyBanner button{background:transparent;color:#D1FAE5;font-size:18px;padding:0 0 0 12px}
+.cvModal{position:fixed;inset:0;z-index:100;background:rgba(2,6,23,.78);display:flex;align-items:center;justify-content:center}
+.cvModalBox{background:#0F172A;color:#F8FAFC;border:3px solid #38BDF8;border-radius:16px;width:min(860px,calc(100vw - var(--cv-side) - 40px));max-height:92vh;overflow:auto;padding:20px 22px;margin-left:var(--cv-side)}
+.cvModalBox h2{margin:0 0 8px;color:#FDE047;font-size:26px}
+.cvModalBox p{font-size:18px;color:#E5E7EB;line-height:1.4}
+.cvDrop{border:3px dashed #22D3EE;border-radius:14px;padding:22px;text-align:center;font-size:19px;background:#0B1020;margin:10px 0}
+.cvDrop.over{background:#162033;border-color:#FDE047}
+.cvModalBox textarea{width:100%;min-height:170px;font-size:18px!important;padding:12px;border:3px solid #22D3EE!important;border-radius:10px;background:#000!important;color:#fff!important}
+.cvBigBtn{display:inline-block;background:#15803D;color:#fff;font-size:19px;font-weight:800;padding:13px 18px;border-radius:12px;margin:8px 8px 0 0;min-height:52px;border:0;cursor:pointer}
+.cvBigBtn.blue{background:#2563EB}.cvBigBtn.gray{background:#374151}.cvBigBtn.amber{background:#B45309}
+.cvResult{white-space:pre-wrap;background:#000;border:2px solid #334155;border-radius:10px;padding:10px;margin-top:10px;font-size:17px;color:#F8FAFC}
+.cvResult:empty{display:none}
+.cvPin{font-size:44px;font-weight:900;letter-spacing:.25em;color:#FDE047;background:#000;border:3px solid #FDE047;border-radius:12px;padding:8px 16px;display:inline-block;margin:6px 0}
+.cvUrl{font-size:24px;font-weight:800;color:#38BDF8;word-break:break-all}
+
+/* per-key Get Key / Paste & Save buttons */
+.cvKeyActs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.cvKeyActs button{font-size:18px!important;font-weight:800!important;min-height:50px;padding:12px 16px!important;border-radius:12px!important;color:#fff!important}
+.cvGetKey{background:#1D4ED8!important;border:2px solid #93C5FD!important}
+.cvPasteSave{background:#15803D!important;border:2px solid #86EFAC!important}
+.cvKeyMsg{font-size:17px;font-weight:700;color:#86EFAC;margin-top:6px}
+.cvKeyMsg.bad{color:#FCA5A5}
+.cvKeysTop{background:#162033;border:3px solid #FDE047;border-radius:14px;padding:14px;margin:8px 0 14px}
+.cvKeysTop .t{font-size:21px;font-weight:800;color:#FDE047;margin-bottom:4px}
+
+/* capture bar highlight */
+#bKey.cvPulse{box-shadow:0 0 0 4px #FDE047;font-size:20px!important;font-weight:800}
+
+@media (max-width:900px){:root{--cv-side:250px}#cvDeskNav button{font-size:16px}}
