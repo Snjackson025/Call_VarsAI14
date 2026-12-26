@@ -5,6 +5,48 @@
   var TOKEN = W.token || window.__CV_WIN_TOKEN__;
   var api = W.api || function (p, o) { o = o || {}; o.headers = Object.assign({}, o.headers || {}, { "X-CV-Token": TOKEN }); return fetch(p, o); };
 
+
+  // Native Windows helpers: default browser via ShellExecute, clipboard via Win32.
+  async function openExternal(url) {
+    if (!url) return false;
+    try {
+      var r = await api("/api/win/open-external", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: url }) });
+      var j = await r.json().catch(function () { return {}; });
+      return !!(r.ok && j.ok);
+    } catch (e) { return false; }
+  }
+  W.openExternal = openExternal;
+  async function readClipboardText() {
+    try {
+      var r = await api("/api/win/clipboard");
+      var j = await r.json();
+      if (j && typeof j.text === "string" && j.text.trim()) return j.text;
+    } catch (e) {}
+    try { return await navigator.clipboard.readText(); } catch (e) { return ""; }
+  }
+  W.readClipboardText = readClipboardText;
+  function friendlyNetError(e) {
+    var m = String((e && e.message) || e || "");
+    if (/failed to fetch|networkerror|load failed/i.test(m)) return "CallVars could not reach its own engine. Close CallVarsAI214 and open it again.";
+    return m;
+  }
+
+
+  // External links and "Open in new tab" go to the real default Windows browser (no pop-up blocks).
+  document.addEventListener("click", function (e) {
+    var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+    if (a && /^https?:/i.test(a.getAttribute("href") || "") && a.target === "_blank") {
+      e.preventDefault();
+      openExternal(a.href).then(function (ok) { if (!ok) window.open(a.href, "_blank", "noopener"); });
+      return;
+    }
+    var nb = e.target && e.target.closest ? e.target.closest("#bNewTab") : null;
+    if (nb) {
+      var u = (document.getElementById("bUrl") || {}).value || "";
+      if (/^https?:/i.test(u)) { e.preventDefault(); e.stopImmediatePropagation(); openExternal(u).then(function (ok) { if (!ok) window.open(u, "_blank"); }); }
+    }
+  }, true);
+
   // ---------------- key store helpers ----------------
   var ALIASES = {
     openai: ["openai_key"], elevenlabs: ["elevenlabs_key"], github: ["github_token"], gemini: ["gemini_key"],
@@ -238,9 +280,7 @@
     drop.addEventListener("drop", function (e) { var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) importBody(f, out); });
     m.querySelector("#cvImportPaste").onclick = function () { var t = m.querySelector("#cvPasteAll").value; if (!t.trim()) { out.textContent = "Paste your keys into the box first."; return; } importBody(t, out); };
     m.querySelector("#cvPasteClip").onclick = async function () {
-      try { var t = await navigator.clipboard.readText(); if (!t) { out.textContent = "Clipboard is empty."; return; } m.querySelector("#cvPasteAll").value = t; importBody(t, out); }
-      catch (e) { out.textContent = "Windows blocked clipboard reading. Click in the box and press Ctrl+V, then Import Pasted Keys."; m.querySelector("#cvPasteAll").focus(); }
-    };
+      var t = await readClipboardText(); if (!t) { out.textContent = "Clipboard is empty."; return; } m.querySelector("#cvPasteAll").value = t; importBody(t, out); }
     m.querySelector("#cvAutoNow").onclick = async function () {
       var r = await api("/api/win/auto-keys"); var data = await r.json();
       var keys = data.keys || {};
@@ -284,7 +324,7 @@
       var closeBtn = box.querySelector("#cvModalClose");
       closeBtn.addEventListener("click", function () { api("/api/win/lan-sync/stop", { method: "POST" }).catch(function () {}); });
     } catch (e) {
-      m.querySelector("#cvSyncOut").textContent = "Could not start phone sync: " + e.message;
+      m.querySelector("#cvSyncOut").textContent = "Could not start phone sync: " + friendlyNetError(e);
     }
   }
   W.openSync = openSync;
@@ -354,7 +394,7 @@
   async function pasteAndSave(card, id, msg) {
     var input = card.querySelector("input, textarea");
     var text = "";
-    try { text = await navigator.clipboard.readText(); } catch (e) { text = ""; }
+    text = await readClipboardText();
     text = (text || "").trim();
     if (!text && input && input.value.trim()) text = input.value.trim();
     if (!text) {
@@ -402,7 +442,7 @@
     var g = document.createElement("button");
     g.type = "button"; g.className = "cvGetKey"; g.textContent = "\uD83D\uDD17 Get Key";
     g.title = "Open the " + p.name + " API key page";
-    g.onclick = function () { openPortal(p.url, p.name); if (p.url) { try { window.open(p.url, "_blank", "noopener"); } catch (e) {} } };
+    g.onclick = async function () { if (p.url && await openExternal(p.url)) { if (typeof toast === "function") toast("Opened the " + p.name + " key page in your browser. Copy the key, come back, and click Paste & Save."); return; } openPortal(p.url, p.name); };
     var s = document.createElement("button");
     s.type = "button"; s.className = "cvPasteSave"; s.textContent = "\uD83D\uDCCB Paste & Save";
     var msg = document.createElement("div");

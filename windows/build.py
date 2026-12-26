@@ -38,6 +38,7 @@ def build_ui():
     s = s.replace('["local", "Local Browser Sandbox"]', '["local", "Local Windows Kernel (cmd / PowerShell)"]')
     s = s.replace('print("Local Browser Sandbox has no URL.")', 'print("Local Windows Kernel runs right here; no URL needed.")')
     s = s.replace('"pong (browser sandbox)', '"pong (Windows kernel)')
+    s = must_replace(s, 'say("Hmm, I hit a snag: " + e.message);', 'say("Hmm, I hit a snag: " + (/failed to fetch|networkerror|load failed/i.test(String(e && e.message)) ? "CallVars could not reach its own engine. Close CallVarsAI214 and open it again." : e.message));')
     idx = s.rfind("</body>")
     desktop = open(os.path.join(WEB, "desktop.js"), encoding="utf-8").read()
     home = open(os.path.join(WEB, "home.js"), encoding="utf-8").read()
@@ -57,7 +58,7 @@ def main():
     run(["go", "test", "./..."])
     exe = os.path.join(DIST, "CallVarsAI214-Windows-v%s.exe" % VERSION)
     env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0")
-    run(["go", "build", "-trimpath", "-ldflags", "-s -w", "-o", exe, "."], env=env)
+    run(["go", "build", "-trimpath", "-ldflags", "-s -w -H=windowsgui", "-o", exe, "."], env=env)
     linux = os.path.join(DIST, "callvarsai214-linux-dev")
     run(["go", "build", "-trimpath", "-o", linux, "."])
     stage = os.path.join(DIST, "stage")
@@ -72,9 +73,11 @@ def main():
 HOW TO RUN
 1. Unzip this folder anywhere (for example your Desktop).
 2. Double-click CallVarsAI214.exe (or Start-CallVarsAI214.bat).
-3. CallVarsAI214 opens in its own desktop app window (Microsoft Edge or Chrome app mode).
-   The console window says: CallVarsAI214 Windows v%s running at http://127.0.0.1:21400 - close this window to stop.
-   Closing the console window stops CallVarsAI214.
+3. CallVarsAI214 opens as a real Windows program in its own native window.
+   There is no black console window and no Edge or Chrome browser window or address bar.
+   The window, the CallVars icon and the background engine are one program: closing the
+   CallVarsAI214 window closes the program. Opening it a second time brings the
+   already-open window to the front.
 
 WINDOWS SMARTSCREEN NOTE
 This is an independent (indie) build that is not code-signed, so Windows may show
@@ -90,17 +93,19 @@ WHAT IS INCLUDED
   (type: powershell Get-Date) inside your Workspace folder, with real Windows system info.
 - Real Workspace folder: %%USERPROFILE%%\\CallVarsAI214-Workspace - files of any size.
 - CORS-free local proxy so live arXiv, odds, Kalshi, lead pages and web pages load inline.
-- Dark high-contrast CallVarsAI214 desktop layout with a docked left sidebar for every section.
+- The same Call-Vars home screen as the Android app: the 3D face, Call-Vars / Orch / Balanced,
+  the Orchestrator card, and the six bottom buttons Chat, +, Face, Call, Brain, Set.
 - Zero-hassle keys: auto-loads keys from Workspace keys-backup.json, Workspace .env and Windows
   environment variables on launch; 1-click Import All Keys (drop/pick a file or paste all keys);
   Sync Keys from Phone (Same Wi-Fi) with a one-time PIN; Get Key + Paste & Save on every key line.
+  Get Key opens the key page in your normal default browser, so it is not blocked inside the app.
 - Your keys, settings and campaigns are backed up to the Workspace folder, so future
   Windows upgrades of CallVarsAI214 keep them.
 
 PRIVACY
 The local server listens only on 127.0.0.1 and requires a random per-launch token.
 No Node, Python or installer is required.
-""" % (VERSION, VERSION, VERSION)
+""" % (VERSION, VERSION)
     open(os.path.join(stage, "README-WINDOWS.txt"), "w", newline="\r\n").write(readme.replace("\n", "\r\n"))
     zpath = os.path.join(DIST, "CallVarsAI214-Windows-v%s.zip" % VERSION)
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:

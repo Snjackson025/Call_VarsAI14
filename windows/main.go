@@ -67,6 +67,10 @@ func main() {
 		*noOpen = true
 	}
 
+	if runtime.GOOS == "windows" && os.Getenv("CALLVARS_NO_OPEN") != "1" && !claimSingleInstance() {
+		focusExistingWindow()
+		return
+	}
 	ws := workspaceDir()
 	if err := os.MkdirAll(ws, 0o755); err != nil {
 		fmt.Println("Could not create workspace:", err)
@@ -87,6 +91,21 @@ func main() {
 	fmt.Println(" close this window to stop")
 	fmt.Println("==========================================================")
 	fmt.Println("Workspace:", ws)
+	if runtime.GOOS == "windows" && !*noOpen {
+		go func() {
+			if err := http.Serve(ln, srv); err != nil {
+				logLine(ws, "server stopped: "+err.Error())
+			}
+		}()
+	}
+	if runtime.GOOS == "windows" && !*noOpen {
+		// Native Win32 + WebView2 window in this same process; returns when the window closes.
+		if err := runNativeWindow(url); err != nil {
+			logLine(ws, "native window failed: "+err.Error())
+			messageBox("CallVarsAI214 could not open its window because the Microsoft WebView2 Runtime is missing or failed to start.\n\nInstall the free Microsoft Edge WebView2 Runtime from https://developer.microsoft.com/microsoft-edge/webview2/ and open CallVarsAI214 again.\n\nDetails: " + err.Error())
+		}
+		os.Exit(0)
+	}
 	if !*noOpen {
 		go openAppWindow(url, ws)
 	} else {
@@ -139,10 +158,10 @@ func openAppWindow(url, ws string) {
 }
 
 type server struct {
-	token string
-	ws    string
-	port  int
-	mux   *http.ServeMux
+	token  string
+	ws     string
+	port   int
+	mux    *http.ServeMux
 	client *http.Client
 	lan    lanSync
 }
@@ -163,6 +182,12 @@ func newServer(token, ws string, port int) *server {
 	s.mux.HandleFunc("/api/win/lan-sync/start", s.auth(s.handleLanStart))
 	s.mux.HandleFunc("/api/win/lan-sync/status", s.auth(s.handleLanStatus))
 	s.mux.HandleFunc("/api/win/lan-sync/stop", s.auth(s.handleLanStop))
+	s.mux.HandleFunc("/api/phone-sync/start", s.auth(s.handleLanStart))
+	s.mux.HandleFunc("/api/phone-sync/status", s.auth(s.handleLanStatus))
+	s.mux.HandleFunc("/api/open-external", s.auth(s.handleOpenExternal))
+	s.mux.HandleFunc("/api/clipboard", s.auth(s.handleClipboard))
+	s.mux.HandleFunc("/api/win/open-external", s.auth(s.handleOpenExternal))
+	s.mux.HandleFunc("/api/win/clipboard", s.auth(s.handleClipboard))
 	return s
 }
 
