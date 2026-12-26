@@ -28,7 +28,7 @@ const (
 	defaultPort = 21400
 )
 
-//go:embed web/index.html web/bridge.js web/head.js
+//go:embed web/index.html web/bridge.js web/head.js web/desktop.js web/desktop.css
 var webFS embed.FS
 
 func newToken() string {
@@ -144,6 +144,7 @@ type server struct {
 	port  int
 	mux   *http.ServeMux
 	client *http.Client
+	lan    lanSync
 }
 
 func newServer(token, ws string, port int) *server {
@@ -156,6 +157,12 @@ func newServer(token, ws string, port int) *server {
 	s.mux.HandleFunc("/api/win/proxy", s.auth(s.handleProxy))
 	s.mux.HandleFunc("/api/win/state", s.auth(s.handleState))
 	s.mux.HandleFunc("/api/win/blob", s.auth(s.handleBlob))
+	s.mux.HandleFunc("/api/win/auto-keys", s.auth(s.handleAutoKeys))
+	s.mux.HandleFunc("/api/win/parse-keys", s.auth(s.handleParseKeys))
+	s.mux.HandleFunc("/api/win/keys-backup", s.auth(s.handleKeysBackup))
+	s.mux.HandleFunc("/api/win/lan-sync/start", s.auth(s.handleLanStart))
+	s.mux.HandleFunc("/api/win/lan-sync/status", s.auth(s.handleLanStatus))
+	s.mux.HandleFunc("/api/win/lan-sync/stop", s.auth(s.handleLanStop))
 	return s
 }
 

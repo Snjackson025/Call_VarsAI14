@@ -15,5 +15,11 @@ Local endpoints (token required):
 - `GET/POST /api/win/files` - list/stat/read/write/append/delete, chunked, any size
 - `POST /api/win/proxy` - CORS-free fetch; blocks loopback/private/link-local/metadata addresses, including on redirects
 - `GET/POST /api/win/state`, `/api/win/blob` - settings/keys and IndexedDB backup
+- `GET /api/win/auto-keys` - keys discovered from `keys-backup.json`, `.env` in the Workspace and Windows environment variables
+- `POST /api/win/parse-keys` - bulk key import parsing (backup JSON/ZIP, .env, KEY=VALUE, Service: key)
+- `GET/POST /api/win/keys-backup` - read/merge `%USERPROFILE%\CallVarsAI214-Workspace\keys-backup.json`
+- `POST /api/win/lan-sync/start`, `GET /api/win/lan-sync/status`, `POST /api/win/lan-sync/stop` - opt-in same-Wi-Fi phone key sync (one-time 6-digit PIN, closes after one upload or 10 minutes)
+
+Desktop UI: dark high-contrast CallVarsAI214 layout with a docked left sidebar (`web/desktop.css`, `web/desktop.js`).
 
 Test: `go test ./...`
