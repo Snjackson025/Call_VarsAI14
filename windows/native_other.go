@@ -14,10 +14,6 @@ func claimSingleInstance() bool { return true }
 
 func focusExistingWindow() {}
 
-func runNativeWindow(url string) error {
-	return errors.New("native window is Windows-only")
-}
-
 func openExternalURL(u string) error {
 	for _, c := range []string{"xdg-open", "open"} {
 		if p, err := exec.LookPath(c); err == nil {

@@ -19,6 +19,7 @@ def must_replace(s, old, new, count=1):
 def build_ui():
     s = open(SRC, encoding="utf-8").read()
     s = must_replace(s, "<title>CallVarsAI214 iPhone v4.9.33</title>", "<title>CallVarsAI214 Windows v4.9.33</title>")
+    s = must_replace(s, "<title>CallVarsAI214 Windows v4.9.33</title>", "<title>CallVarsAI214 Windows v4.9.33</title>\n<link rel=\"icon\" type=\"image/x-icon\" href=\"/favicon.ico\">\n<link rel=\"icon\" type=\"image/png\" href=\"/avatar3d.jpg\">\n<link rel=\"manifest\" href=\"/manifest.json\">\n<meta name=\"theme-color\" content=\"#0B1020\">")
     css = open(os.path.join(WEB, "desktop.css"), encoding="utf-8").read()
     head = open(os.path.join(WEB, "head.js"), encoding="utf-8").read()
     bridge = open(os.path.join(WEB, "bridge.js"), encoding="utf-8").read()
@@ -54,13 +55,13 @@ def run(cmd, env=None):
 def main():
     build_ui()
     os.makedirs(DIST, exist_ok=True)
-    run(["go", "vet", "-mod=vendor", "./..."])
-    run(["go", "test", "-mod=vendor", "./..."])
+    run(["go", "vet", "./..."])
+    run(["go", "test", "./..."])
     exe = os.path.join(DIST, "CallVarsAI214-Windows-v%s.exe" % VERSION)
     env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0")
-    run(["go", "build", "-mod=vendor", "-trimpath", "-ldflags", "-s -w -H=windowsgui", "-o", exe, "."], env=env)
+    run(["go", "build", "-trimpath", "-ldflags", "-s -w -H=windowsgui", "-o", exe, "."], env=env)
     linux = os.path.join(DIST, "callvarsai214-linux-dev")
-    run(["go", "build", "-mod=vendor", "-trimpath", "-o", linux, "."])
+    run(["go", "build", "-trimpath", "-o", linux, "."])
     stage = os.path.join(DIST, "stage")
     shutil.rmtree(stage, ignore_errors=True)
     os.makedirs(stage)
@@ -74,7 +75,7 @@ HOW TO RUN
 1. Unzip this folder anywhere (for example your Desktop).
 2. Double-click CallVarsAI214.exe (or Start-CallVarsAI214.bat).
 3. CallVarsAI214 opens as a real Windows program in its own native window.
-   There is no black console window and no Edge or Chrome browser window or address bar.
+   There is no black console window. The app opens in its own window with no address bar and no tabs.
    The window, the CallVars icon and the background engine are one program: closing the
    CallVarsAI214 window closes the program. Opening it a second time brings the
    already-open window to the front.

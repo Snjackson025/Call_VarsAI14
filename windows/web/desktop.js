@@ -541,5 +541,17 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(start, 300); });
   else setTimeout(start, 300);
+  function beat() { api("/api/win/heartbeat", { method: "POST" }).catch(function () {}); }
+  beat();
+  setInterval(beat, 5000);
+  window.addEventListener("beforeunload", function () {
+    try {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon("/api/win/closing?unused=1");
+      }
+    } catch (e) {}
+    try { api("/api/win/closing", { method: "POST", keepalive: true }).catch(function () {}); } catch (e) {}
+  });
+
   W.desktopReady = true;
 })();

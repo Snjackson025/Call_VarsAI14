@@ -9,6 +9,10 @@
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
 <title>CallVarsAI214 Windows v4.9.33</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" href="/avatar3d.jpg">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0B1020">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -8023,6 +8027,18 @@ window.CV430 = CV430;
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(start, 300); });
   else setTimeout(start, 300);
+  function beat() { api("/api/win/heartbeat", { method: "POST" }).catch(function () {}); }
+  beat();
+  setInterval(beat, 5000);
+  window.addEventListener("beforeunload", function () {
+    try {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon("/api/win/closing?unused=1");
+      }
+    } catch (e) {}
+    try { api("/api/win/closing", { method: "POST", keepalive: true }).catch(function () {}); } catch (e) {}
+  });
+
   W.desktopReady = true;
 })();
 

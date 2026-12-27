@@ -28,7 +28,7 @@ const (
 	defaultPort = 21400
 )
 
-//go:embed web/index.html web/bridge.js web/head.js web/desktop.js web/desktop.css web/home.js web/avatar3d.jpg
+//go:embed web/index.html web/bridge.js web/head.js web/desktop.js web/desktop.css web/home.js web/avatar3d.jpg web/favicon.ico web/icon-192.png web/icon-512.png
 var webFS embed.FS
 
 func newToken() string {
@@ -104,14 +104,17 @@ func main() {
 	}
 	if runtime.GOOS == "windows" && !*noOpen {
 		startupLog("server listening at " + url)
-		// Native Win32 + WebView2 window in this same process; returns when the window closes.
-		if err := runNativeWindow(url); err != nil {
-			startupLog("native window failed: " + err.Error())
-			logLine(ws, "native window failed: "+err.Error())
+		waited, handedOff, err := launchAppWindow(url)
+		if err != nil {
+			startupLog("app window failed: " + err.Error())
 			messageBox("CallVarsAI214 could not open its window.\n\n" + err.Error() + "\n\nDetails were saved to:\n" + startupLogPath())
-		} else {
-			startupLog("native window closed")
+			os.Exit(1)
 		}
+		startupLog(fmt.Sprintf("app window process ended after %s", waited))
+		if handedOff || waited < 3*time.Second {
+			keepServingAfterEarlyExit()
+		}
+		startupLog("stopping server")
 		os.Exit(0)
 	}
 	if !*noOpen {
@@ -196,6 +199,8 @@ func newServer(token, ws string, port int) *server {
 	s.mux.HandleFunc("/api/clipboard", s.auth(s.handleClipboard))
 	s.mux.HandleFunc("/api/win/open-external", s.auth(s.handleOpenExternal))
 	s.mux.HandleFunc("/api/win/clipboard", s.auth(s.handleClipboard))
+	s.mux.HandleFunc("/api/win/heartbeat", s.authCookieOrHeader(s.handleHeartbeat))
+	s.mux.HandleFunc("/api/win/closing", s.authCookieOrHeader(s.handleClosing))
 	return s
 }
 
@@ -231,8 +236,8 @@ func (s *server) auth(h http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/favicon.ico" {
-		w.WriteHeader(http.StatusNoContent)
+	if r.URL.Path == "/favicon.ico" || r.URL.Path == "/icon-192.png" || r.URL.Path == "/icon-512.png" || r.URL.Path == "/manifest.json" {
+		s.serveAppIcon(w, r)
 		return
 	}
 	if r.URL.Path == "/avatar3d.jpg" {
@@ -276,4 +281,56 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	html := strings.Replace(string(page), "CVWIN_TOKEN_PLACEHOLDER", s.token, 1)
 	_, _ = w.Write([]byte(html))
+}
+
+func (s *server) serveAppIcon(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/favicon.ico":
+		b, err := fs.ReadFile(webFS, "web/favicon.ico")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/x-icon")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(b)
+	case "/icon-192.png", "/icon-512.png":
+		b, err := fs.ReadFile(webFS, "web"+r.URL.Path)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(b)
+	case "/manifest.json":
+		w.Header().Set("Content-Type", "application/manifest+json")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write([]byte(`{"name":"CallVarsAI214","short_name":"CallVarsAI214","start_url":"/","display":"standalone","theme_color":"#0B1020","background_color":"#0B1020","icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png"},{"src":"/favicon.ico","sizes":"256x256","type":"image/x-icon"}]}`))
+	}
+}
+
+func (s *server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
+	life.beat()
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *server) handleClosing(w http.ResponseWriter, r *http.Request) {
+	life.markClosed()
+	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func (s *server) authCookieOrHeader(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.tokenOK(r.Header.Get("X-CV-Token")) {
+			h(w, r)
+			return
+		}
+		if c, err := r.Cookie("cv_win"); err == nil && s.tokenOK(c.Value) {
+			h(w, r)
+			return
+		}
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	}
 }
