@@ -69,10 +69,11 @@ func main() {
 		*noOpen = true
 	}
 
-	if runtime.GOOS == "windows" && os.Getenv("CALLVARS_NO_OPEN") != "1" && !claimSingleInstance() {
-		startupLog("another CallVarsAI214 instance is already running; focusing it")
-		focusExistingWindow()
-		return
+	if runtime.GOOS == "windows" && os.Getenv("CALLVARS_NO_OPEN") != "1" {
+		// A newly launched copy replaces any older CallVarsAI214 that is still running,
+		// so an update is not stuck behind the previous server.
+		replacePreviousInstance()
+		_ = claimSingleInstance()
 	}
 	startupLog("single-instance check passed")
 	ws := workspaceDir()
@@ -88,6 +89,7 @@ func main() {
 	}
 	actual := ln.Addr().(*net.TCPAddr).Port
 	srv := newServer(token, ws, actual)
+	writeServerState(actual, token)
 	url := fmt.Sprintf("http://127.0.0.1:%d/?t=%s", actual, token)
 
 	fmt.Println("==========================================================")
@@ -110,12 +112,11 @@ func main() {
 			messageBox("CallVarsAI214 could not open its window.\n\n" + err.Error() + "\n\nDetails were saved to:\n" + startupLogPath())
 			os.Exit(1)
 		}
-		startupLog(fmt.Sprintf("app window process ended after %s", waited))
-		// Always follow the window heartbeat after the browser process exits.
-		// Edge can hand the window to another process and return at any time.
+		startupLog(fmt.Sprintf("app window process ended after %s; server stays up until Quit", waited))
 		_ = handedOff
-		keepServingAfterEarlyExit()
-		startupLog("stopping server")
+		<-quitCh
+		startupLog("quit requested; stopping server")
+		removeServerState()
 		os.Exit(0)
 	}
 	if !*noOpen {
@@ -202,6 +203,8 @@ func newServer(token, ws string, port int) *server {
 	s.mux.HandleFunc("/api/win/clipboard", s.auth(s.handleClipboard))
 	s.mux.HandleFunc("/api/win/heartbeat", s.authCookieOrHeader(s.handleHeartbeat))
 	s.mux.HandleFunc("/api/win/closing", s.authCookieOrHeader(s.handleClosing))
+	s.mux.HandleFunc("/api/win/ping", s.handlePing)
+	s.mux.HandleFunc("/api/win/quit", s.authCookieOrHeader(s.handleQuit))
 	return s
 }
 

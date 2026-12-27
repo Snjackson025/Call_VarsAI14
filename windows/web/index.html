@@ -703,7 +703,7 @@ async function runTurn(text) {
       if (spoken) logSaid(msg.content || ""); else say(msg.content || "");
       break;
     }
-  } catch (e) { say("Hmm, I hit a snag: " + (/failed to fetch|networkerror|load failed/i.test(String(e && e.message)) ? "CallVars could not reach its own engine. Close CallVarsAI214 and open it again." : e.message)); }
+  } catch (e) { var snagMsg = String((e && e.message) || e || ""); if (/failed to fetch|networkerror|load failed/i.test(snagMsg)) { var engineUp = false; try { var ping = await fetch("/api/win/ping"); engineUp = ping.ok; } catch (pingErr) {} if (!engineUp) say("Hmm, I hit a snag: CallVars could not reach its own engine. Close CallVarsAI214 and open it again."); else say("Hmm, I hit a snag: " + snagMsg); } else { say("Hmm, I hit a snag: " + snagMsg); } }
   finally { busy = false; setStatus(); }
   // collapse image content in hist to save tokens
   hist.forEach(m => { if (Array.isArray(m.content)) m.content = m.content.filter(p => p.type === "text").map(p => p.text).join(" ") + " [shared a picture]"; });
@@ -8027,17 +8027,10 @@ window.CV430 = CV430;
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(start, 300); });
   else setTimeout(start, 300);
-  function beat() { api("/api/win/heartbeat", { method: "POST" }).catch(function () {}); }
-  beat();
-  setInterval(beat, 5000);
-  window.addEventListener("beforeunload", function () {
-    try {
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon("/api/win/closing?unused=1");
-      }
-    } catch (e) {}
-    try { api("/api/win/closing", { method: "POST", keepalive: true }).catch(function () {}); } catch (e) {}
-  });
+  W.quitCallVars = async function () {
+    try { await api("/api/win/quit", { method: "POST" }); } catch (e) {}
+    try { window.close(); } catch (e) {}
+  };
 
   W.desktopReady = true;
 })();
@@ -8305,7 +8298,8 @@ window.CV430 = CV430;
     ["\uD83D\uDCCB Daily Report", function () { clickMore(/Terminal, Kernel/); setTimeout(function () { var d = $("drState"); if (d) d.scrollIntoView({ block: "center" }); }, 600); }],
     ["\uD83E\uDDE9 Apps", function () { $("bApps").click(); }],
     ["\u2699\uFE0F Settings", function () { $("bSet").click(); }],
-    ["\u22EF More (glasses, cameras, backup, help)", function () { $("bMore").click(); }]
+    ["\u22EF More (glasses, cameras, backup, help)", function () { $("bMore").click(); }],
+    ["\u23FB Quit CallVars", function () { if (W.quitCallVars) W.quitCallVars(); }]
   ];
   function closeMenu() { var m = $("cvHomeMenu"); if (m) m.remove(); syncHome(); }
   function openMenu(title, items, intro) {
@@ -8401,7 +8395,8 @@ window.CV430 = CV430;
       ["\u2699\uFE0F Settings", function () { $("bSet").click(); }],
       ["\u26A1 Response speed", function () { $("bSpeed").click(); }],
       ["\uD83D\uDCBE Backup", function () { clickMore(/Backup/); }],
-      ["\uD83E\uDDE9 Apps", function () { $("bApps").click(); }]
+      ["\uD83E\uDDE9 Apps", function () { $("bApps").click(); }],
+      ["⏻ Quit CallVars", function () { if (W.quitCallVars) W.quitCallVars(); }]
     ], "Keys load automatically from your Workspace folder and Windows environment. Use Import All Keys to load them all at once.");
   }
 

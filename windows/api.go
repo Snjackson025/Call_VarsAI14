@@ -474,7 +474,7 @@ func newProxyClient() *http.Client {
 			return nil, last
 		},
 		TLSHandshakeTimeout:   15 * time.Second,
-		ResponseHeaderTimeout: 60 * time.Second,
+		ResponseHeaderTimeout: 120 * time.Second,
 	}
 	return &http.Client{
 		Transport: tr,

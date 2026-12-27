@@ -91,7 +91,8 @@
     ["\uD83D\uDCCB Daily Report", function () { clickMore(/Terminal, Kernel/); setTimeout(function () { var d = $("drState"); if (d) d.scrollIntoView({ block: "center" }); }, 600); }],
     ["\uD83E\uDDE9 Apps", function () { $("bApps").click(); }],
     ["\u2699\uFE0F Settings", function () { $("bSet").click(); }],
-    ["\u22EF More (glasses, cameras, backup, help)", function () { $("bMore").click(); }]
+    ["\u22EF More (glasses, cameras, backup, help)", function () { $("bMore").click(); }],
+    ["\u23FB Quit CallVars", function () { if (W.quitCallVars) W.quitCallVars(); }]
   ];
   function closeMenu() { var m = $("cvHomeMenu"); if (m) m.remove(); syncHome(); }
   function openMenu(title, items, intro) {
@@ -187,7 +188,8 @@
       ["\u2699\uFE0F Settings", function () { $("bSet").click(); }],
       ["\u26A1 Response speed", function () { $("bSpeed").click(); }],
       ["\uD83D\uDCBE Backup", function () { clickMore(/Backup/); }],
-      ["\uD83E\uDDE9 Apps", function () { $("bApps").click(); }]
+      ["\uD83E\uDDE9 Apps", function () { $("bApps").click(); }],
+      ["⏻ Quit CallVars", function () { if (W.quitCallVars) W.quitCallVars(); }]
     ], "Keys load automatically from your Workspace folder and Windows environment. Use Import All Keys to load them all at once.");
   }
 
