@@ -247,7 +247,7 @@ final class TapThroughPilot {
         return "";
     }
 
-    /** Finds likely API keys / tokens / PEM blocks in text. Returns store-key -> value. Never logs values. */
+    /** Finds likely API keys / tokens / PEM blocks in text. Returns canonical store-key -> value. Never logs values. */
     static java.util.Map<String, String> findKeys(String service, String text) {
         java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
         if (text == null) return out;
@@ -259,14 +259,31 @@ final class TapThroughPilot {
             if (id.find()) out.put("kalshi_key_id", id.group(1));
             return out;
         }
-        Matcher sk = Pattern.compile("\\b(sk-[A-Za-z0-9_-]{20,})\\b").matcher(text);
-        if (sk.find()) { out.put(s.contains("eleven") ? "elevenlabs_key" : "openai_key", sk.group(1)); return out; }
+        // Check unambiguous provider prefixes FIRST so keys never land in the wrong slot.
+        Matcher xai = Pattern.compile("\\b((?:xai-|grok_)[A-Za-z0-9_-]{16,})\\b").matcher(text);
+        if (xai.find()) { out.put("api_xai_key", xai.group(1)); return out; }
+        Matcher ant = Pattern.compile("\\b(sk-ant-[A-Za-z0-9_-]{20,})\\b").matcher(text);
+        if (ant.find()) { out.put("api_anthropic_key", ant.group(1)); return out; }
+        Matcher orKey = Pattern.compile("\\b(sk-or-[A-Za-z0-9_-]{20,})\\b").matcher(text);
+        if (orKey.find()) { out.put("api_openrouter_key", orKey.group(1)); return out; }
+        Matcher groq = Pattern.compile("\\b(gsk_[A-Za-z0-9_-]{20,})\\b").matcher(text);
+        if (groq.find()) { out.put("api_groq_key", groq.group(1)); return out; }
         Matcher r8 = Pattern.compile("\\b(r8_[A-Za-z0-9]{20,})\\b").matcher(text);
         if (r8.find()) { out.put("replicate_token", r8.group(1)); return out; }
+        Matcher gem = Pattern.compile("\\b(AIza[A-Za-z0-9_-]{25,})\\b").matcher(text);
+        if (gem.find()) { out.put(Secrets.GEMINI_KEY, gem.group(1)); return out; }
         Matcher gh = Pattern.compile("\\b((?:ghp|github_pat|gho)_[A-Za-z0-9_]{20,})\\b").matcher(text);
-        if (gh.find()) { out.put("github_token", gh.group(1)); return out; }
+        if (gh.find()) { out.put(RealBusinessConnectors.K_GITHUB_TOKEN, gh.group(1)); return out; }
         Matcher hf = Pattern.compile("\\b(hf_[A-Za-z0-9]{20,})\\b").matcher(text);
-        if (hf.find()) { out.put("huggingface_token", hf.group(1)); return out; }
+        if (hf.find()) { out.put("api_hf_key", hf.group(1)); return out; }
+        Matcher pplx = Pattern.compile("\\b(pplx-[A-Za-z0-9_-]{20,})\\b").matcher(text);
+        if (pplx.find()) { out.put("api_perplexity_key", pplx.group(1)); return out; }
+        Matcher stripe = Pattern.compile("\\b((?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,})\\b").matcher(text);
+        if (stripe.find()) { out.put(RealBusinessConnectors.K_STRIPE_KEY, stripe.group(1)); return out; }
+        Matcher eleven = Pattern.compile("\\b(sk_[A-Za-z0-9]{20,})\\b").matcher(text);
+        if (eleven.find()) { out.put("api_elevenlabs_key", eleven.group(1)); return out; }
+        Matcher sk = Pattern.compile("\\b(sk-[A-Za-z0-9_-]{20,})\\b").matcher(text);
+        if (sk.find()) { out.put(Secrets.OPENAI_KEY, sk.group(1)); return out; }
         if (s.contains("odds") || s.contains("rundown") || s.contains("betmgm") || s.contains("bet mgm")) {
             Matcher k = Pattern.compile("\\b([a-f0-9]{32}|[A-Za-z0-9]{30,64})\\b").matcher(text);
             if (k.find()) out.put("odds_api_key", k.group(1));
@@ -276,7 +293,11 @@ final class TapThroughPilot {
         Matcher any = Pattern.compile("\\b([A-Za-z0-9_-]{24,80})\\b").matcher(text);
         while (any.find()) {
             String v = any.group(1);
-            if (v.matches(".*[0-9].*") && v.matches(".*[A-Za-z].*")) { out.put(p != null ? p[2] : "captured_api_key", v); break; }
+            if (v.matches(".*[0-9].*") && v.matches(".*[A-Za-z].*")) {
+                String store = p != null ? KeyGuard.canonicalStoreKey(p[2]) : "captured_api_key";
+                out.put(store, v);
+                break;
+            }
         }
         return out;
     }

@@ -100,7 +100,7 @@ final class SocialVideos {
                 Ui.pill(a, "Record new", 0xFF34C759, v -> record())));
 
         Ui.header(form, "Save a video");
-        Ui.note(form, "Fastest: in TikTok, Instagram, Facebook or X tap Share, then Call_Vars AI14, and the video lands here. "
+        Ui.note(form, "Fastest: in TikTok, Instagram, Facebook or X tap Share, then " + BuildConfig.DISPLAY_NAME + ", and the video lands here. "
                 + "Or paste a direct video link below.");
         EditText url = Ui.field(form, "Link", link == null ? "" : link, false);
         url.setHint("https://…");
@@ -296,7 +296,7 @@ final class SocialVideos {
                 : (h.endsWith("x.com") || h.contains("twitter")) ? "X" : h.contains("youtu") ? "YouTube" : h.contains("snapchat") ? "Snapchat" : "Threads";
         String how;
         switch (name) {
-            case "TikTok": how = "In TikTok, tap Share, then Save video (shown when the creator allows downloads). Then pick it with Import file, or tap Share again and choose Call_Vars AI14."; break;
+            case "TikTok": how = "In TikTok, tap Share, then Save video (shown when the creator allows downloads). Then pick it with Import file, or tap Share again and choose " + BuildConfig.DISPLAY_NAME + "."; break;
             case "Instagram": how = "Instagram lets you download your own Reels from the post's \u22EF menu, and some public Reels show Download under Share. Then Import file."; break;
             case "Facebook": how = "In Facebook, open the video's \u22EF menu and tap Download video when it's offered (your own videos and some public ones). Then Import file."; break;
             case "X": how = "X has no download button for other people's videos. Bookmark it, or for your own posts use X's Download your data page."; break;

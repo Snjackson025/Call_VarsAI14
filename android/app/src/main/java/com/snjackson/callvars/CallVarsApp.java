@@ -8,5 +8,6 @@ public final class CallVarsApp extends Application {
     public void onCreate() {
         super.onCreate();
         try { Secrets.init(this); } catch (Throwable t) { Secrets.app = getApplicationContext(); }
+        try { KeyGuard.auditAndRepair(this); } catch (Throwable ignored) { }
     }
 }

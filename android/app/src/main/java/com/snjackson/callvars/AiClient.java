@@ -714,25 +714,92 @@ final class AiClient {
         return "1024x1024";
     }
 
-    /** Draws an image (OpenAI-compatible /images/generations). Returns PNG bytes. */
-    byte[] image(String prompt, String size) throws Exception {
-        String url = chatUrl.contains("/chat/completions") ? chatUrl.replace("/chat/completions", "/images/generations") : chatUrl;
-        String k = key;
-        if (gemini()) {   // 4.3: pictures use OpenAI's image model, so on Gemini they need a saved OpenAI key
-            if (openaiKey == null || openaiKey.trim().isEmpty()) throw new Exception(Provider.NEEDS_OPENAI_IMAGES);
-            url = "https://api.openai.com/v1/images/generations";
-            k = openaiKey;
+    private static final class ImageRoute {
+        final String id, name, url, key;
+        ImageRoute(String id, String name, String url, String key) {
+            this.id = id; this.name = name; this.url = url; this.key = key;
         }
+    }
+
+    /** Builds the ordered list of real, connected image providers, each using ONLY its own key. */
+    private java.util.List<ImageRoute> imageRoutes() {
+        java.util.List<ImageRoute> routes = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        android.content.Context ctx = Secrets.app;
+
+        String activeId = gemini() ? "gemini" : KeyGuard.providerIdForUrl(chatUrl);
+        if ("openai".equals(activeId) || "xai".equals(activeId) || "together".equals(activeId)) {
+            String ak = key == null ? "" : key.trim();
+            if (!ak.isEmpty() && KeyGuard.mismatch(activeId, ak) == null) {
+                String u = chatUrl != null && chatUrl.contains("/chat/completions")
+                        ? chatUrl.replace("/chat/completions", "/images/generations")
+                        : "openai".equals(activeId) ? "https://api.openai.com/v1/images/generations"
+                        : "xai".equals(activeId) ? "https://api.x.ai/v1/images/generations"
+                        : "https://api.together.xyz/v1/images/generations";
+                routes.add(new ImageRoute(activeId, KeyGuard.displayName(activeId), u, ak));
+                seen.add(activeId);
+            }
+        }
+        String oai = (openaiKey != null && !openaiKey.trim().isEmpty()) ? openaiKey.trim()
+                : (ctx != null ? KeyGuard.readProviderKey(ctx, "openai") : "");
+        if (!seen.contains("openai") && !oai.isEmpty() && KeyGuard.mismatch("openai", oai) == null) {
+            routes.add(new ImageRoute("openai", "OpenAI", "https://api.openai.com/v1/images/generations", oai));
+            seen.add("openai");
+        }
+        if (ctx != null) {
+            String xai = KeyGuard.readProviderKey(ctx, "xai");
+            if (!seen.contains("xai") && !xai.isEmpty() && KeyGuard.mismatch("xai", xai) == null) {
+                routes.add(new ImageRoute("xai", "xAI (Grok)", "https://api.x.ai/v1/images/generations", xai));
+                seen.add("xai");
+            }
+            String tog = KeyGuard.readProviderKey(ctx, "together");
+            if (!seen.contains("together") && !tog.isEmpty() && KeyGuard.mismatch("together", tog) == null) {
+                routes.add(new ImageRoute("together", "Together AI", "https://api.together.xyz/v1/images/generations", tog));
+                seen.add("together");
+            }
+            String rep = KeyGuard.readProviderKey(ctx, "replicate");
+            if (!seen.contains("replicate") && !rep.isEmpty() && KeyGuard.mismatch("replicate", rep) == null) {
+                routes.add(new ImageRoute("replicate", "Replicate", "https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions", rep));
+                seen.add("replicate");
+            }
+        }
+        return routes;
+    }
+
+    /** Draws an image using the first working connected provider (OpenAI -> xAI Grok -> Together -> Replicate). */
+    byte[] image(String prompt, String size) throws Exception {
+        java.util.List<ImageRoute> routes = imageRoutes();
+        if (routes.isEmpty()) {
+            throw new Exception("No image provider key is connected (OpenAI, xAI Grok, Together AI, or Replicate). Add a working key in My Keys & Health.");
+        }
+        StringBuilder failures = new StringBuilder();
+        for (ImageRoute route : routes) {
+            try {
+                if ("replicate".equals(route.id)) return imageFromReplicate(route.url, route.key, prompt, size);
+                return imageFromOpenAiCompat(route.id, route.url, route.key, prompt, size);
+            } catch (Exception e) {
+                String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                if (msg.length() > 140) msg = msg.substring(0, 140) + "...";
+                if (failures.length() > 0) failures.append("; ");
+                failures.append(route.name).append(" (").append(msg).append(")");
+            }
+        }
+        throw new Exception("Image generation failed across connected providers — " + failures);
+    }
+
+    private byte[] imageFromOpenAiCompat(String id, String url, String k, String prompt, String size) throws Exception {
         Exception last = null;
         JSONObject r = null;
         String sentPrompt = prompt;   // v4.9.30: the full prompt, no local character cap
         boolean condensedOnce = false;
-        String[] modelsToTry = imageModels(url);
+        String[] modelsToTry = "together".equals(id)
+                ? new String[]{"black-forest-labs/FLUX.1-schnell-Free", "black-forest-labs/FLUX.1-schnell"}
+                : imageModels(url);
         for (int mi = 0; mi < modelsToTry.length; mi++) {
             String model = modelsToTry[mi];
             try {
                 JSONObject body = new JSONObject().put("model", model).put("prompt", sentPrompt).put("n", 1);
-                if (!model.startsWith("grok")) body.put("size", dalleSize(model, size));
+                if (!model.startsWith("grok") && !"together".equals(id)) body.put("size", dalleSize(model, size));
                 if (model.startsWith("dall-e")) body.put("response_format", "b64_json");
                 r = new JSONObject(post(url, "application/json", body.toString().getBytes(StandardCharsets.UTF_8), k));
                 last = null;
@@ -743,24 +810,59 @@ final class AiClient {
                 boolean modelProblem = m.contains("does not exist") || m.contains("model_not_found") || m.contains("invalid_request_error")
                         || m.contains("not found") || m.contains("http 400") || m.contains("http 404");
                 if (!modelProblem) throw e;
-                // v4.9.24: a 4xx that is not "model unavailable" is about the request itself; do not spend another call.
                 int hc = VideoFix.httpCode(e.getMessage());
                 if (VideoFix.isClientError(hc) && !VideoFix.modelUnavailable(e.getMessage())) {
-                    // v4.9.30: only if the provider itself rejects the prompt for length, condense it once and retry.
                     if (!condensedOnce && isPromptLengthError(e.getMessage())) {
                         condensedOnce = true;
                         sentPrompt = condensePrompt(prompt);
                         mi--;
                         continue;
                     }
-                    throw new Exception(VideoFix.explain("Image", hc, e.getMessage()));
+                    throw new Exception(VideoFix.explain(KeyGuard.displayName(id), hc, e.getMessage()));
                 }
             }
         }
         if (r == null) throw last != null ? last : new Exception("Image generation failed");
         JSONObject d = r.getJSONArray("data").getJSONObject(0);
         if (d.has("b64_json")) return android.util.Base64.decode(d.getString("b64_json"), android.util.Base64.DEFAULT);
-        try (InputStream in = new URL(d.getString("url")).openStream()) {
+        return downloadBytes(d.getString("url"));
+    }
+
+    private byte[] imageFromReplicate(String url, String token, String prompt, String size) throws Exception {
+        String aspect = "1024x1536".equals(size) ? "9:16" : "1536x1024".equals(size) ? "16:9" : "1:1";
+        JSONObject input = new JSONObject().put("prompt", prompt).put("aspect_ratio", aspect).put("output_format", "png");
+        JSONObject body = new JSONObject().put("input", input);
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setRequestMethod("POST");
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(70000);
+        c.setDoOutput(true);
+        c.setRequestProperty("Authorization", "Bearer " + token);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Prefer", "wait=60");
+        byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+        try (OutputStream os = c.getOutputStream()) { os.write(bytes); }
+        int code = c.getResponseCode();
+        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+        String resp = "";
+        if (in != null) {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            resp = bo.toString("UTF-8");
+        }
+        if (code >= 400) throw new Exception("HTTP " + code + ": " + (resp.length() > 120 ? resp.substring(0, 120) : resp));
+        JSONObject j = new JSONObject(resp);
+        Object out = j.opt("output");
+        String imgUrl = out instanceof JSONArray && ((JSONArray) out).length() > 0 ? ((JSONArray) out).optString(0, "")
+                : out instanceof String ? (String) out : "";
+        if (imgUrl.isEmpty()) throw new Exception("Replicate returned no image output (status " + j.optString("status") + ")");
+        return downloadBytes(imgUrl);
+    }
+
+    private byte[] downloadBytes(String url) throws Exception {
+        try (InputStream in = new URL(url).openStream()) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[65536];
             int n;

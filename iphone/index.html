@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>CallVarsAI214 iPhone v4.9.33</title>
+<title>CallVarsAI214 iPhone v4.9.34</title>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23111'/%3E%3Ccircle cx='90' cy='78' r='38' fill='%232D7FF9'/%3E%3Crect x='42' y='126' width='96' height='22' rx='11' fill='%2334C759'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -175,7 +175,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "4.9.33";
+const CV_VERSION = "4.9.34";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -1363,6 +1363,42 @@ const V424 = (() => {
     if (id === "gemini") { cfg.gemini = v; saveCfg(); }
     if (id === "github") { cfg.gh = v; saveCfg(); }
   }
+  const KEY_NAMES = {
+    openai: "OpenAI", gemini: "Google Gemini", anthropic: "Anthropic Claude", xai: "xAI (Grok)",
+    openrouter: "OpenRouter", groq: "Groq", replicate: "Replicate", elevenlabs: "ElevenLabs",
+    stripe: "Stripe", github: "GitHub", resend: "Resend", sendgrid: "SendGrid", hubspot: "HubSpot",
+    huggingface: "Hugging Face", perplexity: "Perplexity"
+  };
+  function detectKeyProvider(raw) {
+    const v = String(raw || "").trim();
+    if (v.length < 8) return "";
+    const low = v.toLowerCase();
+    if (low.startsWith("grok_") || low.startsWith("xai-")) return "xai";
+    if (low.startsWith("sk-ant-")) return "anthropic";
+    if (low.startsWith("sk-or-")) return "openrouter";
+    if (low.startsWith("gsk_")) return "groq";
+    if (low.startsWith("r8_")) return "replicate";
+    if (v.startsWith("AIza") && v.length >= 25) return "gemini";
+    if (low.startsWith("hf_")) return "huggingface";
+    if (low.startsWith("pplx-")) return "perplexity";
+    if (/^(sk|rk)_(live|test)_/.test(low)) return "stripe";
+    if (low.startsWith("sk_") && v.length >= 20) return "elevenlabs";
+    if (/^(ghp|github_pat|gho)_/.test(low)) return "github";
+    if (low.startsWith("re_") && v.length >= 20) return "resend";
+    if (v.startsWith("SG.") && v.length >= 25) return "sendgrid";
+    if (low.startsWith("pat-")) return "hubspot";
+    if (/^sk-(proj-|svcacct-|admin-)/.test(low) || (low.startsWith("sk-") && v.length >= 24)) return "openai";
+    return "";
+  }
+  function keyMismatch(targetId, raw) {
+    const v = String(raw || "").trim();
+    if (!v || !targetId) return null;
+    const det = detectKeyProvider(v);
+    if (!det || det === targetId) return null;
+    const detName = KEY_NAMES[det] || det;
+    const tgtName = KEY_NAMES[targetId] || targetId;
+    return { detectedId: det, detectedName: detName, message: "That looks like a " + detName + " key (..." + v.slice(-4) + "), not a " + tgtName + " key." };
+  }
 
   // ---------------- pure helpers (also tested in Node) ----------------
   function normalizeDomain(in_) {
@@ -1557,18 +1593,27 @@ const V424 = (() => {
     return m.content || "";
   }
   async function genImage(prompt, size) {
-    if (!cfg.key && !cfg.gemini) throw new Error("Add your OpenAI API key in My Keys & Health first.");
-    const models = ["gpt-image-2.5-flare", "gpt-image-2"];
-    let last = "";
-    for (const model of models) {
-      const r = await fetch("https://api.openai.com/v1/images/generations", { method: "POST", headers: { "Authorization": "Bearer " + cfg.key, "Content-Type": "application/json" }, body: JSON.stringify({ model, prompt, size: size || "1024x1024", n: 1 }) });
-      const j = await r.json().catch(() => ({}));
-      if (r.ok && j.data && j.data[0]) { const d = j.data[0]; return d.b64_json ? "data:image/png;base64," + d.b64_json : d.url; }
-      last = "HTTP " + r.status + ": " + ((j.error && j.error.message) || "");
-      const unavailable = /does not exist|not found|model_not_found|deprecated|no access/i.test(last) || r.status === 404;
-      if (r.status >= 400 && r.status < 500 && !unavailable) break; // never retry a rejected request
+    const routes = [];
+    const oai = V.keyGet("openai");
+    if (oai && !V.keyMismatch("openai", oai)) routes.push({ name: "OpenAI", url: "https://api.openai.com/v1/images/generations", key: oai, models: ["gpt-image-2.5-flare", "gpt-image-2", "gpt-image-1"] });
+    const xai = V.keyGet("xai");
+    if (xai && !V.keyMismatch("xai", xai)) routes.push({ name: "xAI Grok", url: "https://api.x.ai/v1/images/generations", key: xai, models: ["grok-2-image"], noSize: true });
+    if (!routes.length) throw new Error("No valid OpenAI or xAI Grok key found in My Keys & Health.");
+    const errs = [];
+    for (const rt of routes) {
+      let last = "";
+      for (const model of rt.models) {
+        const payload = rt.noSize ? { model, prompt, n: 1 } : { model, prompt, size: size || "1024x1024", n: 1 };
+        const r = await fetch(rt.url, { method: "POST", headers: { "Authorization": "Bearer " + rt.key, "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j.data && j.data[0]) { const d = j.data[0]; return d.b64_json ? "data:image/png;base64," + d.b64_json : d.url; }
+        last = "HTTP " + r.status + ": " + ((j.error && j.error.message) || "");
+        const unavailable = /does not exist|not found|model_not_found|deprecated|no access/i.test(last) || r.status === 404;
+        if (r.status >= 400 && r.status < 500 && !unavailable) break;
+      }
+      errs.push(rt.name + " (" + last + ")");
     }
-    throw new Error("Image failed. " + last);
+    throw new Error("Image failed across connected providers — " + errs.join("; "));
   }
   async function elevenTTS(text, voiceId) {
     const k = keyGet("elevenlabs");
@@ -1591,7 +1636,7 @@ const V424 = (() => {
   }
   function qrImg(url) { return "https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=" + encodeURIComponent(url); }
 
-  return { keys, keyGet, keySet, normalizeDomain, expandDomains, baseLabel, rdapUrl, availability, rdapDetails, porkbunPrice, githubPagesRecords, parseScreenplay, autoCast, CAST, linkify, classifyFile, detectLanguage, dependencies, backupSafe, wsIndex, wsSave, field, wirePaste, btn, link, out, hub, tabs, textChat, genImage, elevenTTS, nextStep, dnsRecords, qrImg, esc2 };
+  return { keys, keyGet, keySet, detectKeyProvider, keyMismatch, normalizeDomain, expandDomains, baseLabel, rdapUrl, availability, rdapDetails, porkbunPrice, githubPagesRecords, parseScreenplay, autoCast, CAST, linkify, classifyFile, detectLanguage, dependencies, backupSafe, wsIndex, wsSave, field, wirePaste, btn, link, out, hub, tabs, textChat, genImage, elevenTTS, nextStep, dnsRecords, qrImg, esc2 };
 })();
 window.V424 = V424;
 
@@ -1677,13 +1722,60 @@ window.V424 = V424;
       const f = field((i + 1) + ". " + label, secret ? "paste key" : "paste value", "", !!secret);
       const card = document.createElement("div"); card.className = "v4card";
       const saved = V.keyGet(id);
-      card.innerHTML = f.html + "<div class='v4p'>" + V.esc2(what) + "</div><div class='v4badge' id='kb_" + id + "'>" + (saved ? "SAVED" : "NOT SET") + "</div>" +
+      const initMm = saved ? V.keyMismatch(id, saved) : null;
+      card.innerHTML = f.html + "<div class='v4p'>" + V.esc2(what) + "</div><div class='v4badge' id='kb_" + id + "'>" + (initMm ? "KEY ERROR: " + initMm.message : saved ? "SAVED" : "NOT SET") + "</div>" +
         "<div class='v4acts'>" + btn("&#128190; Save", "", "ks_" + id) + btn("&#129658; Test", "blue", "kt_" + id) + link("Get key", url) + "</div>";
       body.appendChild(card);
       const inp = card.querySelector("#" + f.id);
       if (saved) inp.placeholder = secret ? "saved (paste to replace)" : saved;
-      card.querySelector("#ks_" + id).onclick = () => { if (inp.value.trim()) V.keySet(id, inp.value); inp.value = ""; inp.placeholder = V.keyGet(id) ? "saved (paste to replace)" : ""; card.querySelector("#kb_" + id).textContent = V.keyGet(id) ? "SAVED" : "NOT SET"; toast("Saved"); };
-      card.querySelector("#kt_" + id).onclick = async () => { if (inp.value.trim()) V.keySet(id, inp.value); const bd = card.querySelector("#kb_" + id); if (!V.keyGet(id)) { bd.textContent = "NOT SET"; return; } bd.textContent = "TESTING..."; bd.textContent = await probe(id); };
+      const saveValidated = (val) => {
+        const mm = V.keyMismatch(id, val);
+        if (mm) {
+          if (confirm(mm.message + " Save it to " + mm.detectedName + " instead?")) {
+            V.keySet(mm.detectedId, val);
+            toast("Saved to " + mm.detectedName);
+          } else {
+            card.querySelector("#kb_" + id).textContent = "NOT SAVED: " + mm.message;
+          }
+          return false;
+        }
+        V.keySet(id, val);
+        return true;
+      };
+      card.querySelector("#ks_" + id).onclick = () => {
+        const v = inp.value.trim();
+        if (v && !saveValidated(v)) return;
+        inp.value = "";
+        inp.placeholder = V.keyGet(id) ? "saved (paste to replace)" : "";
+        card.querySelector("#kb_" + id).textContent = V.keyGet(id) ? "SAVED" : "NOT SET";
+        toast("Saved");
+      };
+      card.querySelector("#kt_" + id).onclick = async () => {
+        const bd = card.querySelector("#kb_" + id);
+        const v = inp.value.trim();
+        if (v) {
+          const mm = V.keyMismatch(id, v);
+          if (mm) { bd.textContent = "KEY ERROR: " + mm.message; saveValidated(v); return; }
+          const prev = V.keyGet(id);
+          V.keySet(id, v);
+          bd.textContent = "TESTING...";
+          const res = await probe(id);
+          if (/^INVALID/i.test(res)) {
+            V.keySet(id, prev);
+            bd.textContent = res + (prev ? " (previous key kept)" : " (not saved)");
+            return;
+          }
+          inp.value = "";
+          inp.placeholder = "saved (paste to replace)";
+          bd.textContent = res;
+          return;
+        }
+        if (!V.keyGet(id)) { bd.textContent = "NOT SET"; return; }
+        const curMm = V.keyMismatch(id, V.keyGet(id));
+        if (curMm) { bd.textContent = "KEY ERROR: " + curMm.message; return; }
+        bd.textContent = "TESTING...";
+        bd.textContent = await probe(id);
+      };
     });
     V.wirePaste(b);
   }
@@ -2533,7 +2625,7 @@ window.V424 = V424;
   openSettings = function () {
     origSettings();
     const f = $("setForm");
-    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.33 hubs";
+    const h = document.createElement("h3"); h.textContent = "CallVarsAI214 v4.9.34 hubs";
     const more = Array.from(f.querySelectorAll("h3")).find(x => x.textContent === "More");
     (more || f).insertAdjacentElement(more ? "beforebegin" : "beforeend", h);
     ENTRIES.forEach(([id, label, fn]) => { const x = document.createElement("button"); x.className = "big v4menu"; x.innerHTML = label; x.onclick = () => { closeSheet("settings"); fn(); }; h.insertAdjacentElement("afterend", x); });
@@ -2561,7 +2653,7 @@ window.V424 = V424;
   [["Chat", () => $("bChat").click()], ["Call", () => $("bCall").click()], ["Apps", () => $("bApps").click()], ["Settings", () => $("bSet").click()], ["More", () => $("bMore").click()]].forEach(([l, fn]) => { const x = document.createElement("button"); x.textContent = l; x.onclick = fn; callPanel.querySelector(".v4fb").appendChild(x); });
   callPanel.classList.add("min"); callPanel.querySelector(".v4fmin").innerHTML = "&#43;";
 
-  document.title = "CallVarsAI214 iPhone v4.9.33";
+  document.title = "CallVarsAI214 iPhone v4.9.34";
 })();
 
 
@@ -6300,7 +6392,9 @@ window.CV430 = CV430;
   // ---------- Fast-path intents ----------
   const OPEN = "(?:open|show|show me|bring up|pull up|launch|start|go to|give me|use|where is|where's|i want|i need|i asked for|load|display)";
   function intercept(text) {
-    const h = norm(text);
+    const raw = String(text || "").trim();
+    if (!raw || raw.length > 180 || (raw.match(/\n/g) || []).length >= 2 || /\b(INT\.|EXT\.|FADE IN|FADE OUT|CUT TO:|VOICEOVER:|NARRATOR:|SCENE\s+[0-9IVX]+|ACT\s+[0-9IVX]+)/i.test(raw)) return null;
+    const h = norm(raw);
     if (!h) return null;
     if (/\b(stop|cancel|turn off|disable)\b.*\bdaily (report|briefing)/.test(h)) { S.set("daily_report", Object.assign(drState(), { enabled: false })); return "Daily Report is turned off."; }
     if (/\bdaily (report|briefing|brief|summary|update)\b/.test(h)) {
@@ -6312,7 +6406,7 @@ window.CV430 = CV430;
     }
     const lr = leadRequest(h);
     if (lr) { findLeads(lr[0], lr[1]).then(r => say432(r)); return "Finding " + lr[0] + " leads near " + lr[1] + " now, and checking each one's website for real phone numbers and emails. The list comes right below."; }
-    if (/\b(get|fetch|grab|make|create|generate|find|set up|setup|retrieve)\b.*\b(api keys?|keys?|tokens?)\b/.test(h) && !/\b(list|what|which|show) (my |your |the )?keys\b/.test(h) && !/keyboard/.test(h)) {
+    if (h.split(" ").length <= 16 && /\b(get|fetch|grab|make|create|generate|find|set up|setup|retrieve)\b.*\b(api keys?|api tokens?|access token)\b|^(?:please |hey )*(?:get|fetch|grab|set up|setup|retrieve) (?:a |an |my )?(?:[a-z0-9]+ )?(?:key|keys|token)$/.test(h) && !/\b(list|what|which|show) (my |your |the )?keys\b/.test(h) && !/keyboard/.test(h)) {
       const p = portal(h); getKey(p ? p.name : ""); return (p ? "Opening the " + p.name + " API key page in my Open & Tap-Through Browser. If it asks you to sign in, do that right there; then copy the key and tap Capture & Save Key to CallVars." : "Opening my Open & Tap-Through Browser to get the API key. When the key is copied, tap Capture & Save Key to CallVars.");
     }
     const termWord = /\b(terminal|command prompt|command line|console|shell)\b/.test(h);

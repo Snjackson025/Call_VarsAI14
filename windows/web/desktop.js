@@ -1,4 +1,4 @@
-// CallVarsAI214 Windows v4.9.33 - dark desktop shell, docked sidebar, zero-hassle key loading.
+// CallVarsAI214 Windows v4.9.34 - dark desktop shell, docked sidebar, zero-hassle key loading.
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || (window.CV_WINDOWS = {});
@@ -209,7 +209,7 @@
     var side = document.createElement("nav");
     side.id = "cvDeskSide";
     side.setAttribute("aria-label", "CallVarsAI214 sections");
-    side.innerHTML = "<div class='cvBrand'><b>CallVarsAI214</b><span>Windows v4.9.33 \u00b7 Desktop</span></div><div id='cvDeskNav'></div><div class='cvFoot'>Keys stay on this PC in your Workspace folder.</div>";
+    side.innerHTML = "<div class='cvBrand'><b>CallVarsAI214</b><span>Windows v4.9.34 \u00b7 Desktop</span></div><div id='cvDeskNav'></div><div class='cvFoot'>Keys stay on this PC in your Workspace folder.</div>";
     var nav = side.querySelector("#cvDeskNav");
     NAV.forEach(function (n) {
       var b = document.createElement("button");
@@ -498,53 +498,3 @@
   }
   var mo = new MutationObserver(function () { decodeTitle(); enhanceKeysPage(); });
   function decodeTitle() {
-    var t = document.getElementById("pgTitle");
-    if (t && /&#\d+;|&amp;/.test(t.textContent)) {
-      var d = document.createElement("textarea");
-      d.innerHTML = t.textContent.replace(/</g, "&lt;");
-      t.textContent = d.value;
-    }
-  }
-  function watch() {
-    var body = document.getElementById("pgBody");
-    if (body) mo.observe(body, { childList: true, subtree: true });
-    var pt = document.getElementById("pgTitle");
-    if (pt) mo.observe(pt, { childList: true, characterData: true, subtree: true });
-    var pg = document.getElementById("pg");
-    if (pg) mo.observe(pg, { attributes: true, attributeFilter: ["class"] });
-  }
-
-  // ---------------- "get my <service> key" shows the capture bar ----------------
-  function isGetKeyPhrase(text) {
-    var h = String(text || "").toLowerCase();
-    return /\b(get|fetch|grab|make|create|generate|find|set up|setup|retrieve)\b.*\b(api keys?|keys?|tokens?)\b/.test(h) && !/\b(list|what|which|show) (my |your |the )?keys\b/.test(h) && !/keyboard/.test(h);
-  }
-  function hookChat() {
-    var box = document.getElementById("cBox");
-    var send = document.getElementById("cSend");
-    if (!box || !send || send.dataset.cvHook) return;
-    send.dataset.cvHook = "1";
-    var check = function () { if (isGetKeyPhrase(box.value)) setTimeout(highlightCapture, 300); };
-    send.addEventListener("click", check, true);
-    box.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) check(); }, true);
-  }
-
-  function start() {
-    // Android-match home screen: no permanent sidebar (hubs live under ... / Brain / Set).
-    watch();
-    hookChat();
-    // Desktop home = the Call-Vars face screen, exactly like Android.
-    autoLoad();
-    setInterval(function () { enhanceKeysPage(); }, 1500);
-    // keep keys-backup.json current with whatever the user saves by hand
-    setInterval(persistBackup, 15000);
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(start, 300); });
-  else setTimeout(start, 300);
-  W.quitCallVars = async function () {
-    try { await api("/api/win/quit", { method: "POST" }); } catch (e) {}
-    try { window.close(); } catch (e) {}
-  };
-
-  W.desktopReady = true;
-})();

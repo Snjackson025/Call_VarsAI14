@@ -96,7 +96,12 @@ final class SecureStore {
         }
     }
 
-    static String replicateToken(Context c) { return get(c).getString("replicate_token", "").trim(); }
+    static String replicateToken(Context c) {
+        SharedPreferences s = get(c);
+        String v = s.getString("replicate_token", "").trim();
+        if (!v.isEmpty()) return v;
+        return s.getString("replicate_key", "").trim();
+    }
 
     /** Never throws on a value it can't decrypt; tells KeyVault when a secret changed so the key backup stays current. */
     private static final class Safe implements SharedPreferences {

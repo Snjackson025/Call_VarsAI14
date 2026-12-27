@@ -169,3 +169,20 @@ func TestLanSyncPINAndOneShot(t *testing.T) {
 		t.Errorf("status: %s", b)
 	}
 }
+
+func TestKeyMismatchRoutesToRealProvider(t *testing.T) {
+	if got := detectByValue("grok_1234567890abcdefaf91"); got != "xai" {
+		t.Fatalf("detectByValue(grok_) = %q want xai", got)
+	}
+	// A backup where OpenAI accidentally held a grok_ key should route to xai, not openai.
+	got := parseKeysText(`{"keys":{"openai":"grok_1234567890abcdefaf91","replicate_token":"r8_1234567890abcdefghij"}}`)
+	if got["openai"] != "" {
+		t.Fatalf("openai should not receive grok_ key, got %q", got["openai"])
+	}
+	if got["xai"] != "grok_1234567890abcdefaf91" {
+		t.Fatalf("xai should receive grok_ key, got %q", got["xai"])
+	}
+	if got["replicate"] != "r8_1234567890abcdefghij" {
+		t.Fatalf("replicate = %q", got["replicate"])
+	}
+}

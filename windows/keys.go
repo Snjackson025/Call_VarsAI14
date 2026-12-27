@@ -1,6 +1,6 @@
 package main
 
-// CallVarsAI214 Windows v4.9.33 - zero-hassle key loading.
+// CallVarsAI214 Windows v4.9.34 - zero-hassle key loading.
 // Discovers keys already on this PC (Workspace keys-backup.json, Workspace .env,
 // Windows environment variables) and parses bulk key files (Android/iPhone
 // CallVars backups, .env files, KEY=VALUE or "Service: key" text).
@@ -123,8 +123,16 @@ func detectByValue(v string) string {
 		return "openai"
 	case strings.HasPrefix(v, "sk_live_"), strings.HasPrefix(v, "sk_test_"), strings.HasPrefix(v, "rk_live_"), strings.HasPrefix(v, "rk_test_"):
 		return "stripe"
-	case strings.HasPrefix(v, "xai-"):
+	case strings.HasPrefix(v, "xai-"), strings.HasPrefix(v, "grok_"):
 		return "xai"
+	case strings.HasPrefix(v, "hf_"):
+		return "huggingface"
+	case strings.HasPrefix(v, "fw_"):
+		return "fireworks"
+	case strings.HasPrefix(v, "pat-"):
+		return "hubspot"
+	case strings.HasPrefix(v, "sk_") && len(v) >= 20:
+		return "elevenlabs"
 	case strings.HasPrefix(v, "gsk_"):
 		return "groq"
 	case strings.HasPrefix(v, "r8_"):
@@ -186,6 +194,11 @@ func put(out map[string]string, id, v string) {
 	v = cleanValue(v)
 	if id == "" || v == "" || len(v) > 20000 {
 		return
+	}
+	// v4.9.34: if a key's prefix unmistakably belongs to another provider (e.g. grok_ in openai),
+	// route it to its real provider instead of polluting the wrong slot.
+	if det := detectByValue(v); det != "" && det != id && id != "litellm" && id != "apimart" {
+		id = det
 	}
 	if _, exists := out[id]; !exists {
 		out[id] = v

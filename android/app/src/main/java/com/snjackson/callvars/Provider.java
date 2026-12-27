@@ -25,30 +25,46 @@ final class Provider {
 
     static boolean gemini(SharedPreferences p) { return GEMINI.equals(p.getString("provider", OPENAI)); }
 
-    /** Points an AiClient at the chosen service with the saved keys and models. */
+    /** Points an AiClient at the chosen service with the saved keys and models (each provider isolated to its own key). */
     static void apply(AiClient ai, SharedPreferences p) {
         String openaiUrl = p.getString("url", "https://api.openai.com/v1/chat/completions");
-        String openaiKey = Secrets.read(p, Secrets.OPENAI_KEY);   // 4.4.3: encrypted store
+        String rawOpenaiKey = Secrets.read(p, Secrets.OPENAI_KEY).trim();   // 4.4.3: encrypted store
+        // v4.9.34: never treat a mismatched provider key (e.g. grok_ / r8_) as an OpenAI key.
+        String validOpenaiKey = KeyGuard.mismatch("openai", rawOpenaiKey) == null ? rawOpenaiKey : "";
         ai.provider = gemini(p) ? GEMINI : OPENAI;
-        ai.openaiKey = openaiUrl.contains("api.openai.com") ? openaiKey : "";
+        ai.openaiKey = validOpenaiKey;
         ai.geminiSttModel = p.getString("gemini_stt_model", GEMINI_STT_DEFAULT);
         if (gemini(p)) {
-            ai.key = Secrets.read(p, Secrets.GEMINI_KEY);
+            ai.key = Secrets.read(p, Secrets.GEMINI_KEY).trim();
             ai.chatUrl = GEMINI_URL;
             String m = p.getString("gemini_model", GEMINI_MODEL_DEFAULT).trim();
             ai.model = m.isEmpty() ? GEMINI_MODEL_DEFAULT : m;
         } else {
-            ai.key = openaiKey;
+            String activeId = p.getString(KeyGuard.PREF_ACTIVE_LLM, "").trim();
+            if (activeId.isEmpty()) activeId = KeyGuard.providerIdForUrl(openaiUrl);
+            String activeKey;
+            if ("openai".equals(activeId) || activeId.isEmpty()) {
+                activeKey = validOpenaiKey;
+            } else {
+                String providerOwnKey = Secrets.app != null ? KeyGuard.readProviderKey(Secrets.app, activeId) : "";
+                // Legacy fallback: if the user's previous version stored the non-OpenAI key inside Secrets.OPENAI_KEY,
+                // use it ONLY if its prefix doesn't contradict activeId.
+                if (providerOwnKey.isEmpty() && !rawOpenaiKey.isEmpty() && KeyGuard.mismatch(activeId, rawOpenaiKey) == null) {
+                    providerOwnKey = rawOpenaiKey;
+                }
+                activeKey = providerOwnKey;
+            }
+            ai.key = activeKey;
             ai.chatUrl = openaiUrl;
             ai.model = p.getString("model", "gpt-4o-mini");
         }
         ai.resetStreaming();
     }
 
-    /** Short label for status lines: "OpenAI (gpt-4o-mini)" / "Gemini (gemini-2.5-flash)". */
+    /** Short label for status lines: "OpenAI (gpt-4o-mini)" / "Gemini (gemini-2.5-flash)" / "xAI (Grok API) (grok-3-mini)". */
     static String label(AiClient ai) {
-        return (ai.gemini() ? "Gemini" : ai.chatUrl != null && ai.chatUrl.contains("api.openai.com") ? "OpenAI" : "your AI service")
-                + " (" + ai.model + ")";
+        String name = ai.gemini() ? "Gemini" : KeyGuard.displayName(KeyGuard.providerIdForUrl(ai.chatUrl));
+        return name + " (" + ai.model + ")";
     }
 
     /**

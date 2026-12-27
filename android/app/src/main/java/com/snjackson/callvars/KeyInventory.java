@@ -278,8 +278,15 @@ final class KeyInventory {
         r.lastMsg = meta(c).getString("keymeta_last_msg_" + en.id, "");
         boolean ok = meta(c).getBoolean("keymeta_last_ok_" + en.id, false);
         r.renewDays = renewDays(c, en);
-        r.status = statusOf(r.configured, r.lastChecked > 0, ok, en.perSession, r.savedAt, r.renewDays, System.currentTimeMillis());
-        r.masked = r.configured ? mask(secretValue(c, en)) : "";
+        String rawVal = r.configured ? secretValue(c, en) : "";
+        KeyGuard.Mismatch mm = r.configured ? KeyGuard.mismatch(en.id, rawVal) : null;
+        if (mm != null) {
+            r.status = BROKEN;
+            r.lastMsg = mm.message;
+        } else {
+            r.status = statusOf(r.configured, r.lastChecked > 0, ok, en.perSession, r.savedAt, r.renewDays, System.currentTimeMillis());
+        }
+        r.masked = r.configured ? mask(rawVal) : "";
         String cl = customLabel(c, en);
         r.label = cl == null || cl.trim().isEmpty() ? en.label : en.label + " (" + cl.trim() + ")";
         return r;
@@ -436,6 +443,13 @@ final class KeyInventory {
     private static Check aiCheck(Context c, Entry en, String id) throws Exception {
         Check k = new Check();
         String key = secretValue(c, en);
+        KeyGuard.Mismatch mm = KeyGuard.mismatch(en.id, key);
+        if (mm != null) {
+            k.ran = true;
+            k.ok = false;
+            k.msg = mm.message;
+            return k;
+        }
         String url, header = "Authorization", prefix = "Bearer ";
         switch (id) {
             case "openai": url = "https://api.openai.com/v1/models"; break;

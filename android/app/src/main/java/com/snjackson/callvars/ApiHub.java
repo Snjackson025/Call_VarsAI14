@@ -127,7 +127,7 @@ final class ApiHub {
                     "Unified Hugging Face Inference Providers router."),
             new ApiProvider("replicate", "Replicate (AI Video, Music & Models)", CAT_VIDEO,
                     "https://replicate.com/account/api-tokens", "https://api.replicate.com/v1/models", "",
-                    "replicate_key", "", false,
+                    "replicate_token", "", false,
                     "replicate ai video music image minimax wan kling",
                     "Run AI video, music, and image models directly from Creative Studio & MediaGen."),
             new ApiProvider("fal", "Fal.ai (Kling / Veo / Flux Video API)", CAT_VIDEO,
@@ -273,11 +273,46 @@ final class ApiHub {
         return scored.isEmpty() ? CATALOG.subList(0, Math.min(8, CATALOG.size())) : scored;
     }
 
+    private String readKey(ApiProvider p) {
+        if (p == null) return "";
+        String v = KeyGuard.readProviderKey(a, p.id);
+        if (!v.isEmpty()) return v;
+        if ("openai".equals(p.id)) return Secrets.read(host.prefs(), Secrets.OPENAI_KEY).trim();
+        if ("gemini".equals(p.id)) return Secrets.read(host.prefs(), Secrets.GEMINI_KEY).trim();
+        return biz.creds().get(p.storeKey).trim();
+    }
+
+    private void writeKey(ApiProvider p, String key) {
+        if (p == null) return;
+        String k = key == null ? "" : key.trim();
+        if ("openai".equals(p.id)) Secrets.put(a, Secrets.OPENAI_KEY, k);
+        else if ("gemini".equals(p.id)) Secrets.put(a, Secrets.GEMINI_KEY, k);
+        else {
+            String canon = KeyGuard.canonicalStoreKey(p.id);
+            if (!canon.isEmpty() && !canon.equals(p.id)) biz.creds().put(canon, k);
+            else biz.creds().put(p.storeKey, k);
+        }
+    }
+
+    /** Returns "CONNECTED", "ERROR", or "NOT_SET" using real format & last-check health. */
+    String healthState(ApiProvider p) {
+        if (p == null) return "NOT_SET";
+        String k = readKey(p);
+        if (k.isEmpty()) return "NOT_SET";
+        if (KeyGuard.mismatch(p.id, k) != null) return "ERROR";
+        try {
+            for (KeyInventory.Row r : KeyInventory.rows(a)) {
+                if (r.e.id.equals(p.id)) {
+                    if (KeyInventory.BROKEN.equals(r.status)) return "ERROR";
+                    break;
+                }
+            }
+        } catch (Throwable ignored) { }
+        return "CONNECTED";
+    }
+
     boolean isConnected(ApiProvider p) {
-        if (p == null) return false;
-        if ("openai".equals(p.id)) return !Secrets.read(host.prefs(), Secrets.OPENAI_KEY).isEmpty();
-        if ("gemini".equals(p.id)) return !Secrets.read(host.prefs(), Secrets.GEMINI_KEY).isEmpty();
-        return !biz.creds().get(p.storeKey).isEmpty();
+        return "CONNECTED".equals(healthState(p));
     }
 
     String discoverFormatted(String need) {
@@ -286,14 +321,94 @@ final class ApiHub {
         int max = Math.min(list.size(), 12);
         for (int i = 0; i < max; i++) {
             ApiProvider p = list.get(i);
-            boolean conn = isConnected(p);
+            String st = healthState(p);
+            String tag = "CONNECTED".equals(st) ? "CONNECTED" : "ERROR".equals(st) ? "KEY_ERROR" : "NOT_CONNECTED";
             sb.append("- ").append(p.name).append(" ('").append(p.id).append("') [")
-                    .append(conn ? "CONNECTED" : "NOT_CONNECTED").append("] — ")
+                    .append(tag).append("] — ")
                     .append(p.description).append(" ")
                     .append("[Get API Key](").append(p.keyUrl).append(")\n");
         }
         sb.append("\nTap any [Get API Key] link above or ask me to open the key generator directly in the Agent Browser!");
         return sb.toString().trim();
+    }
+
+    private static final class ProbeResult {
+        final boolean ok;
+        final boolean rejectedAuth;
+        final int code;
+        final long ms;
+        final String message;
+        ProbeResult(boolean ok, boolean rejectedAuth, int code, long ms, String message) {
+            this.ok = ok; this.rejectedAuth = rejectedAuth; this.code = code; this.ms = ms; this.message = message;
+        }
+    }
+
+    private ProbeResult probeCandidateKey(ApiProvider p, String rawKey) {
+        String key = rawKey == null ? "" : rawKey.trim();
+        if (key.isEmpty()) return new ProbeResult(false, false, 0, 0, "NOT_CONNECTED: Add a key for " + p.name + " first (" + p.keyUrl + ").");
+        KeyGuard.Mismatch mm = KeyGuard.mismatch(p.id, key);
+        if (mm != null) return new ProbeResult(false, true, 401, 0, mm.message);
+
+        String pingUrl = p.baseUrl;
+        if ("gemini".equals(p.id)) {
+            pingUrl = "https://generativelanguage.googleapis.com/v1beta/models";
+        } else if ("replicate".equals(p.id)) {
+            pingUrl = "https://api.replicate.com/v1/account";
+        } else if (pingUrl.endsWith("/chat/completions")) {
+            pingUrl = pingUrl.substring(0, pingUrl.length() - "/chat/completions".length()) + "/models";
+        }
+        long t0 = System.currentTimeMillis();
+        try {
+            if ("elevenlabs".equals(p.id)) {
+                try {
+                    VoiceoverEngine.elevenLabsVoice(key, "pNInz6obpgDQGcFmaJgB", "Ok.", 0.5, 0.75, 0.0);
+                    long ms = System.currentTimeMillis() - t0;
+                    return new ProbeResult(true, false, 200, ms, "LIVE OK (ElevenLabs text-to-speech answered with audio, " + ms + "ms)");
+                } catch (Exception e) {
+                    long ms = System.currentTimeMillis() - t0;
+                    String m = String.valueOf(e.getMessage());
+                    boolean auth = m.contains("401") || m.contains("403") || m.toLowerCase(Locale.ROOT).contains("invalid_api_key");
+                    String hint = ScreenplayStudio.invalidKeyHint(key, m);
+                    return new ProbeResult(false, auth, auth ? 401 : 0, ms, hint != null ? hint : "ElevenLabs text-to-speech failed: " + m);
+                }
+            }
+            HttpURLConnection c = (HttpURLConnection) new URL(pingUrl).openConnection();
+            c.setRequestMethod("GET");
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(10000);
+            if ("gemini".equals(p.id)) {
+                c.setRequestProperty("x-goog-api-key", key);
+            } else if ("anthropic".equals(p.id)) {
+                c.setRequestProperty("x-api-key", key);
+                c.setRequestProperty("anthropic-version", "2023-06-01");
+            } else {
+                c.setRequestProperty("Authorization", "Bearer " + key);
+            }
+            int code = c.getResponseCode();
+            long ms = System.currentTimeMillis() - t0;
+            if (code >= 200 && code < 300) {
+                return new ProbeResult(true, false, code, ms, "LIVE OK (HTTP " + code + ", " + ms + "ms)");
+            }
+            if (code == 401 || code == 403) {
+                return new ProbeResult(false, true, code, ms,
+                        p.name + " rejected this key (HTTP " + code + ", " + ms + "ms). Key was NOT saved as connected.");
+            }
+            return new ProbeResult(false, false, code, ms,
+                    "HTTP " + code + " (" + ms + "ms) from " + p.name + " check endpoint.");
+        } catch (Exception e) {
+            return new ProbeResult(false, false, 0, System.currentTimeMillis() - t0, "Network check failed: " + e.getMessage());
+        }
+    }
+
+    private void recordInventoryHealth(String providerId, boolean ok, String msg) {
+        try {
+            for (KeyInventory.Entry en : KeyInventory.catalog()) {
+                if (en.id.equals(providerId)) {
+                    KeyInventory.recordCheck(a, en, ok, msg);
+                    break;
+                }
+            }
+        } catch (Throwable ignored) { }
     }
 
     String setupProvider(String rawId, String apiKey, String customBaseUrl,
@@ -304,19 +419,35 @@ final class ApiHub {
         }
         String key = apiKey == null ? "" : apiKey.trim();
         String base = customBaseUrl == null ? "" : customBaseUrl.trim();
-        if (!key.isEmpty()) {
-            if ("openai".equals(p.id)) Secrets.put(a, Secrets.OPENAI_KEY, key);
-            else if ("gemini".equals(p.id)) Secrets.put(a, Secrets.GEMINI_KEY, key);
-            else biz.creds().put(p.storeKey, key);
-        }
         if (!base.isEmpty() && !p.baseUrlStoreKey.isEmpty()) {
             biz.creds().put(p.baseUrlStoreKey, base);
         }
+        if (!key.isEmpty()) {
+            KeyGuard.Mismatch mm = KeyGuard.mismatch(p.id, key);
+            if (mm != null) {
+                return "❌ " + mm.message;
+            }
+            ProbeResult pr = probeCandidateKey(p, key);
+            if (pr.rejectedAuth) {
+                String existing = readKey(p);
+                return "❌ " + pr.message + (existing.isEmpty() ? "" : " Your previous " + p.name + " key was kept.");
+            }
+            writeKey(p, key);
+            if (pr.ok) recordInventoryHealth(p.id, true, pr.message);
+            if (!setActiveLlm) {
+                return pr.ok
+                        ? "✅ Verified & saved encrypted API key for " + p.name + ". " + pr.message
+                        : "⚠️ Saved encrypted API key for " + p.name + " (not yet verified live: " + pr.message + ")";
+            }
+        }
         if (setActiveLlm && p.openAiCompatibleLlm) {
-            String activeKey = !key.isEmpty() ? key : ("openai".equals(p.id) ? Secrets.read(host.prefs(), Secrets.OPENAI_KEY)
-                    : "gemini".equals(p.id) ? Secrets.read(host.prefs(), Secrets.GEMINI_KEY) : biz.creds().get(p.storeKey));
+            String activeKey = !key.isEmpty() ? key : readKey(p);
             if (activeKey.isEmpty()) {
                 return "NOT_CONNECTED: Save a key for " + p.name + " first at [Get API Key](" + p.keyUrl + "), then activate it as your LLM gateway.";
+            }
+            KeyGuard.Mismatch mm = KeyGuard.mismatch(p.id, activeKey);
+            if (mm != null) {
+                return "❌ Cannot activate " + p.name + ": " + mm.message;
             }
             String url = !base.isEmpty() ? base : (!p.baseUrlStoreKey.isEmpty() && !biz.creds().get(p.baseUrlStoreKey).isEmpty()
                     ? biz.creds().get(p.baseUrlStoreKey) : p.baseUrl);
@@ -324,73 +455,45 @@ final class ApiHub {
                 url = url.endsWith("/") ? url + "chat/completions" : url + "/chat/completions";
             }
             SharedPreferences prefs = host.prefs();
+            // v4.9.34: NEVER overwrite Secrets.OPENAI_KEY when activating another provider (xAI, OpenRouter, Groq, etc.)!
             if ("gemini".equals(p.id)) {
-                prefs.edit().putString("provider", Provider.GEMINI).putString("gemini_model", p.defaultModel).apply();
-                Secrets.put(a, Secrets.GEMINI_KEY, activeKey);
+                prefs.edit()
+                        .putString("provider", Provider.GEMINI)
+                        .putString(KeyGuard.PREF_ACTIVE_LLM, "gemini")
+                        .putString("gemini_model", p.defaultModel)
+                        .apply();
             } else {
-                prefs.edit().putString("provider", Provider.OPENAI).putString("url", url).putString("model", p.defaultModel).apply();
-                Secrets.put(a, Secrets.OPENAI_KEY, activeKey);
+                prefs.edit()
+                        .putString("provider", Provider.OPENAI)
+                        .putString(KeyGuard.PREF_ACTIVE_LLM, p.id)
+                        .putString("url", url)
+                        .putString("model", p.defaultModel)
+                        .apply();
             }
             Provider.apply(host.ai(), prefs);
-            return "\u2705 Activated " + p.name + " as your live LLM Gateway (" + p.defaultModel + " @ " + url + ")!";
+            return "✅ Activated " + p.name + " as your live LLM Gateway (" + p.defaultModel + " @ " + url + ") using its own key!";
         }
         if (openKeyPage && browser != null) {
-            browser.setApiKeyCaptureContext(p.id, p.name, p.storeKey);
+            browser.setApiKeyCaptureContext(p.id, p.name, KeyGuard.canonicalStoreKey(p.id));
             String snap = browser.open(p.keyUrl);
             return "Opened " + p.name + " key generator at [Get API Key](" + p.keyUrl + "). Once you copy your key, tap the top 'Save API Key' bar!\n\n" + snap;
         }
-        if (!key.isEmpty()) {
-            return "\u2705 Saved encrypted API key for " + p.name + ". " + testLiveKey(p);
-        }
-        return p.name + " (" + (isConnected(p) ? "CONNECTED" : "NOT_CONNECTED") + ") — [Get API Key](" + p.keyUrl + ").";
+        String st = healthState(p);
+        return p.name + " (" + ("CONNECTED".equals(st) ? "CONNECTED" : "ERROR".equals(st) ? "KEY ERROR" : "NOT_CONNECTED") + ") — [Get API Key](" + p.keyUrl + ").";
     }
 
     String testLiveKey(ApiProvider p) {
         if (p == null) return "Unknown provider.";
-        String key = "openai".equals(p.id) ? Secrets.read(host.prefs(), Secrets.OPENAI_KEY)
-                : "gemini".equals(p.id) ? Secrets.read(host.prefs(), Secrets.GEMINI_KEY)
-                : biz.creds().get(p.storeKey);
+        String key = readKey(p);
         if (key.isEmpty()) return "NOT_CONNECTED: Add a key for " + p.name + " first (" + p.keyUrl + ").";
-        String pingUrl = p.baseUrl;
-        if (pingUrl.endsWith("/chat/completions")) {
-            pingUrl = pingUrl.substring(0, pingUrl.length() - "/chat/completions".length()) + "/models";
-        }
-        long t0 = System.currentTimeMillis();
-        try {
-            HttpURLConnection c = (HttpURLConnection) new URL(pingUrl).openConnection();
-            c.setRequestMethod("GET");
-            c.setConnectTimeout(10000);
-            c.setReadTimeout(10000);
-            key = key.trim();   // v4.9.20
-            if ("elevenlabs".equals(p.id)) {
-                // Scoped ElevenLabs keys speak but can't list voices: test the real text-to-speech endpoint.
-                c.disconnect();
-                try {
-                    VoiceoverEngine.elevenLabsVoice(key, "pNInz6obpgDQGcFmaJgB", "Ok.", 0.5, 0.75, 0.0);
-                    return "LIVE OK (ElevenLabs text-to-speech answered with audio, " + (System.currentTimeMillis() - t0) + "ms)";
-                } catch (Exception e) {
-                    String hint = ScreenplayStudio.invalidKeyHint(key, String.valueOf(e.getMessage()));
-                    return hint != null ? hint : "ElevenLabs text-to-speech failed: " + e.getMessage();
-                }
-            }
-            c.setRequestProperty("Authorization", "Bearer " + key);
-            if ("anthropic".equals(p.id)) {
-                c.setRequestProperty("x-api-key", key);
-                c.setRequestProperty("anthropic-version", "2023-06-01");
-            }
-            int code = c.getResponseCode();
-            long ms = System.currentTimeMillis() - t0;
-            return (code >= 200 && code < 300)
-                    ? "LIVE OK (HTTP " + code + ", " + ms + "ms)"
-                    : "HTTP " + code + " (" + ms + "ms) — key saved; verify scopes/endpoint if needed.";
-        } catch (Exception e) {
-            return "Network check failed: " + e.getMessage();
-        }
+        ProbeResult pr = probeCandidateKey(p, key);
+        if (pr.ok || pr.rejectedAuth) recordInventoryHealth(p.id, pr.ok, pr.message);
+        return pr.message;
     }
 
     void renderApiHubTab(LinearLayout root, AgentBrowser browser, Runnable onRefresh) {
-        Ui.note(root, "34 Real APIs & Hassle-Free LLM/Video Gateways. Tap any 'Get API Key' link to open the official key generator in the Agent Browser with a 1-tap Save Key bar, or tap 'Use as LLM' on any OpenAI-compatible gateway.");
-        root.addView(KeyInventoryUi.big(a, "\uD83D\uDD11 My Keys & Health", 0xFF0F766E, v -> KeyInventoryUi.show(a)));
+        Ui.note(root, "34 Real APIs & Hassle-Free LLM/Video Gateways. Each provider keeps its own encrypted key — activating xAI, OpenRouter, or Groq as your LLM never overwrites OpenAI.");
+        root.addView(KeyInventoryUi.big(a, "🔑 My Keys & Health", 0xFF0F766E, v -> KeyInventoryUi.show(a)));
 
         String lastCat = "";
         for (ApiProvider p : CATALOG) {
@@ -398,14 +501,14 @@ final class ApiHub {
                 lastCat = p.category;
                 Ui.header(root, lastCat);
             }
-            boolean conn = isConnected(p);
+            String st = healthState(p);
             LinearLayout card = new LinearLayout(a);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(Ui.dp(a, 12), Ui.dp(a, 10), Ui.dp(a, 12), Ui.dp(a, 10));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(Color.WHITE);
             bg.setCornerRadius(Ui.dp(a, 10));
-            bg.setStroke(Ui.dp(a, 1), 0xFFE5E7EB);
+            bg.setStroke(Ui.dp(a, 1), "ERROR".equals(st) ? 0xFFDC2626 : 0xFFE5E7EB);
             card.setBackground(bg);
 
             LinearLayout top = new LinearLayout(a);
@@ -415,13 +518,13 @@ final class ApiHub {
             tv.setTypeface(Typeface.DEFAULT_BOLD);
             top.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
             TextView badge = new TextView(a);
-            badge.setText(conn ? "CONNECTED" : "ADD KEY");
+            badge.setText("CONNECTED".equals(st) ? "CONNECTED" : "ERROR".equals(st) ? "KEY ERROR" : "ADD KEY");
             badge.setTextSize(10);
             badge.setTypeface(Typeface.DEFAULT_BOLD);
             badge.setTextColor(Color.WHITE);
             badge.setPadding(Ui.dp(a, 8), Ui.dp(a, 3), Ui.dp(a, 8), Ui.dp(a, 3));
             GradientDrawable bbg = new GradientDrawable();
-            bbg.setColor(conn ? 0xFF34C759 : 0xFF6B7280);
+            bbg.setColor("CONNECTED".equals(st) ? 0xFF34C759 : "ERROR".equals(st) ? 0xFFDC2626 : 0xFF6B7280);
             bbg.setCornerRadius(Ui.dp(a, 8));
             badge.setBackground(bbg);
             top.addView(badge);
@@ -434,11 +537,11 @@ final class ApiHub {
             card.addView(desc);
 
             List<Button> btns = new ArrayList<>();
-            btns.add(Ui.pill(a, "\uD83D\uDD11 Get Key", 0xFF2D7FF9,
+            btns.add(Ui.pill(a, "🔑 Get Key", 0xFF2D7FF9,
                     v -> new Thread(() -> setupProvider(p.id, null, null, false, true, browser)).start()));
             btns.add(Ui.pill(a, "Save Key", 0xFF34C759, v -> openKeyDialog(p, onRefresh)));
             if (p.openAiCompatibleLlm) {
-                btns.add(Ui.pill(a, "\u26A1 Use as LLM", 0xFF5856D6, v -> {
+                btns.add(Ui.pill(a, "⚡ Use as LLM", 0xFF5856D6, v -> {
                     String res = setupProvider(p.id, null, null, true, false, browser);
                     Toast.makeText(a, res, Toast.LENGTH_LONG).show();
                     if (onRefresh != null) onRefresh.run();
@@ -456,18 +559,15 @@ final class ApiHub {
         LinearLayout form = new LinearLayout(a);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(Ui.dp(a, 18), Ui.dp(a, 12), Ui.dp(a, 18), Ui.dp(a, 8));
-        String curKey = "openai".equals(p.id) ? Secrets.read(host.prefs(), Secrets.OPENAI_KEY)
-                : "gemini".equals(p.id) ? Secrets.read(host.prefs(), Secrets.GEMINI_KEY)
-                : biz.creds().get(p.storeKey);
+        String curKey = readKey(p);
         EditText keyEd;
         if ("elevenlabs".equals(p.id)) {
-            // v4.9.21: big bordered key line with a bright underline, plus Paste.
-            form.addView(ElevenKeyUi.label(a, "\uD83D\uDD11 ELEVENLABS API KEY", 16, 0xFF111111, true));
+            form.addView(ElevenKeyUi.label(a, "🔑 ELEVENLABS API KEY", 16, 0xFF111111, true));
             form.addView(ElevenKeyUi.label(a, "Paste your sk_... key on the line below:", 13, 0xFF444444, false));
             keyEd = ElevenKeyUi.keyField(a);
             form.addView(keyEd, new LinearLayout.LayoutParams(-1, -2));
             final EditText kf = keyEd;
-            form.addView(ElevenKeyUi.bigButton(a, "\uD83D\uDCCB Paste Key", 0xFF2563EB, v -> {
+            form.addView(ElevenKeyUi.bigButton(a, "📋 Paste Key", 0xFF2563EB, v -> {
                 String k = ElevenKeyUi.clipboard(a);
                 if (!k.isEmpty()) { kf.setText(k); kf.setSelection(k.length()); }
             }), new LinearLayout.LayoutParams(-1, -2));
@@ -477,13 +577,33 @@ final class ApiHub {
         new AlertDialog.Builder(a)
                 .setTitle(p.name)
                 .setView(form)
-                .setPositiveButton("Save & Test Live", (d, w) -> new Thread(() -> {
-                    String res = setupProvider(p.id, keyEd.getText().toString(), baseEd == null ? "" : baseEd.getText().toString(), false, false, null);
-                    a.runOnUiThread(() -> {
-                        if (onRefresh != null) onRefresh.run();
-                        new AlertDialog.Builder(a).setTitle(p.name).setMessage(res).setPositiveButton("OK", null).show();
-                    });
-                }).start())
+                .setPositiveButton("Save & Test Live", (d, w) -> {
+                    String entered = keyEd.getText().toString().trim();
+                    String baseUrl = baseEd == null ? "" : baseEd.getText().toString().trim();
+                    KeyGuard.Mismatch mm = KeyGuard.mismatch(p.id, entered);
+                    if (mm != null) {
+                        new AlertDialog.Builder(a)
+                                .setTitle("Wrong Provider Key")
+                                .setMessage(mm.message + "\n\nDo you want to save and test this key under " + mm.detectedName + " instead?")
+                                .setPositiveButton("Save to " + mm.detectedName, (d2, w2) -> new Thread(() -> {
+                                    String res = setupProvider(mm.detectedId, entered, "", false, false, null);
+                                    a.runOnUiThread(() -> {
+                                        if (onRefresh != null) onRefresh.run();
+                                        new AlertDialog.Builder(a).setTitle(mm.detectedName).setMessage(res).setPositiveButton("OK", null).show();
+                                    });
+                                }).start())
+                                .setNegativeButton("Cancel", null)
+                                .show();
+                        return;
+                    }
+                    new Thread(() -> {
+                        String res = setupProvider(p.id, entered, baseUrl, false, false, null);
+                        a.runOnUiThread(() -> {
+                            if (onRefresh != null) onRefresh.run();
+                            new AlertDialog.Builder(a).setTitle(p.name).setMessage(res).setPositiveButton("OK", null).show();
+                        });
+                    }).start();
+                })
                 .setNegativeButton("Cancel", null)
                 .show();
     }

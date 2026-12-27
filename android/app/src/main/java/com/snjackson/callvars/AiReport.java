@@ -166,14 +166,14 @@ final class AiReport {
             if (onHide != null) try { onHide.run(); } catch (Exception ignored) { }
         }
         String body = body(a, where, content, reason, note, now);
-        boolean sent = email(a, (problem ? "Call_Vars AI14 problem report: " : "Call_Vars AI14 AI output report: ") + reason, body);
+        boolean sent = email(a, (problem ? BuildConfig.DISPLAY_NAME + " problem report: " : BuildConfig.DISPLAY_NAME + " AI output report: ") + reason, body);
         Toast.makeText(a, (problem ? "Saved. " : "Reported and hidden. ") + (sent ? "Press Send in your mail app." : "No mail app found; it's saved in Settings > Reports."),
                 Toast.LENGTH_LONG).show();
     }
 
     private static String body(Context c, String where, String content, String reason, String note, long time) {
         String when = new SimpleDateFormat("yyyy-MM-dd HH:mm z", Locale.US).format(new Date(time));
-        return "Report from Call_Vars AI14\n"
+        return "Report from " + BuildConfig.DISPLAY_NAME + "\n"
                 + "App version: " + Updater.version(c) + "\n"
                 + "Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), " + Build.MANUFACTURER + " " + Build.MODEL + "\n"
                 + "When: " + when + "\n"
@@ -225,7 +225,7 @@ final class AiReport {
         if (l.length() > 0) {
             b.setNeutralButton("Send newest again", (d, w) -> {
                 JSONObject r = l.optJSONObject(l.length() - 1);
-                if (r != null) email(a, "Call_Vars AI14 report: " + r.optString("reason"),
+                if (r != null) email(a, BuildConfig.DISPLAY_NAME + " report: " + r.optString("reason"),
                         body(a, r.optString("where"), r.optString("content"), r.optString("reason"), r.optString("note"), r.optLong("time")));
             });
             b.setNegativeButton("Clear log", (d, w) -> new AlertDialog.Builder(a).setMessage("Clear the reports log? Reported replies stay hidden.")

@@ -137,19 +137,19 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.NoDisplay">
-            <intent-filter android:label="Ask Call_Vars AI14">
+            <intent-filter android:label="${askShareLabel}">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="video/*" />
             </intent-filter>
             <!-- 4.1: links shared from TikTok, Instagram, Facebook, X... open Social videos. -->
-            <intent-filter android:label="Call_Vars AI14 Social videos">
+            <intent-filter android:label="${socialShareLabel}">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <intent-filter android:label="Ask Call_Vars AI14">
+            <intent-filter android:label="${askShareLabel}">
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />

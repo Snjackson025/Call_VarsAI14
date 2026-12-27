@@ -46,7 +46,7 @@ final class SmartGlasses {
             + "photo, two presses a video).\n\n"
             + "How photos get to her: AIXcore pulls them off the glasses over the glasses' own Wi-Fi (the phone joins the "
             + "glasses' hotspot for a moment while it syncs). Open AIXcore and sync, then either:\n"
-            + "1. Share: in AIXcore's album, open a photo or video, tap Share, and pick Call_Vars AI14. She describes it and you "
+            + "1. Share: in AIXcore's album, open a photo or video, tap Share, and pick " + BuildConfig.DISPLAY_NAME + ". She describes it and you "
             + "can ask about it. Several at once work too.\n"
             + "2. Pick glasses photos: if AIXcore saves them to the phone's gallery, tap Pick glasses photos (Smart glasses page) "
             + "and choose one or more in Android's photo picker. She only sees the ones you pick; the app has no access to the "
@@ -190,7 +190,7 @@ final class SmartGlasses {
         Ui.note(form, "Tap a line to change it.");
 
         Ui.header(form, "Photos and videos from the glasses");
-        Ui.note(form, "Share from AIXcore's album to Call_Vars AI14 any time, or tap Pick glasses photos and choose up to "
+        Ui.note(form, "Share from AIXcore's album to " + BuildConfig.DISPLAY_NAME + " any time, or tap Pick glasses photos and choose up to "
                 + MAX_PICK + " in Android's photo picker. She only sees what you pick (one AI vision call per look).");
         form.addView(Ui.buttonRow(a, Ui.pill(a, "Pick glasses photos", 0xFF2D7FF9, v -> pickPhotos())));
 

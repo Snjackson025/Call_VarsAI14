@@ -32,7 +32,9 @@ final class Brain {
     Brain(Context ctx) {
         file = new File(ctx.getFilesDir(), "brain.json");
         app = ctx.getApplicationContext();
-        knowledge = asset(ctx, "knowledge.md");
+        String k = asset(ctx, "knowledge.md");
+        // The guide names the app; the CallVarsAI214 build shows its own name.
+        knowledge = "CallVarsAI214".equals(BuildConfig.DISPLAY_NAME) ? k.replace("Call_Vars AI14", BuildConfig.DISPLAY_NAME) : k;
         load();
     }
 

@@ -987,7 +987,7 @@ final class Tools {
                 } catch (Exception ignored) {
                 }
                 JSONObject body = new JSONObject()
-                        .put("message", a.optString("message", "Update " + path + " from Call_Vars AI14"))
+                        .put("message", a.optString("message", "Update " + path + " from " + BuildConfig.DISPLAY_NAME))
                         .put("content", Base64.encodeToString(a.getString("content").getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP));
                 if (sha != null) body.put("sha", sha);
                 if (!branch.isEmpty()) body.put("branch", branch);

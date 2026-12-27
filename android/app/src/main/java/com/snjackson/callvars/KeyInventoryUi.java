@@ -29,6 +29,7 @@ final class KeyInventoryUi {
     private KeyInventoryUi() {}
 
     static void show(Activity a) {
+        KeyGuard.AuditReport audit = KeyGuard.auditAndRepair(a);
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(a, 12);
@@ -55,6 +56,15 @@ final class KeyInventoryUi {
         render[0] = () -> renderList(a, list, summary, filter[0], render[0]);
         root.addView(tradingKeysCard(a, render));
 
+        if (audit.hasChanges()) {
+            TextView notice = text(a, "🛠️ Fixed key conflicts automatically: " + android.text.TextUtils.join("; ", audit.repaired.isEmpty() ? audit.migrated : audit.repaired), 14, 0xFFB45309);
+            notice.setPadding(0, Ui.dp(a, 4), 0, Ui.dp(a, 6));
+            root.addView(notice);
+        }
+        root.addView(big(a, "🔄 Sync / Transfer Encrypted Keys (.cvkeys)", 0xFF1D4ED8, v -> {
+            dlg.dismiss();
+            KeyVault.showKeys(a);
+        }));
         root.addView(big(a, "\uD83E\uDE7A Check All Keys Live", 0xFF15803D, v -> {
             progress.setText("Checking every saved key with real live requests...");
             new Thread(() -> {

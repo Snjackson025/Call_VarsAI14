@@ -186,10 +186,10 @@ public class EuvLithoHubTest {
 
     @Test public void wiredAndVersioned() throws Exception {
         String g = read("build.gradle");
-        assertTrue(g.contains("versionCode 64"));
-        assertTrue(g.contains("versionName '4.9.33'"));
+        assertTrue(g.contains("versionCode 65"));
+        assertTrue(g.contains("versionName '4.9.34'"));
         String ip = read("../iphone/index.html");
-        assertTrue(ip.contains("const CV_VERSION = \"4.9.33\""));
+        assertTrue(ip.contains("const CV_VERSION = \"4.9.34\""));
         assertTrue(ip.contains("EUV Lithography Hub"));
         assertTrue(ip.contains("EUV Machine Console"));
         String feat = read("src/main/java/com/snjackson/callvars/Features.java");

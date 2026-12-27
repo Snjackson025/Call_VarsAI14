@@ -901,6 +901,8 @@ final class Features {
     }
 
     String intercept(String heard) {
+        // v4.9.34: never let short voice-command screen-routing regexes hijack pasted scripts or long chat messages.
+        if (ScreenIntents.isLikelyLongContentOrScript(heard)) return null;
         // v4.9.32: terminal / browser / key fast paths first, so these requests always open the right screen.
         String dr = dailyReportIntercept(heard);
         if (dr != null) return dr;
@@ -942,8 +944,8 @@ final class Features {
             bidirCamera.flip();
             return "Flipped the camera.";
         }
-        if (h.matches(".*\\b(open|go to|show|take me to)\\b.*\\b(settings|key vault|keys|live studio|social videos|history|browser|store|fix it|machines|offline)\\b.*")) {
-            String target = h.contains("key") ? "key_vault" : h.contains("settings") ? "settings"
+        if (h.split(" ").length <= 12 && h.matches(".*\\b(open|go to|show|take me to)\\b.*\\b(settings|key vault|keys|live studio|social videos|history|browser|store|fix it|machines|offline)\\b.*")) {
+            String target = (h.contains("key vault") || h.matches(".*\\b(api )?keys\\b.*")) ? "key_vault" : h.contains("settings") ? "settings"
                     : h.contains("live studio") ? "live_studio" : h.contains("social") ? "social_videos"
                     : h.contains("history") ? "history" : h.contains("browser") ? "browser"
                     : h.contains("store") ? "store" : h.contains("fix") ? "fixit"

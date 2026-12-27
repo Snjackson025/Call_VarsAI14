@@ -18,6 +18,10 @@ android {
             enableV3Signing true
         }
     }
+    buildFeatures {
+        // DISPLAY_NAME lets shared code show "CallVarsAI214" only in the -Pcallvars214 build.
+        buildConfig true
+    }
     buildTypes {
         release {
             // Left unsigned here; the Play upload key signs the bundle outside the repo.
@@ -29,11 +33,14 @@ android {
         // Default build stays com.snjackson.callvars / "Call_Vars AI14" for master and PR #21.
         def callvars214 = project.hasProperty('callvars214')
         applicationId callvars214 ? 'com.snjackson.callvars214' : 'com.snjackson.callvars'
-        manifestPlaceholders = [appLabel: callvars214 ? 'CallVarsAI214' : 'Call_Vars AI14']
+        manifestPlaceholders = [appLabel: callvars214 ? 'CallVarsAI214' : 'Call_Vars AI14',
+                                askShareLabel: callvars214 ? 'Ask CallVarsAI214' : 'Ask Call_Vars AI14',
+                                socialShareLabel: callvars214 ? 'CallVarsAI214 Social videos' : 'Call_Vars AI14 Social videos']
+        buildConfigField 'String', 'DISPLAY_NAME', callvars214 ? '"CallVarsAI214"' : '"Call_Vars AI14"'
         minSdk 26
         targetSdk 36
-        versionCode 64
-        versionName '4.9.33'
+        versionCode 65
+        versionName '4.9.34'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }

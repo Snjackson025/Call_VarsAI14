@@ -1,6 +1,6 @@
 package main
 
-// CallVarsAI214 Windows v4.9.33 - opt-in "Sync Keys from Phone (Same Wi-Fi)".
+// CallVarsAI214 Windows v4.9.34 - opt-in "Sync Keys from Phone (Same Wi-Fi)".
 // Starts a temporary listener on the LAN with a one-time 6-digit PIN page where
 // the phone browser can paste or upload a keys file. Closes after one successful
 // upload, after 10 minutes, or when stopped. The LAN listener never exposes the

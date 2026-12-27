@@ -199,8 +199,8 @@ public class TradingOddsHubTest {
 
     @Test public void versionHubAndKeysAreWired() throws Exception {
         String g = read("build.gradle");
-        assertTrue(g.contains("versionCode 64"));
-        assertTrue(g.contains("versionName '4.9.33'"));
+        assertTrue(g.contains("versionCode 65"));
+        assertTrue(g.contains("versionName '4.9.34'"));
         String feat = read("src/main/java/com/snjackson/callvars/Features.java");
         assertTrue(feat.contains("Trading & Odds Hub (Kalshi + BetMGM)"));
         assertTrue(feat.contains("tradingHubIntercept"));

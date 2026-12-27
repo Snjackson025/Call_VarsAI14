@@ -78,7 +78,7 @@ final class Listening {
                 prefs.getBoolean(PREF_STAY, true));
         stay.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean(PREF_STAY, on).apply());
         Ui.note(form, "Samsung phones close background apps to save battery. To keep her listening all day, set battery "
-                + "use for Call_Vars AI14 to Unrestricted.");
+                + "use for " + BuildConfig.DISPLAY_NAME + " to Unrestricted.");
         form.addView(Ui.buttonRow(a, Ui.pill(a, "Keep her running in the background", 0xFF2D7FF9, v -> keepRunning())));
 
         Ui.header(form, "Whispers");
@@ -187,9 +187,9 @@ final class Listening {
     static void disclosure(Activity a, String phrase, boolean background, Runnable agree, Runnable decline) {
         String p = phrase == null || phrase.trim().isEmpty() ? WakeWord.DEFAULT : phrase.trim();
         String msg = (background
-                ? "When Always listening is on, Call_Vars AI14 keeps your phone's microphone on in the background, even while you use "
+                ? "When Always listening is on, " + BuildConfig.DISPLAY_NAME + " keeps your phone's microphone on in the background, even while you use "
                 + "other apps or the screen is off, to listen for your wake phrase \u201C" + p + "\u201D.\n\n"
-                : "While Call_Vars AI14 is open on screen, it keeps the microphone on to listen for your wake phrase \u201C" + p + "\u201D.\n\n")
+                : "While " + BuildConfig.DISPLAY_NAME + " is open on screen, it keeps the microphone on to listen for your wake phrase \u201C" + p + "\u201D.\n\n")
                 + "What is recorded and where it goes:\n"
                 + "\u2022 Listening for the wake phrase happens on this phone with an offline speech model. That audio is not saved and "
                 + "does not leave the phone.\n"

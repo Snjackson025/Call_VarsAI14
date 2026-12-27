@@ -15,6 +15,27 @@ final class ScreenIntents {
         return s == null ? "" : s.toLowerCase(Locale.ROOT).replace('\u2019', '\'').replaceAll("[^a-z0-9 .:/'?=&_-]", " ").replaceAll("\\s+", " ").trim();
     }
 
+    /**
+     * v4.9.34: True when the user pasted a screenplay, script, article, or long multi-line message.
+     * Short voice/chat screen-routing regexes must NEVER hijack pasted scripts to the key or settings screen.
+     */
+    static boolean isLikelyLongContentOrScript(String raw) {
+        if (raw == null) return false;
+        String t = raw.trim();
+        if (t.length() > 180) return true;
+        int lines = 1;
+        for (int i = 0; i < t.length(); i++) {
+            if (t.charAt(i) == '\n') { lines++; if (lines >= 3) return true; }
+        }
+        String up = t.toUpperCase(Locale.ROOT);
+        if (up.contains("INT.") || up.contains("EXT.") || up.contains("FADE IN") || up.contains("FADE OUT")
+                || up.contains("CUT TO:") || up.contains("VOICEOVER:") || up.contains("NARRATOR:")
+                || up.matches("(?s).*\\b(SCENE|ACT)\\s+[0-9IVX]+\\b.*")) {
+            return true;
+        }
+        return false;
+    }
+
     static final class Intent {
         final String screen;   // "terminal" or "browser"
         final String arg;      // command to run, server to switch to, url to open, or tap-through goal
@@ -26,6 +47,7 @@ final class ScreenIntents {
 
     /** Terminal / kernel / switch server / command prompt. */
     static Intent terminal(String heard) {
+        if (isLikelyLongContentOrScript(heard)) return null;
         String h = norm(heard);
         if (h.isEmpty()) return null;
         boolean term = h.matches(".*\\b(terminal|command prompt|command line|cmd prompt|console|shell)\\b.*") && !h.contains("payment terminal");
@@ -61,6 +83,7 @@ final class ScreenIntents {
 
     /** Open & Tap-Through Browser. */
     static Intent browser(String heard) {
+        if (isLikelyLongContentOrScript(heard)) return null;
         String h = norm(heard);
         if (h.isEmpty()) return null;
         if (h.contains("workspace") || h.contains("file browser")) return null;
@@ -92,26 +115,28 @@ final class ScreenIntents {
             {"bet mgm", "The Odds API (BetMGM odds)", "https://the-odds-api.com/", "odds_api_key"},
             {"odds api", "The Odds API", "https://the-odds-api.com/", "odds_api_key"},
             {"odds", "The Odds API", "https://the-odds-api.com/", "odds_api_key"},
-            {"openai", "OpenAI", "https://platform.openai.com/api-keys", "openai_key"},
-            {"chatgpt", "OpenAI", "https://platform.openai.com/api-keys", "openai_key"},
-            {"elevenlabs", "ElevenLabs", "https://elevenlabs.io/app/settings/api-keys", "elevenlabs_key"},
-            {"eleven labs", "ElevenLabs", "https://elevenlabs.io/app/settings/api-keys", "elevenlabs_key"},
+            {"openai", "OpenAI", "https://platform.openai.com/api-keys", Secrets.OPENAI_KEY},
+            {"chatgpt", "OpenAI", "https://platform.openai.com/api-keys", Secrets.OPENAI_KEY},
+            {"xai", "xAI (Grok API)", "https://console.x.ai/", "api_xai_key"},
+            {"grok", "xAI (Grok API)", "https://console.x.ai/", "api_xai_key"},
+            {"elevenlabs", "ElevenLabs", "https://elevenlabs.io/app/settings/api-keys", "api_elevenlabs_key"},
+            {"eleven labs", "ElevenLabs", "https://elevenlabs.io/app/settings/api-keys", "api_elevenlabs_key"},
             {"replicate", "Replicate", "https://replicate.com/account/api-tokens", "replicate_token"},
-            {"github", "GitHub", "https://github.com/settings/tokens", "github_token"},
+            {"github", "GitHub", "https://github.com/settings/tokens", RealBusinessConnectors.K_GITHUB_TOKEN},
             {"cloudflare", "Cloudflare", "https://dash.cloudflare.com/profile/api-tokens", "cloudflare_token"},
-            {"porkbun", "Porkbun", "https://porkbun.com/account/api", "porkbun_key"},
-            {"gemini", "Google Gemini", "https://aistudio.google.com/app/apikey", "gemini_key"},
-            {"anthropic", "Anthropic", "https://console.anthropic.com/settings/keys", "anthropic_key"},
-            {"claude", "Anthropic", "https://console.anthropic.com/settings/keys", "anthropic_key"},
-            {"groq", "Groq", "https://console.groq.com/keys", "groq_key"},
-            {"openrouter", "OpenRouter", "https://openrouter.ai/settings/keys", "openrouter_key"},
-            {"huggingface", "Hugging Face", "https://huggingface.co/settings/tokens", "huggingface_token"},
-            {"hugging face", "Hugging Face", "https://huggingface.co/settings/tokens", "huggingface_token"},
+            {"porkbun", "Porkbun", "https://porkbun.com/account/api", "porkbun_api_key"},
+            {"gemini", "Google Gemini", "https://aistudio.google.com/app/apikey", Secrets.GEMINI_KEY},
+            {"anthropic", "Anthropic", "https://console.anthropic.com/settings/keys", "api_anthropic_key"},
+            {"claude", "Anthropic", "https://console.anthropic.com/settings/keys", "api_anthropic_key"},
+            {"groq", "Groq", "https://console.groq.com/keys", "api_groq_key"},
+            {"openrouter", "OpenRouter", "https://openrouter.ai/settings/keys", "api_openrouter_key"},
+            {"huggingface", "Hugging Face", "https://huggingface.co/settings/tokens", "api_hf_key"},
+            {"hugging face", "Hugging Face", "https://huggingface.co/settings/tokens", "api_hf_key"},
             {"brave", "Brave Search", "https://api-dashboard.search.brave.com/app/keys", "brave_key"},
             {"n8n", "n8n", "", "n8n_api_key"},
-            {"hubspot", "HubSpot", "https://app.hubspot.com/", "hubspot_token"},
-            {"stripe", "Stripe", "https://dashboard.stripe.com/apikeys", "stripe_key"},
-            {"plaid", "Plaid", "https://dashboard.plaid.com/developers/keys", "plaid_secret"},
+            {"hubspot", "HubSpot", "https://app.hubspot.com/", RealBusinessConnectors.K_HUBSPOT_TOKEN},
+            {"stripe", "Stripe", "https://dashboard.stripe.com/apikeys", RealBusinessConnectors.K_STRIPE_KEY},
+            {"plaid", "Plaid", "https://dashboard.plaid.com/developers/keys", RealBusinessConnectors.K_PLAID_SECRET},
     };
 
     /** Returns {name, url, storeKey} or null. */
@@ -123,15 +148,25 @@ final class ScreenIntents {
 
     /** "get a key", "get my Kalshi key", "get an API key for X". Returns the service text ("" if unspecified) or null. */
     static String keyRequest(String heard) {
+        if (isLikelyLongContentOrScript(heard)) return null;
         String h = norm(heard);
-        if (h.isEmpty()) return null;
+        if (h.isEmpty() || h.split(" ").length > 16) return null;
         if (h.matches(".*\\b(list|what|which|show) (my |your |the )?keys\\b.*") || h.contains("take stock")) return null;
-        if (!h.matches(".*\\b(get|fetch|grab|make|create|generate|find|set up|setup|retrieve)\\b.*\\b(api key|api keys|key|keys|token|tokens)\\b.*")) return null;
         if (h.matches(".*\\b(keyboard|key ?board)\\b.*")) return null;
+        boolean hasVerb = h.matches(".*\\b(get|fetch|grab|make|create|generate|find|set up|setup|retrieve)\\b.*");
+        boolean explicitApiKey = h.matches(".*\\b(api key|api keys|api token|api tokens|access token)\\b.*");
+        boolean shortKeyAsk = h.matches(".*\\b(get|fetch|grab|retrieve|set up|setup) (a |an |my |the )?([a-z0-9]+ )?(key|keys|token|tokens)\\b.*");
+        if (!hasVerb || (!explicitApiKey && !shortKeyAsk)) return null;
         for (String[] p : PORTALS) if (h.contains(p[0])) return p[0];
-        Matcher m = Pattern.compile("(?:key|token)s? (?:for|from|to) (?:the )?([a-z0-9 .]+)$").matcher(h);
-        if (m.find()) return m.group(1).trim();
-        return "";
+        if (explicitApiKey) {
+            Matcher m = Pattern.compile("(?:api )?(?:key|token)s? (?:for|from) (?:the )?([a-z0-9 .]+)$").matcher(h);
+            if (m.find()) return m.group(1).trim();
+            return "";
+        }
+        if (h.matches("^(?:please |hey |callvars |call vars )*(?:get|fetch|grab|set up|setup|retrieve) (?:a |an |my )?(?:api )?(?:key|keys|token)$")) {
+            return "";
+        }
+        return null;
     }
 
     // ---------- Brain rules ----------

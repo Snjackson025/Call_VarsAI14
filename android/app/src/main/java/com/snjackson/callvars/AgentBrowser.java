@@ -763,10 +763,25 @@ final class AgentBrowser {
                     .setPositiveButton("Save Encrypted", (d, w) -> {
                         String k = keyEd.getText().toString().trim();
                         if (k.isEmpty()) return;
-                        if (Secrets.OPENAI_KEY.equals(captureExtra) || Secrets.GEMINI_KEY.equals(captureExtra)) {
-                            Secrets.put(a, captureExtra, k);
+                        String canonKey = KeyGuard.canonicalStoreKey(captureExtra);
+                        String targetId = captureId != null && !captureId.isEmpty() ? captureId : KeyGuard.providerIdForStoreKey(canonKey);
+                        KeyGuard.Mismatch mm = targetId != null ? KeyGuard.mismatch(targetId, k) : null;
+                        if (mm != null) {
+                            new AlertDialog.Builder(a)
+                                    .setTitle("Wrong Provider Key")
+                                    .setMessage(mm.message + "\n\nSave it under " + mm.detectedName + " instead?")
+                                    .setPositiveButton("Save to " + mm.detectedName, (d2, w2) -> {
+                                        KeyGuard.writeProviderKey(a, mm.detectedId, k);
+                                        Toast.makeText(a, "✅ Saved encrypted key for " + mm.detectedName + "!", Toast.LENGTH_LONG).show();
+                                    })
+                                    .setNegativeButton("Cancel", null)
+                                    .show();
+                            return;
+                        }
+                        if (Secrets.OPENAI_KEY.equals(canonKey) || Secrets.GEMINI_KEY.equals(canonKey)) {
+                            Secrets.put(a, canonKey, k);
                         } else {
-                            biz.creds().put(captureExtra, k);
+                            biz.creds().put(canonKey, k);
                         }
                         Toast.makeText(a, "✅ Saved encrypted key for " + captureName + "!", Toast.LENGTH_LONG).show();
                     })
@@ -1221,8 +1236,21 @@ final class AgentBrowser {
         }
         StringBuilder sb = new StringBuilder();
         for (java.util.Map.Entry<String, String> e : found.entrySet()) {
-            SecureStore.get(a).edit().putString(e.getKey(), e.getValue()).apply();
-            sb.append("Saved ").append(e.getKey().replace('_', ' ')).append(" (ending ").append(TapThroughPilot.mask(e.getValue())).append(") to My Keys & Health. ");
+            String canon = KeyGuard.canonicalStoreKey(e.getKey());
+            String detected = KeyGuard.detectProvider(e.getValue());
+            String targetId = KeyGuard.providerIdForStoreKey(canon);
+            if (detected != null && targetId != null && !detected.equals(targetId)
+                    && !"litellm".equals(targetId) && !"apimart".equals(targetId)) {
+                canon = KeyGuard.canonicalStoreKey(detected);
+                targetId = detected;
+            }
+            if (Secrets.OPENAI_KEY.equals(canon) || Secrets.GEMINI_KEY.equals(canon)) {
+                Secrets.put(a, canon, e.getValue());
+            } else {
+                SecureStore.get(a).edit().putString(canon, e.getValue()).apply();
+            }
+            String label = targetId != null ? KeyGuard.displayName(targetId) : canon.replace('_', ' ');
+            sb.append("Saved ").append(label).append(" key (ending ").append(TapThroughPilot.mask(e.getValue())).append(") to My Keys & Health. ");
         }
         String m = sb.toString().trim();
         tapLog("\u2705 " + m);

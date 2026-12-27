@@ -1,4 +1,4 @@
-// CallVarsAI214 Windows v4.9.33 - use any saved chat key, through the local proxy.
+// CallVarsAI214 Windows v4.9.34 - use any saved chat key, through the local proxy.
 (function () {
   "use strict";
   function store() {
@@ -30,14 +30,19 @@
     { id: "anthropic", name: "Anthropic Claude", ids: ["anthropic", "anthropic_key"], url: "https://api.anthropic.com/v1/messages", model: "claude-3-5-haiku-latest", kind: "anthropic" }
   ];
   function keyFor(p) {
-    if (p.id === "openai") return openaiKey();
-    if (p.id === "gemini") {
-      var g = val(p.ids);
-      if (g) return g;
-      try { if (typeof cfg !== "undefined" && cfg.gemini) return String(cfg.gemini).trim(); } catch (e) {}
-      return "";
+    var raw = "";
+    if (p.id === "openai") raw = openaiKey();
+    else if (p.id === "gemini") {
+      raw = val(p.ids);
+      if (!raw) { try { if (typeof cfg !== "undefined" && cfg.gemini) raw = String(cfg.gemini).trim(); } catch (e) {} }
+    } else {
+      raw = val(p.ids);
     }
-    return val(p.ids);
+    if (!raw) return "";
+    try {
+      if (typeof V424 !== "undefined" && V424.keyMismatch && V424.keyMismatch(p.id, raw)) return "";
+    } catch (e) {}
+    return raw;
   }
   function available() {
     return PROVIDERS.filter(function (p) { return !!keyFor(p); });

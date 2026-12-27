@@ -263,7 +263,7 @@ final class HistoryDb extends SQLiteOpenHelper {
 
     /** Markdown export of everything (for sharing or keeping). */
     String exportAll() {
-        StringBuilder sb = new StringBuilder("# Call_Vars AI14 history\n\n## Ideas & Brainstorms\n\n");
+        StringBuilder sb = new StringBuilder("# " + BuildConfig.DISPLAY_NAME + " history\n\n## Ideas & Brainstorms\n\n");
         java.text.DateFormat f = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
         for (String[] i : ideas(null, 0, 0, 100000)) sb.append("### ").append(i[2]).append("\n_").append(f.format(new java.util.Date(Long.parseLong(i[1]))))
                 .append(" \u00B7 ").append(i[4]).append("_\n\n").append(i[3]).append("\n\n");

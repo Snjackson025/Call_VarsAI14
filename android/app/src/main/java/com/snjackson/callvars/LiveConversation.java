@@ -1386,7 +1386,7 @@ final class LiveConversation {
         if (low.contains("insufficient_quota") || low.contains("billing"))
             return "My AI account is out of credit or over its limit. Add credit with your AI provider (platform.openai.com, or Google AI Studio for Gemini), then ask me again.";
         if (low.startsWith("http 401") || low.contains("invalid_api_key") || low.contains("incorrect api key"))
-            return "My AI key was turned down. Paste a fresh key in Settings, then ask me again.";
+            return "Your active AI key was rejected (HTTP 401). Open My Keys & Health to replace that provider's key, then ask me again.";
         if (low.contains(Offline.BLOCKED.toLowerCase(Locale.ROOT)))
             return Offline.BLOCKED;
         if (low.startsWith("http 429"))
