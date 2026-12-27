@@ -60,6 +60,8 @@ func listenPref(port int) (net.Listener, error) {
 }
 
 func main() {
+	defer recoverStartup()
+	startupLog("main start")
 	port := flag.Int("port", defaultPort, "preferred local port")
 	noOpen := flag.Bool("no-open", false, "do not open the desktop app window")
 	flag.Parse()
@@ -68,9 +70,11 @@ func main() {
 	}
 
 	if runtime.GOOS == "windows" && os.Getenv("CALLVARS_NO_OPEN") != "1" && !claimSingleInstance() {
+		startupLog("another CallVarsAI214 instance is already running; focusing it")
 		focusExistingWindow()
 		return
 	}
+	startupLog("single-instance check passed")
 	ws := workspaceDir()
 	if err := os.MkdirAll(ws, 0o755); err != nil {
 		fmt.Println("Could not create workspace:", err)
@@ -99,10 +103,14 @@ func main() {
 		}()
 	}
 	if runtime.GOOS == "windows" && !*noOpen {
+		startupLog("server listening at " + url)
 		// Native Win32 + WebView2 window in this same process; returns when the window closes.
 		if err := runNativeWindow(url); err != nil {
+			startupLog("native window failed: " + err.Error())
 			logLine(ws, "native window failed: "+err.Error())
-			messageBox("CallVarsAI214 could not open its window because the Microsoft WebView2 Runtime is missing or failed to start.\n\nInstall the free Microsoft Edge WebView2 Runtime from https://developer.microsoft.com/microsoft-edge/webview2/ and open CallVarsAI214 again.\n\nDetails: " + err.Error())
+			messageBox("CallVarsAI214 could not open its window.\n\n" + err.Error() + "\n\nDetails were saved to:\n" + startupLogPath())
+		} else {
+			startupLog("native window closed")
 		}
 		os.Exit(0)
 	}
