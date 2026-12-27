@@ -28,7 +28,7 @@ const (
 	defaultPort = 21400
 )
 
-//go:embed web/index.html web/bridge.js web/head.js web/desktop.js web/desktop.css web/home.js web/avatar3d.jpg web/favicon.ico web/icon-192.png web/icon-512.png
+//go:embed web/index.html web/bridge.js web/head.js web/desktop.js web/desktop.css web/home.js web/providers.js web/avatar3d.jpg web/favicon.ico web/icon-192.png web/icon-512.png
 var webFS embed.FS
 
 func newToken() string {
@@ -111,9 +111,10 @@ func main() {
 			os.Exit(1)
 		}
 		startupLog(fmt.Sprintf("app window process ended after %s", waited))
-		if handedOff || waited < 3*time.Second {
-			keepServingAfterEarlyExit()
-		}
+		// Always follow the window heartbeat after the browser process exits.
+		// Edge can hand the window to another process and return at any time.
+		_ = handedOff
+		keepServingAfterEarlyExit()
 		startupLog("stopping server")
 		os.Exit(0)
 	}

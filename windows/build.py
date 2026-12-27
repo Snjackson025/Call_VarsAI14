@@ -40,10 +40,12 @@ def build_ui():
     s = s.replace('print("Local Browser Sandbox has no URL.")', 'print("Local Windows Kernel runs right here; no URL needed.")')
     s = s.replace('"pong (browser sandbox)', '"pong (Windows kernel)')
     s = must_replace(s, 'say("Hmm, I hit a snag: " + e.message);', 'say("Hmm, I hit a snag: " + (/failed to fetch|networkerror|load failed/i.test(String(e && e.message)) ? "CallVars could not reach its own engine. Close CallVarsAI214 and open it again." : e.message));')
+    s = must_replace(s, 'async function userSaid(text) {\n  logEntry({ who: "You", kind: "text", text });\n  $("you").textContent = text; setTimeout(() => { if ($("you").textContent === text) $("you").textContent = ""; }, 5000);\n  if (!cfg.key) { toast("Add your AI key in Settings"); return; }', 'async function userSaid(text) {\n  logEntry({ who: "You", kind: "text", text });\n  $("you").textContent = text; setTimeout(() => { if ($("you").textContent === text) $("you").textContent = ""; }, 5000);\n  if (!cfg.key && !(window.cvHasChatKey && window.cvHasChatKey())) { toast("Add your AI key in Settings"); return; }')
     idx = s.rfind("</body>")
     desktop = open(os.path.join(WEB, "desktop.js"), encoding="utf-8").read()
+    providers = open(os.path.join(WEB, "providers.js"), encoding="utf-8").read()
     home = open(os.path.join(WEB, "home.js"), encoding="utf-8").read()
-    s = s[:idx] + "<script>\n" + bridge + "\n</script>\n<script>\n" + desktop + "\n</script>\n<script>\n" + home + "\n</script>\n" + s[idx:]
+    s = s[:idx] + "<script>\n" + bridge + "\n</script>\n<script>\n" + desktop + "\n</script>\n<script>\n" + providers + "\n</script>\n<script>\n" + home + "\n</script>\n" + s[idx:]
     out = os.path.join(WEB, "index.html")
     open(out, "w", encoding="utf-8").write(s)
     print("UI built:", out, len(s), "bytes")

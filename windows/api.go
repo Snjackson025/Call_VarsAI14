@@ -405,6 +405,9 @@ func blockedIP(ip net.IP) bool {
 	if ip == nil {
 		return true
 	}
+	if os.Getenv("CALLVARS_PROXY_ALLOW_LOOPBACK") == "1" && ip.IsLoopback() {
+		return false
+	}
 	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
 		ip.IsMulticast() || ip.IsUnspecified() || ip.IsInterfaceLocalMulticast() {
 		return true

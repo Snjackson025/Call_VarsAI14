@@ -24,6 +24,7 @@ func (l *windowLife) beat() {
 	l.mu.Lock()
 	l.lastBeat = time.Now()
 	l.sawBeat = true
+	l.closed = false // a reload can fire beforeunload, then the page starts beating again
 	l.mu.Unlock()
 }
 
@@ -132,13 +133,22 @@ func launchAppWindow(url string) (waited time.Duration, handedOff bool, err erro
 // If the browser process returned in under 3 seconds it may have handed the window
 // to another process, so the server must not stop yet.
 func keepServingAfterEarlyExit() {
-	startupLog("browser process ended quickly; keeping the server alive while the window is open")
+	startupLog("browser process ended; keeping the server alive while the window is open")
 	deadline := time.Now().Add(45 * time.Second)
+	var closedAt time.Time
 	for {
 		saw, closed, idle := life.snapshot()
 		if closed {
-			startupLog("window reported closing")
-			return
+			if closedAt.IsZero() {
+				closedAt = time.Now()
+			}
+			// Give a reload time to start beating again before treating this as a real close.
+			if time.Since(closedAt) >= 8*time.Second && (!saw || idle >= 8*time.Second) {
+				startupLog("window reported closing")
+				return
+			}
+		} else {
+			closedAt = time.Time{}
 		}
 		if saw && idle >= 20*time.Second {
 			startupLog("no window heartbeat for 20s; stopping")
