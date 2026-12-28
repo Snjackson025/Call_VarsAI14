@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>CallVarsAI214 Windows v4.9.36</title>
+<title>CallVarsAI214 Windows v4.9.37</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" href="/avatar3d.jpg">
 <link rel="manifest" href="/manifest.json">
@@ -296,13 +296,13 @@ body.cvAndroidHome:not(.cvOnHome) #cvKeyBanner{display:none}
 </style>
 <script>window.__CV_WIN_TOKEN__="CVWIN_TOKEN_PLACEHOLDER";</script>
 <script>
-// CallVarsAI214 Windows v4.9.36 - runs in <head> BEFORE the app scripts.
+// CallVarsAI214 Windows v4.9.37 - runs in <head> BEFORE the app scripts.
 // Restores saved keys/settings/campaigns from the Workspace backup when this
 // origin's localStorage is empty (e.g. the app had to fall back to another port).
 (function () {
   "use strict";
   var TOKEN = window.__CV_WIN_TOKEN__;
-  window.CV_WINDOWS = { version: "4.9.36", token: TOKEN };
+  window.CV_WINDOWS = { version: "4.9.37", token: TOKEN };
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
@@ -438,7 +438,7 @@ const S = {
   get(k, d) { try { const v = localStorage.getItem("cv_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { localStorage.setItem("cv_" + k, JSON.stringify(v)); }
 };
-const CV_VERSION = "4.9.34";
+const CV_VERSION = "4.9.37";
 const DEF = { name: "Emma", key: "", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini",
   voice: "onyx", rate: 1.0, gemini: "", gh: "", ghRepo: "Snjackson025/Call_VarsAI14", ghBranch: "iphone-app",
   autoPublish: false, allowRun: true,
@@ -1943,13 +1943,107 @@ window.V424 = V424;
     ["callvars_backend_url", "CallVars Backend URL (Load Balancer / CDN)", "Address of your own CallVars Cloud Stack (infra/). Used by the Control Plane in UAI-EOS 001.", "https://github.com/Snjackson025/Call_VarsAI14/blob/master/infra/README.md", 0],
     ["callvars_backend_token", "CallVars Backend Bearer Token", "Lets the app run compute jobs on your CallVars Cloud Stack.", "https://github.com/Snjackson025/Call_VarsAI14/blob/master/infra/README.md", 1]
   ];
+  /* v4.9.37: real OpenAI billing test. GET /v1/models works even with $0 credit, so the
+     test also sends a tiny paid chat request and reads the organization / project headers. */
+  const OAI_HINT = "Each device keeps its own key. Test on every device; the one that says NO CREDIT needs a key from the account you funded.";
+  function oaiLast4(k) { k = String(k || "").trim(); return k.length >= 4 ? k.slice(-4) : ""; }
+  function oaiCleanHeader(v) { return v ? String(v).replace(/[\r\n\t]/g, " ").trim().slice(0, 80) : ""; }
+  function oaiErrorField(body, field) {
+    try { const j = typeof body === "string" ? JSON.parse(body) : body; const e = j && j.error; const v = e && e[field]; return v == null ? "" : String(v); } catch (x) { return ""; }
+  }
+  function oaiIsNoCredit(status, body) {
+    const b = String(body || "").toLowerCase();
+    if (b.includes("insufficient_quota") || b.includes("no credits remaining") || b.includes("exceeded your current quota") || b.includes("billing_hard_limit_reached") || b.includes("billing_not_active")) return status === 429 || status === 402 || status === 400;
+    return false;
+  }
+  function oaiClassify(status, body, org, project, key) {
+    const r = { state: "OTHER", status, headline: "", explain: "", org: oaiCleanHeader(org), project: oaiCleanHeader(project), last4: oaiLast4(key) };
+    const msg = oaiErrorField(body, "message");
+    if (status >= 200 && status < 300) { r.state = "WORKING"; r.headline = "WORKING"; r.explain = "This key bills correctly. OpenAI answered a real (tiny) paid request."; }
+    else if (oaiIsNoCredit(status, body)) { r.state = "NO_CREDIT"; r.headline = "NO CREDIT ON THIS ACCOUNT"; r.explain = "This key belongs to an OpenAI account with $0. Add credit to THAT account, or paste a key from the account you funded."; }
+    else if (status === 429) { r.state = "RATE_LIMITED"; r.headline = "RATE LIMITED, try again in a minute"; r.explain = "OpenAI accepted the key but asked to slow down. This is not a credit problem."; }
+    else if (status === 401) { r.state = "KEY_REJECTED"; r.headline = "KEY REJECTED"; r.explain = "OpenAI says this key is wrong, revoked or expired (HTTP 401). Make a new key and paste it."; }
+    else if (!status) { r.headline = "COULD NOT REACH OPENAI"; r.explain = msg || "Check the internet connection and test again."; }
+    else {
+      let reason = msg ? ": " + msg.replace(/\n/g, " ") : "";
+      if (reason.length > 200) reason = reason.slice(0, 200) + "\u2026";
+      r.headline = "NOT WORKING (HTTP " + status + ")";
+      if (status === 403) r.explain = "OpenAI refused this request (HTTP 403)" + reason + ".";
+      else if (status === 404) r.explain = "OpenAI could not find the test model or address (HTTP 404)" + reason + ".";
+      else if (status >= 500) r.explain = "OpenAI had a server problem (HTTP " + status + ")" + reason + ". Try again in a minute.";
+      else r.explain = "OpenAI answered HTTP " + status + reason + ".";
+    }
+    r.ok = r.state === "WORKING";
+    return r;
+  }
+  function oaiReportLines(r, headersReadable) {
+    const lines = [];
+    if (r.explain) lines.push(r.explain);
+    if (r.last4) lines.push("Key ending \u2026" + r.last4);
+    if (r.org) lines.push("Bills to organization: " + r.org);
+    if (r.project) lines.push("Project: " + r.project);
+    if (!r.org && !r.project && !headersReadable) lines.push("This browser cannot read which OpenAI organization this key bills to. Match the key ending above with the key list at platform.openai.com/api-keys in each account.");
+    lines.push(OAI_HINT);
+    return lines;
+  }
+  let oaiLastResult = null;
+  async function oaiBillingTest(key) {
+    const k = String(key || "").trim();
+    const H = { Authorization: "Bearer " + k };
+    let mOrg = "", mProj = "", mStatus = 0, mBody = "";
+    try {
+      const m = await fetch("https://api.openai.com/v1/models", { headers: H });
+      mStatus = m.status; mOrg = oaiCleanHeader(m.headers.get("openai-organization")); mProj = oaiCleanHeader(m.headers.get("openai-project"));
+      mBody = await m.text().catch(() => "");
+    } catch (e) { mStatus = 0; }
+    let r;
+    if (mStatus === 401) r = oaiClassify(401, mBody, mOrg, mProj, k);
+    else {
+      try {
+        const c = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { Authorization: "Bearer " + k, "Content-Type": "application/json" },
+          body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "user", content: "Hi" }], max_tokens: 1 }) });
+        const body = await c.text().catch(() => "");
+        const org = oaiCleanHeader(c.headers.get("openai-organization")) || mOrg;
+        const proj = oaiCleanHeader(c.headers.get("openai-project")) || mProj;
+        r = oaiClassify(c.status, body, org, proj, k);
+      } catch (e) {
+        const why = (window.CV_WINDOWS && window.CV_WINDOWS.describeNetError) ? window.CV_WINDOWS.describeNetError(e, "https://api.openai.com/") : "";
+        r = oaiClassify(0, "", mOrg, mProj, k);
+        if (why) r.explain = why;
+      }
+    }
+    r.headersReadable = !!(r.org || r.project);
+    oaiLastResult = r;
+    return r;
+  }
+  function oaiPaintBadge(bd, r) {
+    if (!bd || !r) return;
+    bd.textContent = r.headline;
+    bd.style.fontSize = "20px";
+    bd.style.background = r.ok ? "#15803D" : r.state === "NO_CREDIT" ? "#B45309" : "#B91C1C";
+    bd.style.color = "#FFFFFF";
+  }
+  function oaiShowResult(card, r) {
+    if (!card) return;
+    let box = card.querySelector(".oaiBill");
+    if (!box) { box = document.createElement("div"); box.className = "oaiBill"; card.appendChild(box); }
+    const bg = r.ok ? "#064E3B" : r.state === "NO_CREDIT" ? "#78350F" : "#7F1D1D";
+    const fg = r.ok ? "#4ADE80" : r.state === "NO_CREDIT" ? "#FDE047" : "#FCA5A5";
+    box.style.cssText = "margin-top:10px;padding:14px;border-radius:12px;background:" + bg + ";border:3px solid " + fg + ";color:#FFFFFF";
+    const win = !!(window.CV_WINDOWS);
+    const lines = oaiReportLines(r, r.headersReadable || win);
+    box.innerHTML = "<div style='font-size:28px;font-weight:800;color:" + fg + ";line-height:1.2'>" + V.esc2(r.headline) + "</div>" +
+      lines.map((l, i) => "<div style='font-size:" + (i === lines.length - 1 ? 17 : 20) + "px;font-weight:700;margin-top:8px;color:#FFFFFF'>" + V.esc2(l) + "</div>").join("");
+  }
+  window.CV_OAI_BILLING = { classify: oaiClassify, isNoCredit: oaiIsNoCredit, last4: oaiLast4, cleanHeader: oaiCleanHeader, reportLines: oaiReportLines, test: oaiBillingTest };
+
   function st(r) { return r.ok ? "WORKING" : (r.status === 401 || r.status === 403 ? "INVALID (HTTP " + r.status + ")" : "HTTP " + r.status); }
   async function probe(id) {
     const v = V.keyGet(id);
     const J = (url, opt) => fetch(url, opt);
     try {
       switch (id) {
-        case "openai": return st(await J("https://api.openai.com/v1/models", { headers: { Authorization: "Bearer " + v } }));
+        case "openai": { const br = await oaiBillingTest(v); return br.headline; }
         case "elevenlabs": {
           const r = await J("https://api.elevenlabs.io/v1/text-to-speech/pNInz6obpgDQGcFmaJgB?output_format=mp3_44100_32", { method: "POST", headers: { "xi-api-key": v, "Content-Type": "application/json" }, body: JSON.stringify({ text: "Ok.", model_id: "eleven_multilingual_v2" }) });
           return r.ok ? "WORKING" : "INVALID (HTTP " + r.status + ")";
@@ -1987,6 +2081,7 @@ window.V424 = V424;
       const saved = V.keyGet(id);
       const initMm = saved ? V.keyMismatch(id, saved) : null;
       card.innerHTML = f.html + "<div class='v4p'>" + V.esc2(what) + "</div><div class='v4badge' id='kb_" + id + "'>" + (initMm ? "KEY ERROR: " + initMm.message : saved ? "SAVED" : "NOT SET") + "</div>" +
+        (id === "openai" && saved ? "<div class='v4p' style='font-size:18px;font-weight:700'>Key ending \u2026" + V.esc2(oaiLast4(saved)) + "</div>" : "") +
         "<div class='v4acts'>" + btn("&#128190; Save", "", "ks_" + id) + btn("&#129658; Test", "blue", "kt_" + id) + link("Get key", url) + "</div>";
       body.appendChild(card);
       const inp = card.querySelector("#" + f.id);
@@ -2023,14 +2118,16 @@ window.V424 = V424;
           V.keySet(id, v);
           bd.textContent = "TESTING...";
           const res = await probe(id);
-          if (/^INVALID/i.test(res)) {
+          if (/^INVALID/i.test(res) || (id === "openai" && res === "KEY REJECTED")) {
             V.keySet(id, prev);
             bd.textContent = res + (prev ? " (previous key kept)" : " (not saved)");
+            if (id === "openai" && oaiLastResult) oaiShowResult(card, oaiLastResult);
             return;
           }
           inp.value = "";
           inp.placeholder = "saved (paste to replace)";
           bd.textContent = res;
+          if (id === "openai" && oaiLastResult) { oaiPaintBadge(bd, oaiLastResult); oaiShowResult(card, oaiLastResult); }
           return;
         }
         if (!V.keyGet(id)) { bd.textContent = "NOT SET"; return; }
@@ -2038,6 +2135,7 @@ window.V424 = V424;
         if (curMm) { bd.textContent = "KEY ERROR: " + curMm.message; return; }
         bd.textContent = "TESTING...";
         bd.textContent = await probe(id);
+        if (id === "openai" && oaiLastResult) { oaiPaintBadge(bd, oaiLastResult); oaiShowResult(card, oaiLastResult); }
       };
     });
     V.wirePaste(b);
@@ -2916,7 +3014,7 @@ window.V424 = V424;
   [["Chat", () => $("bChat").click()], ["Call", () => $("bCall").click()], ["Apps", () => $("bApps").click()], ["Settings", () => $("bSet").click()], ["More", () => $("bMore").click()]].forEach(([l, fn]) => { const x = document.createElement("button"); x.textContent = l; x.onclick = fn; callPanel.querySelector(".v4fb").appendChild(x); });
   callPanel.classList.add("min"); callPanel.querySelector(".v4fmin").innerHTML = "&#43;";
 
-  document.title = "CallVarsAI214 iPhone v4.9.34";
+  document.title = "CallVarsAI214 iPhone v4.9.37";
 })();
 
 
@@ -7274,13 +7372,13 @@ window.CV430 = CV430;
 </script>
 
 <script>
-// CallVarsAI214 Windows v4.9.36 - desktop bridge (runs after all app scripts).
+// CallVarsAI214 Windows v4.9.37 - desktop bridge (runs after all app scripts).
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || {};
   var TOKEN = W.token;
   var api = W.api || function (p, o) { o = o || {}; o.headers = Object.assign({}, o.headers || {}, { "X-CV-Token": TOKEN }); return fetch(p, o); };
-  var LABEL = "CallVarsAI214 Windows v4.9.36";
+  var LABEL = "CallVarsAI214 Windows v4.9.37";
   document.title = LABEL;
   W.label = LABEL;
 
@@ -7696,7 +7794,7 @@ window.CV430 = CV430;
 
 </script>
 <script>
-// CallVarsAI214 Windows v4.9.36 - dark desktop shell, docked sidebar, zero-hassle key loading.
+// CallVarsAI214 Windows v4.9.37 - dark desktop shell, docked sidebar, zero-hassle key loading.
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || (window.CV_WINDOWS = {});
@@ -7907,7 +8005,7 @@ window.CV430 = CV430;
     var side = document.createElement("nav");
     side.id = "cvDeskSide";
     side.setAttribute("aria-label", "CallVarsAI214 sections");
-    side.innerHTML = "<div class='cvBrand'><b>CallVarsAI214</b><span>Windows v4.9.36 \u00b7 Desktop</span></div><div id='cvDeskNav'></div><div class='cvFoot'>Keys stay on this PC in your Workspace folder.</div>";
+    side.innerHTML = "<div class='cvBrand'><b>CallVarsAI214</b><span>Windows v4.9.37 \u00b7 Desktop</span></div><div id='cvDeskNav'></div><div class='cvFoot'>Keys stay on this PC in your Workspace folder.</div>";
     var nav = side.querySelector("#cvDeskNav");
     NAV.forEach(function (n) {
       var b = document.createElement("button");
@@ -8309,7 +8407,7 @@ window.CV430 = CV430;
 
 </script>
 <script>
-// CallVarsAI214 Windows v4.9.36 - use any saved chat key, through the local proxy.
+// CallVarsAI214 Windows v4.9.37 - use any saved chat key, through the local proxy.
 (function () {
   "use strict";
   function store() {
@@ -8482,7 +8580,7 @@ window.CV430 = CV430;
 
 </script>
 <script>
-// CallVarsAI214 Windows v4.9.36 - Call-Vars Android home screen (face backdrop, top pills, Orchestrator card, 6 bottom buttons).
+// CallVarsAI214 Windows v4.9.37 - Call-Vars Android home screen (face backdrop, top pills, Orchestrator card, 6 bottom buttons).
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || (window.CV_WINDOWS = {});
@@ -8719,7 +8817,7 @@ window.CV430 = CV430;
     document.body.classList.add("cvAndroidHome");
     var top = document.createElement("div");
     top.id = "cvHomeTop";
-    top.innerHTML = "<div class='cvTitle'><b>Call-Vars</b><span id='cvSub'>Tap Call to start</span><em>Windows v4.9.36</em></div>" +
+    top.innerHTML = "<div class='cvTitle'><b>Call-Vars</b><span id='cvSub'>Tap Call to start</span><em>Windows v4.9.37</em></div>" +
       "<div class='cvTopPills'><button id='cvOrch' class='cvPill blue' type='button'>\uD83E\uDD16 Orch</button><button id='cvSpeed' class='cvPill glass' type='button'>&#9889; Balanced</button><button id='cvMoreDots' class='cvPill glass cvDots' type='button' aria-label='More'>\u22EF</button></div>";
     document.body.appendChild(top);
     $("cvOrch").onclick = openOrchestrator;

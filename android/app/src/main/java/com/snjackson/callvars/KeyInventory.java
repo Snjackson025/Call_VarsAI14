@@ -31,6 +31,8 @@ final class KeyInventory {
     static final String[] CATEGORIES = {C1, C2, C3, C4, C5, C6};
 
     static final String WORKING = "WORKING", BROKEN = "BROKEN", RENEW = "RENEW", UNTESTED = "UNTESTED", NOT_SET = "NOT_SET";
+    /** v4.9.37: OpenAI key is real but its account has $0 credit. */
+    static final String NO_CREDIT = "NO_CREDIT";
     static final long DAY = 86400000L;
 
     static final class Entry {
@@ -247,7 +249,7 @@ final class KeyInventory {
     static void recordCheck(Context c, Entry en, boolean ok, String msg) {
         meta(c).edit().putLong("keymeta_last_checked_" + en.id, System.currentTimeMillis())
                 .putBoolean("keymeta_last_ok_" + en.id, ok)
-                .putString("keymeta_last_msg_" + en.id, msg == null ? "" : clip(msg, 220)).apply();
+                .putString("keymeta_last_msg_" + en.id, msg == null ? "" : clip(msg, 600)).apply();
     }
 
     // ------------------------------------------------------------------ status
@@ -285,6 +287,8 @@ final class KeyInventory {
             r.lastMsg = mm.message;
         } else {
             r.status = statusOf(r.configured, r.lastChecked > 0, ok, en.perSession, r.savedAt, r.renewDays, System.currentTimeMillis());
+            // v4.9.37: never show WORKING for an OpenAI key whose paid request failed for no credit.
+            if (r.configured && r.lastChecked > 0 && !ok && isNoCreditMsg(r.lastMsg)) r.status = NO_CREDIT;
         }
         r.masked = r.configured ? mask(rawVal) : "";
         String cl = customLabel(c, en);
@@ -298,9 +302,14 @@ final class KeyInventory {
         return out;
     }
 
+    static boolean isNoCreditMsg(String msg) {
+        return msg != null && msg.startsWith(OpenAiBilling.NO_CREDIT_TEXT);
+    }
+
     static String pill(String status) {
         switch (status) {
             case WORKING: return "\u2705 WORKING";
+            case NO_CREDIT: return "\uD83D\uDCB8 NO CREDIT ON THIS ACCOUNT";
             case BROKEN: return "\u274C BROKEN / EXPIRED";
             case RENEW: return "\u26A0\uFE0F RENEW SOON";
             case UNTESTED: return "\uD83D\uDFE1 SAVED (NOT TESTED YET)";
@@ -309,18 +318,19 @@ final class KeyInventory {
     }
 
     static String summary(List<Row> rows) {
-        int saved = 0, working = 0, broken = 0, renew = 0, untested = 0, missing = 0;
+        int saved = 0, working = 0, broken = 0, renew = 0, untested = 0, missing = 0, nocredit = 0;
         for (Row r : rows) {
             if (r.configured) saved++;
             switch (r.status) {
                 case WORKING: working++; break;
                 case BROKEN: broken++; break;
+                case NO_CREDIT: nocredit++; break;
                 case RENEW: renew++; break;
                 case UNTESTED: untested++; break;
                 default: missing++;
             }
         }
-        return saved + " Saved \u00B7 " + working + " Working \u00B7 " + broken + " Broken \u00B7 " + renew + " Need Renewal \u00B7 "
+        return saved + " Saved \u00B7 " + working + " Working \u00B7 " + (nocredit > 0 ? nocredit + " No Credit \u00B7 " : "") + broken + " Broken \u00B7 " + renew + " Need Renewal \u00B7 "
                 + untested + " Not Tested \u00B7 " + missing + " Not Set";
     }
 
@@ -328,7 +338,7 @@ final class KeyInventory {
         String f = filter == null ? "all" : filter.trim().toLowerCase(Locale.ROOT);
         switch (f) {
             case "saved": return r.configured;
-            case "broken": case "attention": case "needs_attention": return r.status.equals(BROKEN) || r.status.equals(RENEW);
+            case "broken": case "attention": case "needs_attention": return r.status.equals(BROKEN) || r.status.equals(RENEW) || r.status.equals(NO_CREDIT);
             case "missing": return !r.configured;
             default: return true;
         }
@@ -483,6 +493,14 @@ final class KeyInventory {
         }
         key = key == null ? "" : key.trim();   // v4.9.20
         if (id.equals("elevenlabs")) return elevenLabsCheck(key);
+        if (id.equals("openai")) {
+            // v4.9.37: real billing test (tiny paid request) + organization / project headers.
+            OpenAiBilling.Result br = OpenAiBilling.live(key);
+            k.ran = true;
+            k.ok = br.ok();
+            k.msg = br.report();
+            return k;
+        }
         int[] r = http(url, header, header == null ? null : prefix + key, id.equals("anthropic") || id.equals("runway"));
         k.ran = true;
         int code = r[0];
@@ -583,7 +601,7 @@ final class KeyInventory {
                 if (v.length() >= 6 && out.contains(v)) out = out.replace(v, mask(v));
             }
         } catch (Throwable ignored) { }
-        return clip(out.replace('\n', ' '), 220);
+        return clip(out, 600);
     }
 
     static String clip(String s, int n) { return s == null ? "" : s.length() <= n ? s : s.substring(0, n) + "\u2026"; }

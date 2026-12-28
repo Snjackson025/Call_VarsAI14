@@ -1,10 +1,10 @@
-// CallVarsAI214 Windows v4.9.36 - runs in <head> BEFORE the app scripts.
+// CallVarsAI214 Windows v4.9.37 - runs in <head> BEFORE the app scripts.
 // Restores saved keys/settings/campaigns from the Workspace backup when this
 // origin's localStorage is empty (e.g. the app had to fall back to another port).
 (function () {
   "use strict";
   var TOKEN = window.__CV_WIN_TOKEN__;
-  window.CV_WINDOWS = { version: "4.9.36", token: TOKEN };
+  window.CV_WINDOWS = { version: "4.9.37", token: TOKEN };
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 

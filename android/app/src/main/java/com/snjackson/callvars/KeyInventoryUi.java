@@ -222,7 +222,12 @@ final class KeyInventoryUi {
         if (r.configured) {
             card.addView(text(a, "Key: " + r.masked + "  \u00B7  saved " + KeyInventory.day(r.savedAt), 16, 0xFF222222));
             card.addView(text(a, "Last checked: " + KeyInventory.when(r.lastChecked), 16, 0xFF222222));
-            if (!r.lastMsg.isEmpty()) card.addView(text(a, "Last result: " + r.lastMsg, 16, r.status.equals(KeyInventory.BROKEN) ? 0xFFB91C1C : 0xFF222222));
+            if (!r.lastMsg.isEmpty()) {
+                boolean bad = r.status.equals(KeyInventory.BROKEN) || r.status.equals(KeyInventory.NO_CREDIT);
+                TextView lr = text(a, "Last result: " + r.lastMsg, "openai".equals(r.e.id) ? 19 : 16, bad ? 0xFFB91C1C : 0xFF222222);
+                if ("openai".equals(r.e.id)) lr.setTypeface(Typeface.DEFAULT_BOLD);
+                card.addView(lr);
+            }
         } else {
             card.addView(text(a, "Not set yet. Adding it would unlock the feature below.", 16, 0xFF444444));
         }
@@ -235,7 +240,8 @@ final class KeyInventoryUi {
                 KeyInventory.Check k = KeyInventory.check(a, r.e);
                 a.runOnUiThread(() -> {
                     rerender.run();
-                    new AlertDialog.Builder(a).setTitle(r.e.label).setMessage(k.msg).setPositiveButton("OK", null).show();
+                    if ("openai".equals(r.e.id)) showBigResult(a, r.e.label, k.msg, k.ok);
+                    else new AlertDialog.Builder(a).setTitle(r.e.label).setMessage(k.msg).setPositiveButton("OK", null).show();
                 });
             }).start();
         }));
@@ -298,8 +304,36 @@ final class KeyInventoryUi {
         return text;
     }
 
+    /** v4.9.37: large, high-contrast OpenAI billing result (dark card, big status line). */
+    static void showBigResult(Activity a, String title, String msg, boolean ok) {
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(a, 18);
+        box.setPadding(p, p, p, p);
+        box.setBackgroundColor(0xFF0B1020);
+        String m = msg == null ? "" : msg;
+        int nl = m.indexOf('\n');
+        String head = nl < 0 ? m : m.substring(0, nl);
+        String rest = nl < 0 ? "" : m.substring(nl + 1).trim();
+        boolean noCredit = head.startsWith(OpenAiBilling.NO_CREDIT_TEXT);
+        TextView h = text(a, head, 28, ok ? 0xFF4ADE80 : noCredit ? 0xFFFDE047 : 0xFFFCA5A5);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        box.addView(h);
+        if (!rest.isEmpty()) {
+            TextView t = text(a, rest, 21, Color.WHITE);
+            t.setPadding(0, Ui.dp(a, 10), 0, 0);
+            t.setLineSpacing(0, 1.15f);
+            box.addView(t);
+        }
+        ScrollView sv = new ScrollView(a);
+        sv.setBackgroundColor(0xFF0B1020);
+        sv.addView(box);
+        new AlertDialog.Builder(a).setTitle(title).setView(sv).setPositiveButton("OK", null).show();
+    }
+
     private static int color(String s) {
         switch (s) {
+            case KeyInventory.NO_CREDIT: return 0xFFB45309;
             case KeyInventory.WORKING: return 0xFF15803D;
             case KeyInventory.BROKEN: return 0xFFB91C1C;
             case KeyInventory.RENEW: return 0xFFB45309;

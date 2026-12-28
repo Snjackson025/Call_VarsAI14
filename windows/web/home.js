@@ -1,4 +1,4 @@
-// CallVarsAI214 Windows v4.9.36 - Call-Vars Android home screen (face backdrop, top pills, Orchestrator card, 6 bottom buttons).
+// CallVarsAI214 Windows v4.9.37 - Call-Vars Android home screen (face backdrop, top pills, Orchestrator card, 6 bottom buttons).
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || (window.CV_WINDOWS = {});
@@ -235,7 +235,7 @@
     document.body.classList.add("cvAndroidHome");
     var top = document.createElement("div");
     top.id = "cvHomeTop";
-    top.innerHTML = "<div class='cvTitle'><b>Call-Vars</b><span id='cvSub'>Tap Call to start</span><em>Windows v4.9.36</em></div>" +
+    top.innerHTML = "<div class='cvTitle'><b>Call-Vars</b><span id='cvSub'>Tap Call to start</span><em>Windows v4.9.37</em></div>" +
       "<div class='cvTopPills'><button id='cvOrch' class='cvPill blue' type='button'>\uD83E\uDD16 Orch</button><button id='cvSpeed' class='cvPill glass' type='button'>&#9889; Balanced</button><button id='cvMoreDots' class='cvPill glass cvDots' type='button' aria-label='More'>\u22EF</button></div>";
     document.body.appendChild(top);
     $("cvOrch").onclick = openOrchestrator;

@@ -1,10 +1,10 @@
-// CallVarsAI214 Windows v4.9.36 - desktop bridge (runs after all app scripts).
+// CallVarsAI214 Windows v4.9.37 - desktop bridge (runs after all app scripts).
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || {};
   var TOKEN = W.token;
   var api = W.api || function (p, o) { o = o || {}; o.headers = Object.assign({}, o.headers || {}, { "X-CV-Token": TOKEN }); return fetch(p, o); };
-  var LABEL = "CallVarsAI214 Windows v4.9.36";
+  var LABEL = "CallVarsAI214 Windows v4.9.37";
   document.title = LABEL;
   W.label = LABEL;
 

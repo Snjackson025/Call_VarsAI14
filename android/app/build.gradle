@@ -39,8 +39,8 @@ android {
         buildConfigField 'String', 'DISPLAY_NAME', callvars214 ? '"CallVarsAI214"' : '"Call_Vars AI14"'
         minSdk 26
         targetSdk 36
-        versionCode 65
-        versionName '4.9.34'
+        versionCode 66
+        versionName '4.9.37'
         externalNativeBuild {
             cmake { cppFlags '-std=c++17' }
         }

@@ -1,8 +1,8 @@
-# CallVarsAI214 for iPhone (version 4.9.29)
+# CallVarsAI214 for iPhone (version 4.9.37)
 
 A web app version of the Android app that runs in Safari on iPhone.
 
-Open: https://snjackson025.github.io/Call_VarsAI14/iphone/ (iPhone v4.9.29, served as a web page)
+Open: https://snjackson025.github.io/Call_VarsAI14/iphone/ (iPhone v4.9.37, served as a web page)
 
 Older link: https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-3.9/iphone/index.html (version 3.9)
 (the earlier 3.5 build stays at https://raw.githack.com/Snjackson025/Call_VarsAI14/iphone-app/iphone/index.html).
@@ -13,6 +13,11 @@ camera vision, GPS, weather, ask ChatGPT or Gemini, drawing (sketches, drafts, b
 memory, and an app maker: she builds single-file apps you can open, publish as a link
 (to apps/ on the branch set in Settings) or share as a file. Package sends the whole app as one file.
 Keys stay on the phone (localStorage) and are never in backups.
+
+## New in iPhone v4.9.37 (OpenAI billing test)
+
+- **Test** on the OpenAI key in My Keys & Health now sends a tiny real paid request, not only the free model list. It shows, in large high-contrast text: **WORKING**, **NO CREDIT ON THIS ACCOUNT** (with "This key belongs to an OpenAI account with $0. Add credit to THAT account, or paste a key from the account you funded."), **RATE LIMITED, try again in a minute**, **KEY REJECTED**, or the specific error.
+- It always shows **Key ending …abcd** so you can match the key at https://platform.openai.com/api-keys in each account. **Bills to organization** and **Project** are shown only when the browser can read those OpenAI response headers; Safari may hide them, and then only the key ending and status are shown.
 
 ## New in iPhone v4.9.29 (Pack 3)
 

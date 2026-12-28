@@ -304,6 +304,8 @@ final class ApiHub {
             for (KeyInventory.Row r : KeyInventory.rows(a)) {
                 if (r.e.id.equals(p.id)) {
                     if (KeyInventory.BROKEN.equals(r.status)) return "ERROR";
+                    // v4.9.37: an OpenAI key whose account has $0 is never shown as CONNECTED.
+                    if (KeyInventory.NO_CREDIT.equals(r.status)) return "NO_CREDIT";
                     break;
                 }
             }
@@ -322,7 +324,7 @@ final class ApiHub {
         for (int i = 0; i < max; i++) {
             ApiProvider p = list.get(i);
             String st = healthState(p);
-            String tag = "CONNECTED".equals(st) ? "CONNECTED" : "ERROR".equals(st) ? "KEY_ERROR" : "NOT_CONNECTED";
+            String tag = "CONNECTED".equals(st) ? "CONNECTED" : "NO_CREDIT".equals(st) ? "NO_CREDIT" : "ERROR".equals(st) ? "KEY_ERROR" : "NOT_CONNECTED";
             sb.append("- ").append(p.name).append(" ('").append(p.id).append("') [")
                     .append(tag).append("] — ")
                     .append(p.description).append(" ")
@@ -343,7 +345,19 @@ final class ApiHub {
         }
     }
 
+    /** v4.9.37: last OpenAI billing result, so the API Hub badge can show NO CREDIT right away. */
+    private volatile OpenAiBilling.Result lastOpenAiBilling;
+
+    private ProbeResult probeOpenAiBilling(String rawKey) {
+        OpenAiBilling.Result br = OpenAiBilling.live(rawKey);
+        lastOpenAiBilling = br;
+        boolean rejected = OpenAiBilling.KEY_REJECTED.equals(br.state);
+        return new ProbeResult(br.ok(), rejected, br.code, 0, br.report());
+    }
+
     private ProbeResult probeCandidateKey(ApiProvider p, String rawKey) {
+        String k0 = rawKey == null ? "" : rawKey.trim();
+        if ("openai".equals(p.id) && !k0.isEmpty() && KeyGuard.mismatch(p.id, k0) == null) return probeOpenAiBilling(k0);
         String key = rawKey == null ? "" : rawKey.trim();
         if (key.isEmpty()) return new ProbeResult(false, false, 0, 0, "NOT_CONNECTED: Add a key for " + p.name + " first (" + p.keyUrl + ").");
         KeyGuard.Mismatch mm = KeyGuard.mismatch(p.id, key);
@@ -433,8 +447,11 @@ final class ApiHub {
                 return "❌ " + pr.message + (existing.isEmpty() ? "" : " Your previous " + p.name + " key was kept.");
             }
             writeKey(p, key);
-            if (pr.ok) recordInventoryHealth(p.id, true, pr.message);
+            if (pr.ok || "openai".equals(p.id)) recordInventoryHealth(p.id, pr.ok, pr.message);
             if (!setActiveLlm) {
+                if ("openai".equals(p.id)) {
+                    return (pr.ok ? "✅ Saved encrypted API key for " + p.name + ".\n" : "Saved encrypted API key for " + p.name + ".\n") + pr.message;
+                }
                 return pr.ok
                         ? "✅ Verified & saved encrypted API key for " + p.name + ". " + pr.message
                         : "⚠️ Saved encrypted API key for " + p.name + " (not yet verified live: " + pr.message + ")";
@@ -479,7 +496,7 @@ final class ApiHub {
             return "Opened " + p.name + " key generator at [Get API Key](" + p.keyUrl + "). Once you copy your key, tap the top 'Save API Key' bar!\n\n" + snap;
         }
         String st = healthState(p);
-        return p.name + " (" + ("CONNECTED".equals(st) ? "CONNECTED" : "ERROR".equals(st) ? "KEY ERROR" : "NOT_CONNECTED") + ") — [Get API Key](" + p.keyUrl + ").";
+        return p.name + " (" + ("CONNECTED".equals(st) ? "CONNECTED" : "NO_CREDIT".equals(st) ? "NO CREDIT ON THIS ACCOUNT" : "ERROR".equals(st) ? "KEY ERROR" : "NOT_CONNECTED") + ") — [Get API Key](" + p.keyUrl + ").";
     }
 
     String testLiveKey(ApiProvider p) {
@@ -487,7 +504,7 @@ final class ApiHub {
         String key = readKey(p);
         if (key.isEmpty()) return "NOT_CONNECTED: Add a key for " + p.name + " first (" + p.keyUrl + ").";
         ProbeResult pr = probeCandidateKey(p, key);
-        if (pr.ok || pr.rejectedAuth) recordInventoryHealth(p.id, pr.ok, pr.message);
+        if (pr.ok || pr.rejectedAuth || "openai".equals(p.id)) recordInventoryHealth(p.id, pr.ok, pr.message);
         return pr.message;
     }
 
@@ -508,7 +525,7 @@ final class ApiHub {
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(Color.WHITE);
             bg.setCornerRadius(Ui.dp(a, 10));
-            bg.setStroke(Ui.dp(a, 1), "ERROR".equals(st) ? 0xFFDC2626 : 0xFFE5E7EB);
+            bg.setStroke(Ui.dp(a, 1), "NO_CREDIT".equals(st) ? 0xFFB45309 : "ERROR".equals(st) ? 0xFFDC2626 : 0xFFE5E7EB);
             card.setBackground(bg);
 
             LinearLayout top = new LinearLayout(a);
@@ -518,13 +535,13 @@ final class ApiHub {
             tv.setTypeface(Typeface.DEFAULT_BOLD);
             top.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
             TextView badge = new TextView(a);
-            badge.setText("CONNECTED".equals(st) ? "CONNECTED" : "ERROR".equals(st) ? "KEY ERROR" : "ADD KEY");
-            badge.setTextSize(10);
+            badge.setText("CONNECTED".equals(st) ? "CONNECTED" : "NO_CREDIT".equals(st) ? "NO CREDIT" : "ERROR".equals(st) ? "KEY ERROR" : "ADD KEY");
+            badge.setTextSize("NO_CREDIT".equals(st) ? 14 : 10);
             badge.setTypeface(Typeface.DEFAULT_BOLD);
             badge.setTextColor(Color.WHITE);
             badge.setPadding(Ui.dp(a, 8), Ui.dp(a, 3), Ui.dp(a, 8), Ui.dp(a, 3));
             GradientDrawable bbg = new GradientDrawable();
-            bbg.setColor("CONNECTED".equals(st) ? 0xFF34C759 : "ERROR".equals(st) ? 0xFFDC2626 : 0xFF6B7280);
+            bbg.setColor("CONNECTED".equals(st) ? 0xFF34C759 : "NO_CREDIT".equals(st) ? 0xFFB45309 : "ERROR".equals(st) ? 0xFFDC2626 : 0xFF6B7280);
             bbg.setCornerRadius(Ui.dp(a, 8));
             badge.setBackground(bbg);
             top.addView(badge);
@@ -535,6 +552,23 @@ final class ApiHub {
             ChatLinks.applyClickableLinks(desc, p.description + "  [Get API Key](" + p.keyUrl + ")",
                     url -> new Thread(() -> setupProvider(p.id, null, null, false, true, browser)).start());
             card.addView(desc);
+            if ("openai".equals(p.id) && !"NOT_SET".equals(st)) {
+                // v4.9.37: show which OpenAI account this device's key bills to, in big text.
+                OpenAiBilling.Result lb = lastOpenAiBilling;
+                String saved = readKey(p);
+                String line = "Key ending \u2026" + OpenAiBilling.last4(saved);
+                if (lb != null && lb.last4.equals(OpenAiBilling.last4(saved))) {
+                    line = lb.headline + "\n" + line;
+                    if (!lb.org.isEmpty()) line += "\nBills to organization: " + lb.org;
+                    if (!lb.project.isEmpty()) line += "\nProject: " + lb.project;
+                } else if ("NO_CREDIT".equals(st)) {
+                    line = OpenAiBilling.NO_CREDIT_TEXT + "\n" + line;
+                }
+                TextView bill = Ui.label(a, line + "\n" + OpenAiBilling.HINT, 17, "NO_CREDIT".equals(st) ? 0xFFB45309 : 0xFF111111);
+                bill.setTypeface(Typeface.DEFAULT_BOLD);
+                bill.setPadding(0, 0, 0, Ui.dp(a, 6));
+                card.addView(bill);
+            }
 
             List<Button> btns = new ArrayList<>();
             btns.add(Ui.pill(a, "🔑 Get Key", 0xFF2D7FF9,
@@ -545,6 +579,19 @@ final class ApiHub {
                     String res = setupProvider(p.id, null, null, true, false, browser);
                     Toast.makeText(a, res, Toast.LENGTH_LONG).show();
                     if (onRefresh != null) onRefresh.run();
+                }));
+            }
+            if ("openai".equals(p.id) && !readKey(p).isEmpty()) {
+                btns.add(Ui.pill(a, "🧪 Test Billing", 0xFF0F766E, v -> {
+                    Toast.makeText(a, "Testing the OpenAI key with a tiny paid request...", Toast.LENGTH_SHORT).show();
+                    new Thread(() -> {
+                        String res = testLiveKey(p);
+                        OpenAiBilling.Result lb = lastOpenAiBilling;
+                        a.runOnUiThread(() -> {
+                            if (onRefresh != null) onRefresh.run();
+                            KeyInventoryUi.showBigResult(a, "OpenAI key test", res, lb != null && lb.ok());
+                        });
+                    }, "openai-billing-test").start();
                 }));
             }
             card.addView(Ui.buttonRow(a, btns.toArray(new Button[0])));
@@ -600,7 +647,9 @@ final class ApiHub {
                         String res = setupProvider(p.id, entered, baseUrl, false, false, null);
                         a.runOnUiThread(() -> {
                             if (onRefresh != null) onRefresh.run();
-                            new AlertDialog.Builder(a).setTitle(p.name).setMessage(res).setPositiveButton("OK", null).show();
+                            OpenAiBilling.Result lb = lastOpenAiBilling;
+                            if ("openai".equals(p.id) && !entered.isEmpty() && lb != null) KeyInventoryUi.showBigResult(a, p.name, res, lb.ok());
+                            else new AlertDialog.Builder(a).setTitle(p.name).setMessage(res).setPositiveButton("OK", null).show();
                         });
                     }).start();
                 })

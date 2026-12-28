@@ -1,7 +1,7 @@
 package main
 
-// CallVarsAI214 Windows v4.9.36 desktop launcher.
-// Serves the full v4.9.36 UI (built from iphone/index.html + the Windows bridge)
+// CallVarsAI214 Windows v4.9.37 desktop launcher.
+// Serves the full v4.9.37 UI (built from iphone/index.html + the Windows bridge)
 // on 127.0.0.1 only, protected by a per-launch random token, and opens it in a
 // standalone Edge/Chrome app window.
 
@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	appVersion  = "4.9.36"
+	appVersion  = "4.9.37"
 	defaultPort = 21400
 )
 
