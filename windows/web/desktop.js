@@ -1,4 +1,4 @@
-// CallVarsAI214 Windows v4.9.35 - dark desktop shell, docked sidebar, zero-hassle key loading.
+// CallVarsAI214 Windows v4.9.36 - dark desktop shell, docked sidebar, zero-hassle key loading.
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || (window.CV_WINDOWS = {});
@@ -209,7 +209,7 @@
     var side = document.createElement("nav");
     side.id = "cvDeskSide";
     side.setAttribute("aria-label", "CallVarsAI214 sections");
-    side.innerHTML = "<div class='cvBrand'><b>CallVarsAI214</b><span>Windows v4.9.35 \u00b7 Desktop</span></div><div id='cvDeskNav'></div><div class='cvFoot'>Keys stay on this PC in your Workspace folder.</div>";
+    side.innerHTML = "<div class='cvBrand'><b>CallVarsAI214</b><span>Windows v4.9.36 \u00b7 Desktop</span></div><div id='cvDeskNav'></div><div class='cvFoot'>Keys stay on this PC in your Workspace folder.</div>";
     var nav = side.querySelector("#cvDeskNav");
     NAV.forEach(function (n) {
       var b = document.createElement("button");

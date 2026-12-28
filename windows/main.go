@@ -1,7 +1,7 @@
 package main
 
-// CallVarsAI214 Windows v4.9.35 desktop launcher.
-// Serves the full v4.9.35 UI (built from iphone/index.html + the Windows bridge)
+// CallVarsAI214 Windows v4.9.36 desktop launcher.
+// Serves the full v4.9.36 UI (built from iphone/index.html + the Windows bridge)
 // on 127.0.0.1 only, protected by a per-launch random token, and opens it in a
 // standalone Edge/Chrome app window.
 
@@ -19,12 +19,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 )
 
 const (
-	appVersion  = "4.9.35"
+	appVersion  = "4.9.36"
 	defaultPort = 21400
 )
 
@@ -204,6 +205,7 @@ func newServer(token, ws string, port int) *server {
 	s.mux.HandleFunc("/api/win/heartbeat", s.authCookieOrHeader(s.handleHeartbeat))
 	s.mux.HandleFunc("/api/win/closing", s.authCookieOrHeader(s.handleClosing))
 	s.mux.HandleFunc("/api/win/ping", s.handlePing)
+	s.mux.HandleFunc("/api/win/session", s.authCookieOrHeader(s.handleSession))
 	s.mux.HandleFunc("/api/win/quit", s.authCookieOrHeader(s.handleQuit))
 	return s
 }
@@ -222,6 +224,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
+	defer func() {
+		if rec := recover(); rec != nil {
+			msg := fmt.Sprintf("handler panic on %s %s: %v", r.Method, r.URL.Path, rec)
+			startupLog(msg + "\n" + string(debug.Stack()))
+			logLine(s.ws, msg)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "internal engine error"})
+		}
+	}()
 	s.mux.ServeHTTP(w, r)
 }
 
@@ -312,6 +322,11 @@ func (s *server) serveAppIcon(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write([]byte(`{"name":"CallVarsAI214","short_name":"CallVarsAI214","start_url":"/","display":"standalone","theme_color":"#0B1020","background_color":"#0B1020","icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png"},{"src":"/favicon.ico","sizes":"256x256","type":"image/x-icon"}]}`))
 	}
+}
+
+func (s *server) handleSession(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"ok": true, "token": s.token, "version": appVersion})
 }
 
 func (s *server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {

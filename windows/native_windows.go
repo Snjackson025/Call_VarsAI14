@@ -67,7 +67,7 @@ func claimSingleInstance() bool {
 }
 
 func focusExistingWindow() {
-	title, _ := windows.UTF16PtrFromString("CallVarsAI214 Windows v4.9.35")
+	title, _ := windows.UTF16PtrFromString("CallVarsAI214 Windows v4.9.36")
 	hwnd, _, _ := procFindWindowW.Call(0, uintptr(unsafe.Pointer(title)))
 	if hwnd == 0 {
 		title2, _ := windows.UTF16PtrFromString(windowTitle)

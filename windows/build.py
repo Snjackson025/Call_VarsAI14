@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the CallVarsAI214 Windows v4.9.35 desktop UI from ../iphone/index.html
+"""Builds the CallVarsAI214 Windows v4.9.36 desktop UI from ../iphone/index.html
 plus the Windows bridge, then compiles the Go launcher."""
 import os, re, shutil, subprocess, sys, zipfile
 
@@ -8,7 +8,7 @@ ROOT = os.path.dirname(HERE)
 SRC = os.path.join(ROOT, "iphone", "index.html")
 WEB = os.path.join(HERE, "web")
 DIST = os.path.join(HERE, "dist")
-VERSION = "4.9.35"
+VERSION = "4.9.36"
 
 def must_replace(s, old, new, count=1):
     n = s.count(old)
@@ -18,8 +18,8 @@ def must_replace(s, old, new, count=1):
 
 def build_ui():
     s = open(SRC, encoding="utf-8").read()
-    s = must_replace(s, "<title>CallVarsAI214 iPhone v4.9.34</title>", "<title>CallVarsAI214 Windows v4.9.35</title>")
-    s = must_replace(s, "<title>CallVarsAI214 Windows v4.9.35</title>", "<title>CallVarsAI214 Windows v4.9.35</title>\n<link rel=\"icon\" type=\"image/x-icon\" href=\"/favicon.ico\">\n<link rel=\"icon\" type=\"image/png\" href=\"/avatar3d.jpg\">\n<link rel=\"manifest\" href=\"/manifest.json\">\n<meta name=\"theme-color\" content=\"#0B1020\">")
+    s = must_replace(s, "<title>CallVarsAI214 iPhone v4.9.34</title>", "<title>CallVarsAI214 Windows v4.9.36</title>")
+    s = must_replace(s, "<title>CallVarsAI214 Windows v4.9.36</title>", "<title>CallVarsAI214 Windows v4.9.36</title>\n<link rel=\"icon\" type=\"image/x-icon\" href=\"/favicon.ico\">\n<link rel=\"icon\" type=\"image/png\" href=\"/avatar3d.jpg\">\n<link rel=\"manifest\" href=\"/manifest.json\">\n<meta name=\"theme-color\" content=\"#0B1020\">")
     css = open(os.path.join(WEB, "desktop.css"), encoding="utf-8").read()
     head = open(os.path.join(WEB, "head.js"), encoding="utf-8").read()
     bridge = open(os.path.join(WEB, "bridge.js"), encoding="utf-8").read()

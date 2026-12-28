@@ -1,6 +1,6 @@
 package main
 
-// CallVarsAI214 Windows v4.9.35 - zero-hassle key loading.
+// CallVarsAI214 Windows v4.9.36 - zero-hassle key loading.
 // Discovers keys already on this PC (Workspace keys-backup.json, Workspace .env,
 // Windows environment variables) and parses bulk key files (Android/iPhone
 // CallVars backups, .env files, KEY=VALUE or "Service: key" text).

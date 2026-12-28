@@ -3,10 +3,13 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"runtime"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 type memoryStatusEx struct {
@@ -47,8 +50,18 @@ func diskInfo(path string) (total, free uint64) {
 }
 
 func osName() string {
-	v, _, _ := syscall.NewLazyDLL("ntdll.dll").NewProc("RtlGetVersion").Call(0)
-	_ = v
+	// Never call ntdll!RtlGetVersion(0): passing NULL causes an unhandled
+	// STATUS_ACCESS_VIOLATION (0xC0000005) inside ntdll.dll and terminates the
+	// entire Windows process on the very first /api/win/sysinfo call.
+	if v := windows.RtlGetVersion(); v != nil && v.MajorVersion > 0 {
+		label := "Windows"
+		if v.MajorVersion == 10 && v.BuildNumber >= 22000 {
+			label = "Windows 11"
+		} else if v.MajorVersion == 10 {
+			label = "Windows 10"
+		}
+		return fmt.Sprintf("%s (%d.%d build %d, %s)", label, v.MajorVersion, v.MinorVersion, v.BuildNumber, runtime.GOARCH)
+	}
 	if s := os.Getenv("OS"); s != "" {
 		return "Windows (" + s + ", " + runtime.GOARCH + ")"
 	}

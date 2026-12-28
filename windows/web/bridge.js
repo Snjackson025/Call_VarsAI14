@@ -1,10 +1,10 @@
-// CallVarsAI214 Windows v4.9.35 - desktop bridge (runs after all app scripts).
+// CallVarsAI214 Windows v4.9.36 - desktop bridge (runs after all app scripts).
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || {};
   var TOKEN = W.token;
   var api = W.api || function (p, o) { o = o || {}; o.headers = Object.assign({}, o.headers || {}, { "X-CV-Token": TOKEN }); return fetch(p, o); };
-  var LABEL = "CallVarsAI214 Windows v4.9.35";
+  var LABEL = "CallVarsAI214 Windows v4.9.36";
   document.title = LABEL;
   W.label = LABEL;
 
@@ -21,6 +21,7 @@
 
   // ---------- CORS-free proxy for cross-site requests ----------
   var nativeFetch = window.fetch.bind(window);
+  W._nativeFetch = nativeFetch;
   function isLocal(u) {
     try { var x = new URL(u, location.href); return x.origin === location.origin || x.protocol === "blob:" || x.protocol === "data:" || x.protocol === "file:"; } catch (e) { return true; }
   }
@@ -70,7 +71,7 @@
   }
   W.proxyFetch = proxyFetch;
 
-  // v4.9.35: copied keys often carry invisible characters (zero-width spaces, BOM),
+  // v4.9.36: copied keys often carry invisible characters (zero-width spaces, BOM),
   // line breaks, wrapping quotes or a pasted "Bearer " prefix. Browsers refuse to put
   // those in a request header ("Invalid value" / "non ISO-8859-1"), which showed up as
   // "COULD NOT REACH". Clean credential headers before they are sent.

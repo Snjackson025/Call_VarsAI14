@@ -1,4 +1,4 @@
-// CallVarsAI214 Windows v4.9.35 - use any saved chat key, through the local proxy.
+// CallVarsAI214 Windows v4.9.36 - use any saved chat key, through the local proxy.
 (function () {
   "use strict";
   function store() {
