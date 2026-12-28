@@ -68,7 +68,7 @@ func TestTokenRequired(t *testing.T) {
 		t.Errorf("index without token: %d", resp.StatusCode)
 	}
 	resp, b := do(t, ts, "GET", "/?t=test-token-123", "", nil, nil)
-	if resp.StatusCode != 200 || !strings.Contains(string(b), "<title>CallVarsAI214 Windows v4.9.34</title>") {
+	if resp.StatusCode != 200 || !strings.Contains(string(b), "<title>CallVarsAI214 Windows v4.9.35</title>") {
 		t.Errorf("index with token failed: %d", resp.StatusCode)
 	}
 	if !strings.Contains(string(b), `window.__CV_WIN_TOKEN__="test-token-123"`) {
@@ -141,7 +141,7 @@ func TestSysinfo(t *testing.T) {
 			t.Errorf("sysinfo missing %s", k)
 		}
 	}
-	if m["workspace"] != ws || m["version"] != "4.9.34" {
+	if m["workspace"] != ws || m["version"] != "4.9.35" {
 		t.Errorf("sysinfo %v", m)
 	}
 	if m["cpuCores"].(float64) < 1 || m["memTotalBytes"].(float64) <= 0 {

@@ -1,10 +1,10 @@
-// CallVarsAI214 Windows v4.9.34 - desktop bridge (runs after all app scripts).
+// CallVarsAI214 Windows v4.9.35 - desktop bridge (runs after all app scripts).
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || {};
   var TOKEN = W.token;
   var api = W.api || function (p, o) { o = o || {}; o.headers = Object.assign({}, o.headers || {}, { "X-CV-Token": TOKEN }); return fetch(p, o); };
-  var LABEL = "CallVarsAI214 Windows v4.9.34";
+  var LABEL = "CallVarsAI214 Windows v4.9.35";
   document.title = LABEL;
   W.label = LABEL;
 
@@ -44,7 +44,7 @@
     var method = (init.method || (reqObj && reqObj.method) || "GET").toUpperCase();
     var headers = {};
     var hsrc = init.headers || (reqObj && reqObj.headers);
-    if (hsrc) { new Headers(hsrc).forEach(function (v, k) { headers[k] = v; }); }
+    if (hsrc) { new Headers(cleanRequestHeaders(hsrc)).forEach(function (v, k) { headers[k] = v; }); }
     var body = init.body;
     if (body == null && reqObj && method !== "GET" && method !== "HEAD") { try { body = await reqObj.clone().arrayBuffer(); } catch (e) {} }
     var payload = { url: url, method: method, headers: headers };
@@ -69,11 +69,79 @@
     return resp;
   }
   W.proxyFetch = proxyFetch;
+
+  // v4.9.35: copied keys often carry invisible characters (zero-width spaces, BOM),
+  // line breaks, wrapping quotes or a pasted "Bearer " prefix. Browsers refuse to put
+  // those in a request header ("Invalid value" / "non ISO-8859-1"), which showed up as
+  // "COULD NOT REACH". Clean credential headers before they are sent.
+  var CREDENTIAL_HEADERS = { "authorization": 1, "x-api-key": 1, "xi-api-key": 1, "x-goog-api-key": 1, "api-key": 1, "apikey": 1, "x-auth-token": 1 };
+  function cleanCredential(v) {
+    v = String(v == null ? "" : v);
+    v = v.replace(/[\u200B-\u200F\u2028-\u202F\u2060-\u2064\uFEFF\u00AD]/g, "");
+    v = v.replace(/[\r\n\t\v\f]/g, "");
+    v = v.replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, " ");
+    v = v.trim();
+    var m = v.match(/^(bearer\s+)?["'\u201C\u201D\u2018\u2019\`](.+)["'\u201C\u201D\u2018\u2019\`]$/i);
+    if (m) v = (m[1] || "") + m[2].trim();
+    v = v.replace(/^(bearer\s+)+/i, function (x) { return "Bearer "; });
+    return v;
+  }
+  function cleanRequestHeaders(hsrc) {
+    var out = {};
+    new Headers(typeof hsrc === "object" && !(hsrc instanceof Headers) && !Array.isArray(hsrc) ? sanitizeObject(hsrc) : hsrc).forEach(function (v, k) { out[k] = v; });
+    Object.keys(out).forEach(function (k) {
+      if (CREDENTIAL_HEADERS[k.toLowerCase()]) {
+        out[k] = cleanCredential(out[k]);
+        if (k.toLowerCase() !== "authorization") out[k] = out[k].replace(/^bearer\s+/i, "");
+      }
+      else out[k] = String(out[k]).replace(/[\r\n]+/g, " ").replace(/[\u200B-\u200F\uFEFF]/g, "");
+    });
+    return out;
+  }
+  function sanitizeObject(o) {
+    // Header values that cannot even be put into a Headers object are cleaned first.
+    var out = {};
+    Object.keys(o).forEach(function (k) {
+      var v = o[k];
+      if (Array.isArray(v)) v = v.join(", ");
+      out[k] = String(v == null ? "" : v).replace(/[\r\n]+/g, " ").replace(/[^\x09\x20-\x7E\x80-\xFF]/g, "");
+    });
+    return out;
+  }
+  W.cleanCredential = cleanCredential;
+
+  // Specific reason for a failed provider request (never the generic "browser blocked" text).
+  function describeNetError(e, url) {
+    var m = String((e && e.message) || e || "");
+    var host = "";
+    try { host = new URL(url).host; } catch (x) {}
+    if (/^CallVars Windows proxy:/i.test(m)) {
+      var detail = m.replace(/^CallVars Windows proxy:\s*/i, "");
+      try { var j = JSON.parse(detail); if (j && j.error) detail = j.error; } catch (x) {}
+      if (/unauthorized/i.test(detail)) return "CallVars' own engine refused the request (session expired). Close CallVarsAI214 and open it again.";
+      return "CallVars' own engine could not reach " + (host || "the provider") + ": " + detail.slice(0, 200);
+    }
+    if (/failed to fetch|networkerror|load failed/i.test(m)) return "CallVars could not reach its own engine on this PC. Close CallVarsAI214 and open it again.";
+    if (/ISO-8859-1|Invalid value|invalid header/i.test(m)) return "The saved key contains characters that cannot be sent (hidden symbols or line breaks). Copy the key again and use Paste & Save.";
+    if (e && e.name === "AbortError") return "The request to " + (host || "the provider") + " was stopped before it finished.";
+    return "Request to " + (host || "the provider") + " failed: " + m.slice(0, 200);
+  }
+  W.describeNetError = describeNetError;
+  W.lastProviderError = "";
+
   window.fetch = function (input, init) {
     var reqObj = (typeof Request !== "undefined" && input instanceof Request) ? input : null;
     var url = reqObj ? reqObj.url : String(input);
-    if (/^https?:/i.test(new URL(url, location.href).protocol) && !isLocal(url)) {
-      return proxyFetch(new URL(url, location.href).href, init, reqObj);
+    var abs;
+    try { abs = new URL(url, location.href); } catch (e) { return nativeFetch(input, init); }
+    if (/^https?:/i.test(abs.protocol) && !isLocal(url)) {
+      return proxyFetch(abs.href, init, reqObj).catch(function (e) {
+        var why = describeNetError(e, abs.href);
+        W.lastProviderError = why;
+        var err = new TypeError(why);
+        err.cvReason = why;
+        throw err;
+      });
     }
     return nativeFetch(input, init);
   };

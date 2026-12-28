@@ -1,4 +1,4 @@
-// CallVarsAI214 Windows v4.9.34 - dark desktop shell, docked sidebar, zero-hassle key loading.
+// CallVarsAI214 Windows v4.9.35 - dark desktop shell, docked sidebar, zero-hassle key loading.
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || (window.CV_WINDOWS = {});
@@ -209,7 +209,7 @@
     var side = document.createElement("nav");
     side.id = "cvDeskSide";
     side.setAttribute("aria-label", "CallVarsAI214 sections");
-    side.innerHTML = "<div class='cvBrand'><b>CallVarsAI214</b><span>Windows v4.9.34 \u00b7 Desktop</span></div><div id='cvDeskNav'></div><div class='cvFoot'>Keys stay on this PC in your Workspace folder.</div>";
+    side.innerHTML = "<div class='cvBrand'><b>CallVarsAI214</b><span>Windows v4.9.35 \u00b7 Desktop</span></div><div id='cvDeskNav'></div><div class='cvFoot'>Keys stay on this PC in your Workspace folder.</div>";
     var nav = side.querySelector("#cvDeskNav");
     NAV.forEach(function (n) {
       var b = document.createElement("button");
@@ -452,13 +452,66 @@
     card.appendChild(acts);
     card.appendChild(msg);
   }
+  // v4.9.35: key tests report the provider's real answer; if the request itself fails,
+  // show the specific reason recorded by the Windows bridge instead of "browser blocked".
+  function wrapProbe() {
+    try {
+      if (typeof V424 === "undefined" || !V424.ui || typeof V424.ui.probe !== "function" || V424.ui.probe.cvWin) return;
+      var orig = V424.ui.probe;
+      var wrapped = async function (id) {
+        W.lastProviderError = "";
+        var res = await orig.apply(this, arguments);
+        if (typeof res === "string" && /^COULD NOT REACH/.test(res)) {
+          var why = W.lastProviderError || "";
+          if (!why) {
+            var up = false;
+            try { var pr = await api("/api/win/ping"); up = pr.ok; } catch (e) { up = false; }
+            why = up ? "The test request failed before the provider answered. Try Test again." : "CallVars could not reach its own engine on this PC. Close CallVarsAI214 and open it again.";
+          }
+          return "TEST FAILED: " + why;
+        }
+        return res;
+      };
+      wrapped.cvWin = true;
+      V424.ui.probe = wrapped;
+    } catch (e) {}
+  }
+  wrapProbe();
+  setTimeout(wrapProbe, 1500);
+
+  // The Test buttons call the page's own probe(), so also rewrite the generic badge text
+  // wherever it appears on the keys screen.
+  var GENERIC = "COULD NOT REACH (browser blocked or offline)";
+  function rewriteGenericBadge(el) {
+    if (!el) return;
+    var t = (el.textContent || "").trim();
+    if (t.indexOf(GENERIC) !== 0) return;
+    var why = W.lastProviderError || "The test request failed before the provider answered. Try Test again.";
+    el.textContent = "TEST FAILED: " + why + t.slice(GENERIC.length);
+  }
+  function scanBadges(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.id && /^kb_/.test(root.id)) rewriteGenericBadge(root);
+    root.querySelectorAll("[id^='kb_'], .v4badge").forEach(rewriteGenericBadge);
+  }
+  var badgeMo = new MutationObserver(function (list) {
+    list.forEach(function (m) {
+      var el = m.target.nodeType === 1 ? m.target : m.target.parentNode;
+      if (!el) return;
+      rewriteGenericBadge(el);
+      if (el.parentNode && el.parentNode.nodeType === 1) rewriteGenericBadge(el.parentNode);
+      scanBadges(el);
+    });
+  });
+  badgeMo.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+
   function fixWording() {
     var root = document.getElementById("pgBody");
     if (!root) return;
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     var n;
     while ((n = walker.nextNode())) {
-      if (/iPhone|Safari/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/this iPhone only/g, "this PC only").replace(/iPhone/g, "Windows PC").replace(/Safari/g, "Windows");
+      if (/iPhone|Safari/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/Keys stay on this iPhone only and are never put in backups\./g, "Keys stay on this PC, in your Workspace folder.").replace(/this iPhone only/g, "this PC only").replace(/iPhone/g, "Windows PC").replace(/Safari/g, "Windows");
     }
   }
   function keysPageVisible() {
@@ -486,9 +539,16 @@
         setTimeout(refreshKeysPage, 50);
       };
     }
-    hub.querySelectorAll(".v4card, .cv431card").forEach(enhanceCard);
-    // trading key lines are inside one card with data-k children
-    hub.querySelectorAll("[data-k]").forEach(function (d) { if (!d.closest(".cv431card") || true) enhanceCard(d); });
+    // v4.9.35: the Trading & Odds card holds three key lines; give each line its own
+    // Get Key / Paste & Save, and do not add a second pair to the card itself.
+    hub.querySelectorAll(".v4card").forEach(enhanceCard);
+    hub.querySelectorAll(".cv431card").forEach(function (card) {
+      if (card.querySelector("[data-k]")) {
+        card.querySelectorAll(".cvKeyActs, .cvKeyMsg").forEach(function (x) { if (x.parentNode === card) x.remove(); });
+        delete card.dataset.cvKeys;
+      } else enhanceCard(card);
+    });
+    hub.querySelectorAll("[data-k]").forEach(enhanceCard);
   }
   function refreshKeysPage() {
     if (!keysPageVisible()) return;

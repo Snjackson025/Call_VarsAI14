@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Call_Vars AI">
 <meta name="theme-color" content="#000000">
-<title>CallVarsAI214 Windows v4.9.34</title>
+<title>CallVarsAI214 Windows v4.9.35</title>
 <link rel="icon" type="image/x-icon" href="/favicon.ico">
 <link rel="icon" type="image/png" href="/avatar3d.jpg">
 <link rel="manifest" href="/manifest.json">
@@ -296,13 +296,13 @@ body.cvAndroidHome:not(.cvOnHome) #cvKeyBanner{display:none}
 </style>
 <script>window.__CV_WIN_TOKEN__="CVWIN_TOKEN_PLACEHOLDER";</script>
 <script>
-// CallVarsAI214 Windows v4.9.34 - runs in <head> BEFORE the app scripts.
+// CallVarsAI214 Windows v4.9.35 - runs in <head> BEFORE the app scripts.
 // Restores saved keys/settings/campaigns from the Workspace backup when this
 // origin's localStorage is empty (e.g. the app had to fall back to another port).
 (function () {
   "use strict";
   var TOKEN = window.__CV_WIN_TOKEN__;
-  window.CV_WINDOWS = { version: "4.9.34", token: TOKEN };
+  window.CV_WINDOWS = { version: "4.9.35", token: TOKEN };
   function api(path, opts) {
     opts = opts || {};
     opts.headers = Object.assign({}, opts.headers || {}, { "X-CV-Token": TOKEN });
@@ -7225,13 +7225,13 @@ window.CV430 = CV430;
 </script>
 
 <script>
-// CallVarsAI214 Windows v4.9.34 - desktop bridge (runs after all app scripts).
+// CallVarsAI214 Windows v4.9.35 - desktop bridge (runs after all app scripts).
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || {};
   var TOKEN = W.token;
   var api = W.api || function (p, o) { o = o || {}; o.headers = Object.assign({}, o.headers || {}, { "X-CV-Token": TOKEN }); return fetch(p, o); };
-  var LABEL = "CallVarsAI214 Windows v4.9.34";
+  var LABEL = "CallVarsAI214 Windows v4.9.35";
   document.title = LABEL;
   W.label = LABEL;
 
@@ -7271,7 +7271,7 @@ window.CV430 = CV430;
     var method = (init.method || (reqObj && reqObj.method) || "GET").toUpperCase();
     var headers = {};
     var hsrc = init.headers || (reqObj && reqObj.headers);
-    if (hsrc) { new Headers(hsrc).forEach(function (v, k) { headers[k] = v; }); }
+    if (hsrc) { new Headers(cleanRequestHeaders(hsrc)).forEach(function (v, k) { headers[k] = v; }); }
     var body = init.body;
     if (body == null && reqObj && method !== "GET" && method !== "HEAD") { try { body = await reqObj.clone().arrayBuffer(); } catch (e) {} }
     var payload = { url: url, method: method, headers: headers };
@@ -7296,11 +7296,79 @@ window.CV430 = CV430;
     return resp;
   }
   W.proxyFetch = proxyFetch;
+
+  // v4.9.35: copied keys often carry invisible characters (zero-width spaces, BOM),
+  // line breaks, wrapping quotes or a pasted "Bearer " prefix. Browsers refuse to put
+  // those in a request header ("Invalid value" / "non ISO-8859-1"), which showed up as
+  // "COULD NOT REACH". Clean credential headers before they are sent.
+  var CREDENTIAL_HEADERS = { "authorization": 1, "x-api-key": 1, "xi-api-key": 1, "x-goog-api-key": 1, "api-key": 1, "apikey": 1, "x-auth-token": 1 };
+  function cleanCredential(v) {
+    v = String(v == null ? "" : v);
+    v = v.replace(/[\u200B-\u200F\u2028-\u202F\u2060-\u2064\uFEFF\u00AD]/g, "");
+    v = v.replace(/[\r\n\t\v\f]/g, "");
+    v = v.replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, " ");
+    v = v.trim();
+    var m = v.match(/^(bearer\s+)?["'\u201C\u201D\u2018\u2019\`](.+)["'\u201C\u201D\u2018\u2019\`]$/i);
+    if (m) v = (m[1] || "") + m[2].trim();
+    v = v.replace(/^(bearer\s+)+/i, function (x) { return "Bearer "; });
+    return v;
+  }
+  function cleanRequestHeaders(hsrc) {
+    var out = {};
+    new Headers(typeof hsrc === "object" && !(hsrc instanceof Headers) && !Array.isArray(hsrc) ? sanitizeObject(hsrc) : hsrc).forEach(function (v, k) { out[k] = v; });
+    Object.keys(out).forEach(function (k) {
+      if (CREDENTIAL_HEADERS[k.toLowerCase()]) {
+        out[k] = cleanCredential(out[k]);
+        if (k.toLowerCase() !== "authorization") out[k] = out[k].replace(/^bearer\s+/i, "");
+      }
+      else out[k] = String(out[k]).replace(/[\r\n]+/g, " ").replace(/[\u200B-\u200F\uFEFF]/g, "");
+    });
+    return out;
+  }
+  function sanitizeObject(o) {
+    // Header values that cannot even be put into a Headers object are cleaned first.
+    var out = {};
+    Object.keys(o).forEach(function (k) {
+      var v = o[k];
+      if (Array.isArray(v)) v = v.join(", ");
+      out[k] = String(v == null ? "" : v).replace(/[\r\n]+/g, " ").replace(/[^\x09\x20-\x7E\x80-\xFF]/g, "");
+    });
+    return out;
+  }
+  W.cleanCredential = cleanCredential;
+
+  // Specific reason for a failed provider request (never the generic "browser blocked" text).
+  function describeNetError(e, url) {
+    var m = String((e && e.message) || e || "");
+    var host = "";
+    try { host = new URL(url).host; } catch (x) {}
+    if (/^CallVars Windows proxy:/i.test(m)) {
+      var detail = m.replace(/^CallVars Windows proxy:\s*/i, "");
+      try { var j = JSON.parse(detail); if (j && j.error) detail = j.error; } catch (x) {}
+      if (/unauthorized/i.test(detail)) return "CallVars' own engine refused the request (session expired). Close CallVarsAI214 and open it again.";
+      return "CallVars' own engine could not reach " + (host || "the provider") + ": " + detail.slice(0, 200);
+    }
+    if (/failed to fetch|networkerror|load failed/i.test(m)) return "CallVars could not reach its own engine on this PC. Close CallVarsAI214 and open it again.";
+    if (/ISO-8859-1|Invalid value|invalid header/i.test(m)) return "The saved key contains characters that cannot be sent (hidden symbols or line breaks). Copy the key again and use Paste & Save.";
+    if (e && e.name === "AbortError") return "The request to " + (host || "the provider") + " was stopped before it finished.";
+    return "Request to " + (host || "the provider") + " failed: " + m.slice(0, 200);
+  }
+  W.describeNetError = describeNetError;
+  W.lastProviderError = "";
+
   window.fetch = function (input, init) {
     var reqObj = (typeof Request !== "undefined" && input instanceof Request) ? input : null;
     var url = reqObj ? reqObj.url : String(input);
-    if (/^https?:/i.test(new URL(url, location.href).protocol) && !isLocal(url)) {
-      return proxyFetch(new URL(url, location.href).href, init, reqObj);
+    var abs;
+    try { abs = new URL(url, location.href); } catch (e) { return nativeFetch(input, init); }
+    if (/^https?:/i.test(abs.protocol) && !isLocal(url)) {
+      return proxyFetch(abs.href, init, reqObj).catch(function (e) {
+        var why = describeNetError(e, abs.href);
+        W.lastProviderError = why;
+        var err = new TypeError(why);
+        err.cvReason = why;
+        throw err;
+      });
     }
     return nativeFetch(input, init);
   };
@@ -7578,7 +7646,7 @@ window.CV430 = CV430;
 
 </script>
 <script>
-// CallVarsAI214 Windows v4.9.34 - dark desktop shell, docked sidebar, zero-hassle key loading.
+// CallVarsAI214 Windows v4.9.35 - dark desktop shell, docked sidebar, zero-hassle key loading.
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || (window.CV_WINDOWS = {});
@@ -7789,7 +7857,7 @@ window.CV430 = CV430;
     var side = document.createElement("nav");
     side.id = "cvDeskSide";
     side.setAttribute("aria-label", "CallVarsAI214 sections");
-    side.innerHTML = "<div class='cvBrand'><b>CallVarsAI214</b><span>Windows v4.9.34 \u00b7 Desktop</span></div><div id='cvDeskNav'></div><div class='cvFoot'>Keys stay on this PC in your Workspace folder.</div>";
+    side.innerHTML = "<div class='cvBrand'><b>CallVarsAI214</b><span>Windows v4.9.35 \u00b7 Desktop</span></div><div id='cvDeskNav'></div><div class='cvFoot'>Keys stay on this PC in your Workspace folder.</div>";
     var nav = side.querySelector("#cvDeskNav");
     NAV.forEach(function (n) {
       var b = document.createElement("button");
@@ -8032,13 +8100,66 @@ window.CV430 = CV430;
     card.appendChild(acts);
     card.appendChild(msg);
   }
+  // v4.9.35: key tests report the provider's real answer; if the request itself fails,
+  // show the specific reason recorded by the Windows bridge instead of "browser blocked".
+  function wrapProbe() {
+    try {
+      if (typeof V424 === "undefined" || !V424.ui || typeof V424.ui.probe !== "function" || V424.ui.probe.cvWin) return;
+      var orig = V424.ui.probe;
+      var wrapped = async function (id) {
+        W.lastProviderError = "";
+        var res = await orig.apply(this, arguments);
+        if (typeof res === "string" && /^COULD NOT REACH/.test(res)) {
+          var why = W.lastProviderError || "";
+          if (!why) {
+            var up = false;
+            try { var pr = await api("/api/win/ping"); up = pr.ok; } catch (e) { up = false; }
+            why = up ? "The test request failed before the provider answered. Try Test again." : "CallVars could not reach its own engine on this PC. Close CallVarsAI214 and open it again.";
+          }
+          return "TEST FAILED: " + why;
+        }
+        return res;
+      };
+      wrapped.cvWin = true;
+      V424.ui.probe = wrapped;
+    } catch (e) {}
+  }
+  wrapProbe();
+  setTimeout(wrapProbe, 1500);
+
+  // The Test buttons call the page's own probe(), so also rewrite the generic badge text
+  // wherever it appears on the keys screen.
+  var GENERIC = "COULD NOT REACH (browser blocked or offline)";
+  function rewriteGenericBadge(el) {
+    if (!el) return;
+    var t = (el.textContent || "").trim();
+    if (t.indexOf(GENERIC) !== 0) return;
+    var why = W.lastProviderError || "The test request failed before the provider answered. Try Test again.";
+    el.textContent = "TEST FAILED: " + why + t.slice(GENERIC.length);
+  }
+  function scanBadges(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.id && /^kb_/.test(root.id)) rewriteGenericBadge(root);
+    root.querySelectorAll("[id^='kb_'], .v4badge").forEach(rewriteGenericBadge);
+  }
+  var badgeMo = new MutationObserver(function (list) {
+    list.forEach(function (m) {
+      var el = m.target.nodeType === 1 ? m.target : m.target.parentNode;
+      if (!el) return;
+      rewriteGenericBadge(el);
+      if (el.parentNode && el.parentNode.nodeType === 1) rewriteGenericBadge(el.parentNode);
+      scanBadges(el);
+    });
+  });
+  badgeMo.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+
   function fixWording() {
     var root = document.getElementById("pgBody");
     if (!root) return;
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     var n;
     while ((n = walker.nextNode())) {
-      if (/iPhone|Safari/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/this iPhone only/g, "this PC only").replace(/iPhone/g, "Windows PC").replace(/Safari/g, "Windows");
+      if (/iPhone|Safari/.test(n.nodeValue)) n.nodeValue = n.nodeValue.replace(/Keys stay on this iPhone only and are never put in backups\./g, "Keys stay on this PC, in your Workspace folder.").replace(/this iPhone only/g, "this PC only").replace(/iPhone/g, "Windows PC").replace(/Safari/g, "Windows");
     }
   }
   function keysPageVisible() {
@@ -8066,9 +8187,16 @@ window.CV430 = CV430;
         setTimeout(refreshKeysPage, 50);
       };
     }
-    hub.querySelectorAll(".v4card, .cv431card").forEach(enhanceCard);
-    // trading key lines are inside one card with data-k children
-    hub.querySelectorAll("[data-k]").forEach(function (d) { if (!d.closest(".cv431card") || true) enhanceCard(d); });
+    // v4.9.35: the Trading & Odds card holds three key lines; give each line its own
+    // Get Key / Paste & Save, and do not add a second pair to the card itself.
+    hub.querySelectorAll(".v4card").forEach(enhanceCard);
+    hub.querySelectorAll(".cv431card").forEach(function (card) {
+      if (card.querySelector("[data-k]")) {
+        card.querySelectorAll(".cvKeyActs, .cvKeyMsg").forEach(function (x) { if (x.parentNode === card) x.remove(); });
+        delete card.dataset.cvKeys;
+      } else enhanceCard(card);
+    });
+    hub.querySelectorAll("[data-k]").forEach(enhanceCard);
   }
   function refreshKeysPage() {
     if (!keysPageVisible()) return;
@@ -8131,7 +8259,7 @@ window.CV430 = CV430;
 
 </script>
 <script>
-// CallVarsAI214 Windows v4.9.34 - use any saved chat key, through the local proxy.
+// CallVarsAI214 Windows v4.9.35 - use any saved chat key, through the local proxy.
 (function () {
   "use strict";
   function store() {
@@ -8304,7 +8432,7 @@ window.CV430 = CV430;
 
 </script>
 <script>
-// CallVarsAI214 Windows v4.9.34 - Call-Vars Android home screen (face backdrop, top pills, Orchestrator card, 6 bottom buttons).
+// CallVarsAI214 Windows v4.9.35 - Call-Vars Android home screen (face backdrop, top pills, Orchestrator card, 6 bottom buttons).
 (function () {
   "use strict";
   var W = window.CV_WINDOWS || (window.CV_WINDOWS = {});
@@ -8541,7 +8669,7 @@ window.CV430 = CV430;
     document.body.classList.add("cvAndroidHome");
     var top = document.createElement("div");
     top.id = "cvHomeTop";
-    top.innerHTML = "<div class='cvTitle'><b>Call-Vars</b><span id='cvSub'>Tap Call to start</span><em>Windows v4.9.34</em></div>" +
+    top.innerHTML = "<div class='cvTitle'><b>Call-Vars</b><span id='cvSub'>Tap Call to start</span><em>Windows v4.9.35</em></div>" +
       "<div class='cvTopPills'><button id='cvOrch' class='cvPill blue' type='button'>\uD83E\uDD16 Orch</button><button id='cvSpeed' class='cvPill glass' type='button'>&#9889; Balanced</button><button id='cvMoreDots' class='cvPill glass cvDots' type='button' aria-label='More'>\u22EF</button></div>";
     document.body.appendChild(top);
     $("cvOrch").onclick = openOrchestrator;
